@@ -40,6 +40,8 @@
 
 **Amount columns:** `EUR`, `Amount` and `Accounts`(2nd) are almost always textually identical. In a handful of rows one column is rounded and another isn't (e.g. `7,9` vs. `7,90000000000009`). **After rounding to cents, all three are equal in 100 % of rows**, and the largest deviation from a whole cent is in the order of 10⁻¹³. Money Manager apparently computes with binary floating point internally.
 
+**Text normalization (parser, WP-22):** text fields are trimmed and normalized to Unicode NFC; empty optional fields (`Subcategory`, `Note`, `Description`) mean "no value". The raw line is kept unchanged.
+
 **Parser rule:** parse `EUR` as a decimal (never as a float), round to cents, and **assert** that the deviation is < 0.000001 and that `Amount` and `Accounts`(2nd) round to the same value. Also assert `Currency = EUR`. A violation is an import error.
 
 ## 3. Row types (`Income/Expense`)
