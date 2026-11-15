@@ -84,7 +84,7 @@ public class JooqCodegen {
                                                 + " financeflow.shared.Money.class,"
                                                 + " financeflow.shared.Money::ofCents,"
                                                 + " financeflow.shared.Money::cents)")
-                                        .withIncludeExpression(".*\\.booking\\.amount")
+                                        .withIncludeExpression(".*\\.(booking|account_movement)\\.amount")
                                         .withIncludeTypes("BIGINT")))
                         .withTarget(new Target()
                                 .withPackageName(packageName)
