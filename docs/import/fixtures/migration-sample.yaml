@@ -1,0 +1,116 @@
+# Migration file for money-manager-sample.csv (ADR-0008 §1). Fully invented, like the CSV fixture.
+# Maps every account and every income/expense combination of the fixture. Format: YamlMigrationFileReader.
+version: 1
+
+accounts:
+  - name: Girokonto
+    kind: checking
+    scope: private
+    source_names: [Girokonto]
+  - name: Tagesgeld
+    kind: savings
+    scope: private
+    parent: Girokonto
+    source_names: [Tagesgeld]
+  - name: Bargeld
+    kind: cash
+    scope: private
+    source_names: [Bargeld]
+  - name: Depot
+    kind: brokerage
+    scope: private
+    source_names: [Depot]
+  - name: Geschäftskonto
+    kind: checking
+    scope: business
+    source_names: [Geschäftskonto]
+  - name: Altes Girokonto
+    kind: checking
+    scope: private
+    closed_on: 2025-02-28
+    source_names: [Altes Girokonto]
+
+categories:
+  expense:
+    - name: Essen & Trinken
+      cost_type: variable
+      subcategories: [Restaurant, Café, Supermarkt, Drogerie]
+    - name: Freizeit
+      cost_type: variable
+      subcategories: [Kino, Hobbys]
+    - name: Mobilität
+      cost_type: variable
+      subcategories: [Tanken]
+    - name: Kredite
+      cost_type: fixed
+      subcategories: [Autokredit]
+    - name: Abos & Verträge
+      cost_type: fixed
+      subcategories: [Handyvertrag, { name: Zeitschrift, archived: true }]
+    - name: Gesundheit
+      cost_type: variable
+      subcategories: [Friseur, Apotheke]
+    - name: Einkaufen
+      cost_type: variable
+      subcategories: [Kleidung, Geschenke]
+    - name: Versicherungen
+      cost_type: fixed
+      subcategories: [Haftpflicht]
+    - name: Sonstiges
+      cost_type: variable
+      subcategories: [Gebühren]
+    # No equivalent today: kept as an archived category, so history stays truthful (ADR-0004 rule 12)
+    - name: Einkaufen (alt)
+      cost_type: variable
+      archived: true
+  income:
+    - name: Gehalt
+      subcategories: [Arbeitgeber A]
+    - name: Kapitalerträge
+    - name: Nebengewerbe
+      subcategories: [Plattform A]
+    - name: Sonstige
+
+mappings:
+  # Expenses
+  - source: { type: "Exp.", category: Restaurant, subcategory: Abendessen }
+    target: Ausgabe/Essen & Trinken/Restaurant
+  - source: { type: "Exp.", category: Restaurant, subcategory: Café }
+    target: Ausgabe/Essen & Trinken/Café
+  - source: { type: "Exp.", category: Lebensmittel, subcategory: Supermarkt }
+    target: Ausgabe/Essen & Trinken/Supermarkt
+  - source: { type: "Exp.", category: Lebensmittel, subcategory: Drogerie }
+    target: Ausgabe/Essen & Trinken/Drogerie
+  - source: { type: "Exp.", category: Abos & Verträge, subcategory: Kino }
+    target: Ausgabe/Freizeit/Kino
+  - source: { type: "Exp.", category: Freizeit, subcategory: Kino }
+    target: Ausgabe/Freizeit/Kino
+  - source: { type: "Exp.", category: Mobilität, subcategory: Tanken }
+    target: Ausgabe/Mobilität/Tanken
+  - source: { type: "Exp.", category: Mobilität Fix, subcategory: Kredit }
+    target: Ausgabe/Kredite/Autokredit
+  - source: { type: "Exp.", category: Verträge/Abos, subcategory: Handy Vertrag }
+    target: Ausgabe/Abos & Verträge/Handyvertrag
+  - source: { type: "Exp.", category: Freizeit (alt), subcategory: Friseur }
+    target: Ausgabe/Gesundheit/Friseur
+  - source: { type: "Exp.", category: Gesundheit, subcategory: "" }
+    target: Ausgabe/Gesundheit
+  - source: { type: "Exp.", category: Einkaufen, subcategory: Sonstiges }
+    target: Ausgabe/Einkaufen/Geschenke
+  - source: { type: "Exp.", category: Einkaufen (alt), subcategory: "" }
+    target: Ausgabe/Einkaufen (alt)
+  - source: { type: "Exp.", category: Versicherung, subcategory: Haftpflicht }
+    target: Ausgabe/Versicherungen/Haftpflicht
+  - source: { type: "Exp.", category: Sonstiges, subcategory: Gebühren }
+    target: Ausgabe/Sonstiges/Gebühren
+  # Income
+  - source: { type: Income, category: Gehalt, subcategory: Arbeitgeber A }
+    target: Einnahme/Gehalt/Arbeitgeber A
+  - source: { type: Income, category: Zinsen & Dividenden, subcategory: "" }
+    target: Einnahme/Kapitalerträge
+  - source: { type: Income, category: Nebengewerbe, subcategory: Plattform A }
+    target: Einnahme/Nebengewerbe/Plattform A
+  - source: { type: Income, category: Sonstige, subcategory: "" }
+    target: Einnahme/Sonstige
+
+ignore: []

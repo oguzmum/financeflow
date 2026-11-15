@@ -24,4 +24,27 @@ public record SourceRecord(
         String note,
         Money amount,
         SourceType type,
-        String description) {}
+        String description) {
+
+    /** Category Money Manager uses for "modify balance" rows, in both variants (CSV spec §3.2). */
+    public static final String MODIFIED_BALANCE = "Modified Bal.";
+
+    /**
+     * A balance correction in either form: type {@code Income Balance}/{@code Expense Balance}, or type
+     * {@code Income}/{@code Exp.} with category {@code Modified Bal.} (ADR-0002 rule 7). Never income or expense.
+     */
+    public boolean isBalanceCorrection() {
+        return type == SourceType.INCOME_BALANCE
+                || type == SourceType.EXPENSE_BALANCE
+                || MODIFIED_BALANCE.equals(category);
+    }
+
+    public boolean isTransfer() {
+        return type == SourceType.TRANSFER_IN || type == SourceType.TRANSFER_OUT;
+    }
+
+    /** Real income or expense: the only rows whose category has to be mapped. */
+    public boolean needsCategoryMapping() {
+        return !isTransfer() && !isBalanceCorrection();
+    }
+}
