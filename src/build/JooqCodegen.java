@@ -3,6 +3,7 @@ import org.flywaydb.core.Flyway;
 import org.jooq.codegen.GenerationTool;
 import org.jooq.meta.jaxb.Configuration;
 import org.jooq.meta.jaxb.Database;
+import org.jooq.meta.jaxb.ForcedType;
 import org.jooq.meta.jaxb.Generator;
 import org.jooq.meta.jaxb.Jdbc;
 import org.jooq.meta.jaxb.Target;
@@ -75,7 +76,16 @@ public class JooqCodegen {
                         .withDatabase(new Database()
                                 .withName("org.jooq.meta.postgres.PostgresDatabase")
                                 .withInputSchema("public")
-                                .withExcludes("flyway_schema_history"))
+                                .withExcludes("flyway_schema_history")
+                                // Amounts are Money, not raw long cents (ADR-0001, ADR-0006)
+                                .withForcedTypes(new ForcedType()
+                                        .withUserType("financeflow.shared.Money")
+                                        .withConverter("org.jooq.Converter.ofNullable(Long.class,"
+                                                + " financeflow.shared.Money.class,"
+                                                + " financeflow.shared.Money::ofCents,"
+                                                + " financeflow.shared.Money::cents)")
+                                        .withIncludeExpression(".*\\.booking\\.amount")
+                                        .withIncludeTypes("BIGINT")))
                         .withTarget(new Target()
                                 .withPackageName(packageName)
                                 .withDirectory(target.toString())

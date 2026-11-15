@@ -33,3 +33,5 @@ dist/
 node_modules/
 # Generated from api/openapi.yaml at build time
 frontend/src/api/schema.d.ts
+# jqwik stores failed samples here to replay them first on the next run
+.jqwik-database

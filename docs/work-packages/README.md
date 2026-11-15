@@ -7,7 +7,7 @@ Status: todo / in progress / done / dropped / deferred (P2). Update the status h
 
 | For me                                                                                                                                                                                               | For Claude                                                                                                                                |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Next: **[WP-21](WP-21-money-type.md)** Money type & German formatting | Review open: [WP-17](WP-17-design-system.md) design system; then **[WP-18](WP-18-mvp-screen-design.md)** MVP screen designs |
+| Next: **[WP-35](WP-35-transaction-write-model.md)** Transaction write model | Review open: [WP-17](WP-17-design-system.md) design system; then **[WP-18](WP-18-mvp-screen-design.md)** MVP screen designs |
 
 ## Critical path to the MVP
 
@@ -41,7 +41,7 @@ WP-01/02 → WP-04 → WP-05/06/07/34 → WP-09 → WP-11/12 → WP-19 → WP-20
 | [WP-18](WP-18-mvp-screen-design.md)           | MVP screen designs                                     | `claude` | 5     | WP-17, WP-16               | todo          |
 | [WP-19](WP-19-project-skeleton.md)            | Project skeleton, tooling, CI, dev environment         | `claude` | 7     | WP-12, WP-11               | done          |
 | [WP-20](WP-20-schema-migrations.md)           | MVP schema migrations                                  | `me`     | 6     | WP-09, WP-19               | done          |
-| [WP-21](WP-21-money-type.md)                  | Money type & German formatting                         | `me`     | 6     | WP-06, WP-19               | todo          |
+| [WP-21](WP-21-money-type.md)                  | Money type & German formatting                         | `me`     | 6     | WP-06, WP-19               | done          |
 | [WP-22](WP-22-csv-parser.md)                  | Money Manager CSV parser (adapter)                     | `me`     | 6     | WP-02, WP-16, WP-21        | todo          |
 | [WP-23](WP-23-category-mapping.md)            | Category & account mapping logic                       | `me`     | 6     | WP-07, WP-20               | todo          |
 | [WP-24](WP-24-import-commit.md)               | Import: staging, dedup & commit                        | `me`     | 6     | WP-16, WP-22, WP-23        | todo          |
