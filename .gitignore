@@ -27,6 +27,8 @@ backups/
 # Build output (ADR-0006: Maven, Vite)
 target/
 build/
+# Build-time scripts (e.g. jOOQ codegen), not build output
+!src/build/
 dist/
 node_modules/
 # Generated from api/openapi.yaml at build time
