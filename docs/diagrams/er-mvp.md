@@ -14,7 +14,7 @@
 | Text | `text` + `CHECK (char_length(…) BETWEEN 1 AND n)` | Same speed as `varchar`; the CHECK also forbids empty strings, so "no value" is always `NULL` |
 | Money | `amount bigint NOT NULL CHECK (amount > 0)`, cents | ADR-0001 |
 | Dates | `booking_date date`; technical times `timestamptz` | A booking has no time of day (glossary) |
-| Timestamps | `created_at`, `updated_at timestamptz NOT NULL DEFAULT now()` on every table | Debugging, ordering within a day. `updated_at` is set by the app (or a trigger, decided with the stack in WP-12) |
+| Timestamps | `created_at`, `updated_at timestamptz NOT NULL DEFAULT now()` on every table | Debugging, ordering within a day. `updated_at` is set by a trigger (decided in WP-20) |
 | FK deletes | `ON DELETE RESTRICT` (default `NO ACTION`) unless stated | History must never vanish as a side effect |
 
 ## Diagram
