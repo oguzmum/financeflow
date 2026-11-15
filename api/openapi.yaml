@@ -1,16 +1,44 @@
 openapi: 3.1.0
 info:
   title: FinanceFlow API
-  version: 0.1.0
+  version: 1.0.0
   description: |
-    Contract-first API between the React frontend and the Spring Boot app (ADR-0006).
-    Skeleton only (WP-19): the real contract is designed in WP-26.
-    Conventions already fixed: amounts are integer cents (ADR-0001), dates are YYYY-MM-DD strings.
+    Contract-first API between the React frontend and the Spring Boot app (ADR-0006, WP-26). The Spring server
+    interfaces and the TypeScript types are generated from this file; a change here breaks both sides at compile time.
+
+    ## Conventions
+
+    - **Amounts** are JSON integers in **cents** (ADR-0001): `614` = 6,14 €. The frontend divides by 100 only for
+      display. Booking amounts are always positive; the kind gives the direction. Balances and report sums are signed.
+    - **Dates** are `YYYY-MM-DD` strings (`format: date`), no time and no time zone. Months are `1`-`12`.
+    - **Enums** are lower-case words, the same values as in the database (`income`, `checking`, `fixed`, …).
+    - **Absent, not null:** optional fields without a value are left out of responses. Requests may omit them.
+    - **IDs** are integers (`int64`); the import batch ID is a UUID.
+    - **Errors** are Problem Details (RFC 9457, `application/problem+json`, schema `Problem`). `detail` is German text
+      for the user; `code` is stable for code and tests (the ledger's rule names, e.g. `CATEGORY_ARCHIVED`).
+    - **Idempotent capture** (QA-12): every create of a booking carries an `Idempotency-Key` header (a UUID, one per
+      capture form). Sending the same key with the same content again returns the existing booking; the same key with
+      different content is `409 CAPTURE_KEY_REUSED`.
+    - **Status codes:** `200` read/changed, `201` created, `204` deleted, `400` malformed or invalid input,
+      `404` unknown ID, `409` conflicts with the current state (references, closed accounts, reused keys, import
+      batch state), `422` a ledger rule rejects a well-formed request.
+    - No authentication in the MVP: LAN/VPN only (C-9, WP-14 deferred).
 servers:
   - url: /api
 tags:
   - name: system
     description: Technical endpoints
+  - name: accounts
+    description: Accounts, balances, closing and balance corrections (ADR-0003, FR-ACC-*, FR-X-2)
+  - name: categories
+    description: Income and expense category trees (ADR-0004, FR-CAT-*, FR-X-3)
+  - name: bookings
+    description: Income, expenses, transfers and corrections; capture, edit, delete, list (FR-TX-*)
+  - name: reports
+    description: Income and expenses views with drill-down (FR-IE-*)
+  - name: import
+    description: One-time Money Manager migration as an import batch (ADR-0008, FR-IMP-*)
+
 paths:
   /system/info:
     get:
@@ -24,7 +52,653 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SystemInfo"
+
+  # --- accounts --------------------------------------------------------------------------------------------------------
+
+  /accounts:
+    get:
+      tags: [accounts]
+      operationId: listAccounts
+      summary: All accounts with their balances, closed ones included
+      description: |
+        Top-level accounts sorted by name, each followed by its sub-accounts (one level, FR-ACC-1). Closed accounts are
+        included with `closedOn` set; pickers hide them (FR-ACC-0). `balance` covers all bookings dated up to `asOf`;
+        `groupBalance` (top-level accounts only) adds the sub-accounts (FR-ACC-2).
+      parameters:
+        - name: asOf
+          in: query
+          description: Balance date, default today
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Account"
+    post:
+      tags: [accounts]
+      operationId: createAccount
+      summary: Create an open account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountCreate"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /accounts/{accountId}:
+    parameters:
+      - $ref: "#/components/parameters/AccountId"
+    get:
+      tags: [accounts]
+      operationId: getAccount
+      summary: One account with its balance today
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [accounts]
+      operationId: updateAccount
+      summary: Rename an account or change its kind or scope
+      description: |
+        Only the fields sent are changed. The scope can only be changed on a top-level account; its sub-accounts follow
+        (ADR-0003). Closing is a separate step (`PUT …/closure`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+    delete:
+      tags: [accounts]
+      operationId: deleteAccount
+      summary: Delete an account without bookings or sub-accounts
+      description: An account with history can't be deleted; close it instead (`409 ACCOUNT_IN_USE`).
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /accounts/{accountId}/closure:
+    parameters:
+      - $ref: "#/components/parameters/AccountId"
+    put:
+      tags: [accounts]
+      operationId: closeAccount
+      summary: Close an account (one-way, FR-ACC-0)
+      description: |
+        Closes the account and its open sub-accounts on `closedOn` (ADR-0003 rule 15). Every account in the group must
+        be at balance 0 and have no bookings after that date (`422 ACCOUNT_BALANCE_NOT_ZERO`,
+        `BOOKING_AFTER_ACCOUNT_CLOSED`). Repeating the call with the same date is a no-op; another date is
+        `422 ACCOUNT_ALREADY_CLOSED`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountClosure"
+      responses:
+        "200":
+          description: Closed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /accounts/{accountId}/balance-corrections:
+    parameters:
+      - $ref: "#/components/parameters/AccountId"
+    post:
+      tags: [accounts]
+      operationId: correctBalance
+      summary: Set the account's real balance on a date (FR-ACC-8)
+      description: |
+        Books the difference between the account's balance on `date` and `realBalance` as a correction (never income
+        or expense). If the balance already matches, nothing is booked and `booking` is absent.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BalanceCorrectionCreate"
+      responses:
+        "200":
+          description: Correction booked, or nothing to book
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BalanceCorrectionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  # --- categories ------------------------------------------------------------------------------------------------------
+
+  /categories:
+    get:
+      tags: [categories]
+      operationId: listCategories
+      summary: Both category trees, archived categories included
+      description: Main categories sorted by name (German collation), each with its subcategories. Pickers hide archived ones.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CategoryTrees"
+    post:
+      tags: [categories]
+      operationId: createCategory
+      summary: Create a main category or a subcategory
+      description: |
+        A subcategory has `parentId` and takes its parent's kind. `costType` is required exactly on expense main
+        categories (FR-CAT-2).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryCreate"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /categories/{categoryId}:
+    parameters:
+      - $ref: "#/components/parameters/CategoryId"
+    patch:
+      tags: [categories]
+      operationId: updateCategory
+      summary: Rename, change the cost type, archive or unarchive
+      description: |
+        Only the fields sent are changed. A rename keeps all history (bookings reference IDs). Archived categories are
+        no longer offered for new bookings; existing bookings keep them (ADR-0004 rule 9).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+    delete:
+      tags: [categories]
+      operationId: deleteCategory
+      summary: Delete a category without bookings or subcategories
+      description: A category with bookings can't be deleted; archive it instead (`409 CATEGORY_IN_USE`, ADR-0004 rule 10).
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  # --- bookings --------------------------------------------------------------------------------------------------------
+
+  /bookings:
+    get:
+      tags: [bookings]
+      operationId: listBookings
+      summary: Transaction list with filters and text search (FR-TX-4)
+      description: |
+        Newest first (date, then ID). All filters combine with AND. `accountId` matches both sides of a transfer.
+        `categoryId` of a main category includes its subcategories. `q` is case-insensitive and matches note,
+        description and category/subcategory names. Paged by cursor: pass `nextCursor` of the previous page.
+      parameters:
+        - name: from
+          in: query
+          description: First date, inclusive
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          description: Last date, inclusive
+          schema: { type: string, format: date }
+        - name: accountId
+          in: query
+          schema: { type: integer, format: int64 }
+        - name: categoryId
+          in: query
+          schema: { type: integer, format: int64 }
+        - name: kind
+          in: query
+          schema:
+            $ref: "#/components/schemas/BookingKind"
+        - name: q
+          in: query
+          description: Text search
+          schema: { type: string, maxLength: 200 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+        - name: cursor
+          in: query
+          description: Opaque, from `nextCursor`
+          schema: { type: string }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+    post:
+      tags: [bookings]
+      operationId: createBooking
+      summary: Capture an income, expense or transfer (FR-TX-1, FR-TX-2)
+      description: |
+        Idempotent per `Idempotency-Key`. Corrections are created through
+        `POST /accounts/{accountId}/balance-corrections`, never here.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BookingInput"
+      responses:
+        "201":
+          description: Created, or the booking already created with this key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Booking"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /bookings/{bookingId}:
+    parameters:
+      - $ref: "#/components/parameters/BookingId"
+    get:
+      tags: [bookings]
+      operationId: getBooking
+      summary: One booking
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Booking"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      tags: [bookings]
+      operationId: updateBooking
+      summary: Replace a booking's content (FR-TX-3)
+      description: |
+        Whole content, also a kind change (e.g. an expense that was really a transfer). A correction can be edited, but
+        an income/expense/transfer can't become a correction.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BookingInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Booking"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+    delete:
+      tags: [bookings]
+      operationId: deleteBooking
+      summary: Delete a booking for good (FR-TX-3)
+      description: Its last state stays in the booking history. Rejected if it would change a closed account's balance.
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  # --- reports ---------------------------------------------------------------------------------------------------------
+
+  /reports/years:
+    get:
+      tags: [reports]
+      operationId: listReportYears
+      summary: Every year with income or expenses, newest first (FR-IE-3)
+      parameters:
+        - $ref: "#/components/parameters/Scope"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: integer
+                  format: int32
+                example: [2026, 2025, 2024]
+
+  /reports/{reportKind}/{year}:
+    parameters:
+      - $ref: "#/components/parameters/ReportKind"
+      - $ref: "#/components/parameters/Year"
+      - $ref: "#/components/parameters/Scope"
+    get:
+      tags: [reports]
+      operationId: getYearReport
+      summary: Income or expenses view of one year (FR-IE-1, FR-IE-2)
+      description: |
+        Month × category with subtotals per main category and (expenses) per cost type, monthly totals and the year
+        total. Transfers and corrections never count (FR-IE-5); private and business are separate (FR-ACC-5). A year
+        without data returns the empty layout with zeros.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/YearReport"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /reports/{reportKind}/{year}/bookings:
+    parameters:
+      - $ref: "#/components/parameters/ReportKind"
+      - $ref: "#/components/parameters/Year"
+      - $ref: "#/components/parameters/Scope"
+    get:
+      tags: [reports]
+      operationId: getReportCellBookings
+      summary: The bookings behind one cell, oldest first (FR-IE-4)
+      description: |
+        Without filters: the year total. `month` narrows to a month column. At most one of `costType`, `mainCategoryId`
+        and `categoryId` selects the row: a cost-type subtotal, a main-category subtotal, or one row. For the
+        "(ohne Unterkategorie)" row, `categoryId` is the main category's ID. The amounts always add up to the cell.
+      parameters:
+        - name: month
+          in: query
+          schema: { type: integer, format: int32, minimum: 1, maximum: 12 }
+        - name: costType
+          in: query
+          schema:
+            $ref: "#/components/schemas/CostType"
+        - name: mainCategoryId
+          in: query
+          schema: { type: integer, format: int64 }
+        - name: categoryId
+          in: query
+          schema: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Booking"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  # --- import ----------------------------------------------------------------------------------------------------------
+
+  /import/batches:
+    post:
+      tags: [import]
+      operationId: analyzeImport
+      summary: Upload export and migration file, get the preview (FR-IMP-1, FR-IMP-4)
+      description: |
+        Runs the whole migration as a dry run; nothing is written. Replaces the current batch (one at a time, in
+        memory, expires after 1 h). The result is `ready` or `blocked`; problems and unmapped names are in the preview.
+        Mappings live in the private migration file (ADR-0008): fix the file, upload again.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [export, migrationFile]
+              properties:
+                export:
+                  type: string
+                  format: binary
+                  description: Money Manager CSV export
+                migrationFile:
+                  type: string
+                  format: binary
+                  description: Private migration file (YAML)
+      responses:
+        "201":
+          description: Analyzed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportBatch"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /import/batches/current:
+    get:
+      tags: [import]
+      operationId: getCurrentImportBatch
+      summary: The current batch, e.g. after a page reload
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportBatch"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /import/batches/{batchId}/commit:
+    parameters:
+      - $ref: "#/components/parameters/BatchId"
+    post:
+      tags: [import]
+      operationId: commitImport
+      summary: Confirm a ready batch (FR-IMP-3)
+      description: |
+        Writes everything in one transaction, or nothing. Returns the batch as `committed`, or `failed` with the
+        reason (nothing written, e.g. the ledger changed since the analysis). Calling it again for a committing or
+        committed batch returns it unchanged (double click). A `blocked` or `discarded` batch is `409`.
+        Undo is the reset script (ADR-0008 §6), not an API.
+      responses:
+        "200":
+          description: Committed or failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportBatch"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /import/batches/{batchId}:
+    parameters:
+      - $ref: "#/components/parameters/BatchId"
+    get:
+      tags: [import]
+      operationId: getImportBatch
+      summary: One batch
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportBatch"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [import]
+      operationId: discardImport
+      summary: Discard a batch that wasn't committed; nothing was written
+      responses:
+        "204":
+          description: Discarded
+        "404":
+          $ref: "#/components/responses/NotFound"
+
 components:
+  parameters:
+    AccountId:
+      name: accountId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    CategoryId:
+      name: categoryId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    BookingId:
+      name: bookingId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    BatchId:
+      name: batchId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: One UUID per capture form; reused on retries (QA-12)
+      schema: { type: string, format: uuid }
+    ReportKind:
+      name: reportKind
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/ReportKind"
+    Year:
+      name: year
+      in: path
+      required: true
+      schema: { type: integer, format: int32, minimum: 1900, maximum: 9999 }
+    Scope:
+      name: scope
+      in: query
+      required: true
+      description: Private or business view (FR-ACC-5)
+      schema:
+        $ref: "#/components/schemas/Scope"
+
+  responses:
+    BadRequest:
+      description: Malformed or invalid input; `errors` lists the fields
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    NotFound:
+      description: Unknown ID
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Conflict:
+      description: Conflicts with the current state
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    RuleViolation:
+      description: A ledger rule rejects the request; `code` names the rule
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+
   schemas:
     SystemInfo:
       type: object
@@ -36,3 +710,440 @@ components:
         version:
           type: string
           example: 0.1.0-SNAPSHOT
+
+    # --- shared ----------------------------------------------------------------------------------------------------
+
+    Cents:
+      description: Amount in cents (ADR-0001); signed where the field says so
+      type: integer
+      format: int64
+      example: 614
+    Problem:
+      description: RFC 9457 Problem Details
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type:
+          description: "`/problems/validation`, `/problems/not-found`, `/problems/conflict`, `/problems/rule-violation`"
+          type: string
+          example: /problems/rule-violation
+        title:
+          type: string
+          example: Regel verletzt
+        status:
+          type: integer
+          format: int32
+          example: 422
+        detail:
+          description: German, for the user
+          type: string
+          example: Die Kategorie „Zeitschrift“ ist archiviert.
+        instance:
+          type: string
+          example: /api/bookings
+        code:
+          description: |
+            Stable for code and tests: `VALIDATION`, `NOT_FOUND`, `ACCOUNT_IN_USE`, `CATEGORY_IN_USE`,
+            `IMPORT_BATCH_STATE`, `IMPORT_IN_PROGRESS`, or a ledger rule (`LedgerRuleViolation.Rule`).
+          type: string
+          example: CATEGORY_ARCHIVED
+        errors:
+          description: Field errors (validation only)
+          type: array
+          items:
+            $ref: "#/components/schemas/FieldError"
+    FieldError:
+      type: object
+      required: [field, message]
+      properties:
+        field:
+          description: JSON path of the field
+          type: string
+          example: amount
+        message:
+          description: German, for the user
+          type: string
+          example: muss größer als 0 sein
+
+    # --- accounts --------------------------------------------------------------------------------------------------
+
+    AccountKind:
+      type: string
+      enum: [checking, savings, cash, brokerage]
+    Scope:
+      type: string
+      enum: [private, business]
+    Account:
+      type: object
+      required: [id, name, kind, scope, balance]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string, example: Girokonto }
+        kind:
+          $ref: "#/components/schemas/AccountKind"
+        scope:
+          $ref: "#/components/schemas/Scope"
+        parentId:
+          description: Set for sub-accounts
+          type: integer
+          format: int64
+        closedOn:
+          description: Set for closed accounts
+          type: string
+          format: date
+        balance:
+          $ref: "#/components/schemas/Cents"
+        groupBalance:
+          description: Top-level accounts only; own balance plus all sub-accounts
+          $ref: "#/components/schemas/Cents"
+    AccountCreate:
+      type: object
+      required: [name, kind, scope]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        kind:
+          $ref: "#/components/schemas/AccountKind"
+        scope:
+          $ref: "#/components/schemas/Scope"
+        parentId:
+          description: Makes it a sub-account; must be a top-level account with the same scope
+          type: integer
+          format: int64
+    AccountUpdate:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        kind:
+          $ref: "#/components/schemas/AccountKind"
+        scope:
+          $ref: "#/components/schemas/Scope"
+    AccountClosure:
+      type: object
+      required: [closedOn]
+      properties:
+        closedOn: { type: string, format: date }
+    BalanceCorrectionResult:
+      type: object
+      properties:
+        booking:
+          description: The correction; absent if the balance already matched
+          $ref: "#/components/schemas/Booking"
+    BalanceCorrectionCreate:
+      type: object
+      required: [date, realBalance]
+      properties:
+        date: { type: string, format: date }
+        realBalance:
+          description: Signed; the counted real balance on `date`
+          $ref: "#/components/schemas/Cents"
+        note: { type: string, minLength: 1, maxLength: 200 }
+
+    # --- categories ------------------------------------------------------------------------------------------------
+
+    CategoryKind:
+      type: string
+      enum: [income, expense]
+    CostType:
+      type: string
+      enum: [fixed, variable]
+    CategoryTrees:
+      type: object
+      required: [income, expense]
+      properties:
+        income:
+          type: array
+          items:
+            $ref: "#/components/schemas/Category"
+        expense:
+          type: array
+          items:
+            $ref: "#/components/schemas/Category"
+    Category:
+      description: A main category with its subcategories, or a subcategory (`parentId` set, `subcategories` empty)
+      type: object
+      required: [id, name, kind, archived, subcategories]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string, example: Wohnen }
+        kind:
+          $ref: "#/components/schemas/CategoryKind"
+        parentId:
+          type: integer
+          format: int64
+        costType:
+          description: Expense main categories only
+          $ref: "#/components/schemas/CostType"
+        archived:
+          description: Effective flag; a subcategory of an archived main category is archived too
+          type: boolean
+        subcategories:
+          type: array
+          items:
+            $ref: "#/components/schemas/Category"
+    CategoryCreate:
+      type: object
+      required: [name, kind]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+          pattern: "^[^/]*$"
+        kind:
+          $ref: "#/components/schemas/CategoryKind"
+        parentId:
+          type: integer
+          format: int64
+        costType:
+          $ref: "#/components/schemas/CostType"
+    CategoryUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+          pattern: "^[^/]*$"
+        costType:
+          $ref: "#/components/schemas/CostType"
+        archived:
+          type: boolean
+
+    # --- bookings --------------------------------------------------------------------------------------------------
+
+    BookingKind:
+      type: string
+      enum: [income, expense, transfer, correction]
+    CorrectionDirection:
+      type: string
+      enum: [increase, decrease]
+    BookingInput:
+      description: |
+        Fields by kind (ADR-0002, the ledger rejects other combinations with `422 BOOKING_INVALID`):
+        income/expense → `categoryId`; transfer → `toAccountId` (another account); correction → `direction`
+        (edit only). `amount` is always positive. Blank `note`/`description` are stored as absent.
+      type: object
+      required: [kind, date, amount, accountId]
+      properties:
+        kind:
+          $ref: "#/components/schemas/BookingKind"
+        date: { type: string, format: date }
+        amount:
+          description: Positive
+          type: integer
+          format: int64
+          minimum: 1
+        accountId: { type: integer, format: int64 }
+        toAccountId: { type: integer, format: int64 }
+        categoryId: { type: integer, format: int64 }
+        direction:
+          $ref: "#/components/schemas/CorrectionDirection"
+        note: { type: string, maxLength: 200 }
+        description: { type: string, maxLength: 2000 }
+    Booking:
+      type: object
+      required: [id, kind, date, amount, account]
+      properties:
+        id: { type: integer, format: int64 }
+        kind:
+          $ref: "#/components/schemas/BookingKind"
+        date: { type: string, format: date }
+        amount:
+          description: Positive; the kind gives the direction
+          $ref: "#/components/schemas/Cents"
+        account:
+          description: The account (the source for a transfer)
+          $ref: "#/components/schemas/AccountRef"
+        toAccount:
+          description: Transfers only
+          $ref: "#/components/schemas/AccountRef"
+        category:
+          description: Income and expenses only
+          $ref: "#/components/schemas/CategoryRef"
+        direction:
+          description: Corrections only
+          $ref: "#/components/schemas/CorrectionDirection"
+        note: { type: string }
+        description: { type: string }
+    AccountRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+    CategoryRef:
+      description: The booking's category with its main category; `subcategory` absent if booked on the main category
+      type: object
+      required: [id, main]
+      properties:
+        id:
+          description: The category booked on (sub or main)
+          type: integer
+          format: int64
+        main:
+          type: string
+          example: Essen & Trinken
+        subcategory:
+          type: string
+          example: Café
+    BookingPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Booking"
+        nextCursor:
+          description: Absent on the last page
+          type: string
+
+    # --- reports ---------------------------------------------------------------------------------------------------
+
+    ReportKind:
+      type: string
+      enum: [income, expense]
+    Amounts:
+      description: One row of the year matrix; signed sums in cents
+      type: object
+      required: [months, year]
+      properties:
+        months:
+          description: January first
+          type: array
+          minItems: 12
+          maxItems: 12
+          items:
+            $ref: "#/components/schemas/Cents"
+        year:
+          $ref: "#/components/schemas/Cents"
+    YearReport:
+      type: object
+      required: [year, kind, scope, groups, total]
+      properties:
+        year: { type: integer, format: int32 }
+        kind:
+          $ref: "#/components/schemas/ReportKind"
+        scope:
+          $ref: "#/components/schemas/Scope"
+        groups:
+          description: "Expenses: `fixed`, then `variable` (empty groups left out). Income: one group without `costType`."
+          type: array
+          items:
+            $ref: "#/components/schemas/ReportGroup"
+        total:
+          $ref: "#/components/schemas/Amounts"
+    ReportGroup:
+      type: object
+      required: [mains, subtotal]
+      properties:
+        costType:
+          $ref: "#/components/schemas/CostType"
+        mains:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReportMainCategory"
+        subtotal:
+          $ref: "#/components/schemas/Amounts"
+    ReportMainCategory:
+      type: object
+      required: [id, name, archived, rows, subtotal]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        archived: { type: boolean }
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReportRow"
+        subtotal:
+          $ref: "#/components/schemas/Amounts"
+    ReportRow:
+      type: object
+      required: [categoryId, archived, amounts]
+      properties:
+        categoryId:
+          description: The subcategory, or the main category for "(ohne Unterkategorie)"
+          type: integer
+          format: int64
+        name:
+          description: Absent for the "(ohne Unterkategorie)" row
+          type: string
+        archived: { type: boolean }
+        amounts:
+          $ref: "#/components/schemas/Amounts"
+
+    # --- import ----------------------------------------------------------------------------------------------------
+
+    ImportBatchState:
+      description: See docs/diagrams/state-import-batch.md
+      type: string
+      enum: [blocked, ready, committing, committed, failed, discarded]
+    ImportBatch:
+      type: object
+      required: [id, state, preview]
+      properties:
+        id: { type: string, format: uuid }
+        state:
+          $ref: "#/components/schemas/ImportBatchState"
+        failure:
+          description: Why it failed or was discarded (e.g. expired)
+          type: string
+        preview:
+          $ref: "#/components/schemas/ImportPreview"
+    ImportPreview:
+      description: |
+        Count check (S-2.1): `dataLines = income + expenses + 2 × transfers + corrections + ignored` when there are no
+        problems. Counts are 0 while planning has problems.
+      type: object
+      required: [dataLines, income, expenses, transfers, corrections, ignored, accounts, problems, unmappedYaml]
+      properties:
+        dataLines: { type: integer, format: int32 }
+        income: { type: integer, format: int64 }
+        expenses: { type: integer, format: int64 }
+        transfers: { type: integer, format: int64 }
+        corrections: { type: integer, format: int64 }
+        ignored: { type: integer, format: int32 }
+        accounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportAccountPreview"
+        problems:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportProblem"
+        unmappedYaml:
+          description: Paste-ready snippets for the migration file; empty if everything is mapped
+          type: string
+    ImportAccountPreview:
+      type: object
+      required: [name, balance]
+      properties:
+        name: { type: string }
+        balance:
+          $ref: "#/components/schemas/Cents"
+        closedOn: { type: string, format: date }
+        balanceAtClose:
+          $ref: "#/components/schemas/Cents"
+    ImportProblem:
+      type: object
+      required: [type, message]
+      properties:
+        type:
+          type: string
+          enum:
+            - file
+            - invalid_line
+            - unmapped_account
+            - unmapped_category
+            - unpaired_transfer
+            - transfer_to_self
+            - stale_ignore
+            - ledger_not_empty
+            - ledger_rule
+            - database
+        lineNo:
+          description: CSV line (header = 1), absent if not about one line
+          type: integer
+          format: int32
+        message: { type: string }
