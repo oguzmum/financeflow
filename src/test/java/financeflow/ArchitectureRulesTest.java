@@ -19,6 +19,9 @@ class ArchitectureRulesTest {
         noClasses()
                 .that()
                 .resideInAPackage("financeflow.ledger.domain..")
+                .and()
+                .doNotHaveSimpleName(
+                        "package-info") // the @NamedInterface annotation is build metadata, not a dependency
                 .should()
                 .dependOnClassesThat()
                 .resideInAnyPackage("org.springframework..", "org.jooq..", "financeflow.ledger.schema..")

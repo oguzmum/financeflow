@@ -7,7 +7,7 @@ Status: todo / in progress / done / dropped / deferred (P2). Update the status h
 
 | For me                                                                                                                                                                                               | For Claude                                                                                                                                |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Next: **[WP-24](WP-24-import-commit.md)** Import: staging, dedup & commit | Review open: [WP-17](WP-17-design-system.md) design system; then **[WP-18](WP-18-mvp-screen-design.md)** MVP screen designs |
+| Next: **[WP-25](WP-25-reporting-queries.md)** Reporting queries | Review open: [WP-17](WP-17-design-system.md) design system; then **[WP-18](WP-18-mvp-screen-design.md)** MVP screen designs |
 
 ## Critical path to the MVP
 
@@ -44,7 +44,7 @@ WP-01/02 → WP-04 → WP-05/06/07/34 → WP-09 → WP-11/12 → WP-19 → WP-20
 | [WP-21](WP-21-money-type.md)                  | Money type & German formatting                         | `me`     | 6     | WP-06, WP-19               | done          |
 | [WP-22](WP-22-csv-parser.md)                  | Money Manager CSV parser (adapter)                     | `me`     | 6     | WP-02, WP-16, WP-21        | done          |
 | [WP-23](WP-23-category-mapping.md)            | Category & account mapping logic                       | `me`     | 6     | WP-07, WP-20               | done          |
-| [WP-24](WP-24-import-commit.md)               | Import: staging, dedup & commit                        | `me`     | 6     | WP-16, WP-22, WP-23        | todo          |
+| [WP-24](WP-24-import-commit.md)               | Import: staging, dedup & commit                        | `me`     | 6     | WP-16, WP-22, WP-23        | done          |
 | [WP-25](WP-25-reporting-queries.md)           | Reporting queries                                      | `me`     | 6     | WP-20, WP-24               | todo          |
 | [WP-26](WP-26-api-contract.md)                | API contract for the MVP                               | `me`     | 6     | WP-11, WP-18, WP-35        | todo          |
 | [WP-27](WP-27-backend-crud-auth.md)           | Backend: CRUD endpoints & wiring                       | `claude` | 7     | WP-26, WP-20               | todo          |

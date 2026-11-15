@@ -16,7 +16,9 @@ public class LedgerRuleViolation extends RuntimeException {
         CATEGORY_ARCHIVED,
         BOOKING_AFTER_ACCOUNT_CLOSED,
         CLOSED_ACCOUNT_BALANCE_CHANGED,
-        CAPTURE_KEY_REUSED
+        CAPTURE_KEY_REUSED,
+        ACCOUNT_ALREADY_CLOSED,
+        ACCOUNT_BALANCE_NOT_ZERO
     }
 
     private final Rule rule;

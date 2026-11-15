@@ -4,7 +4,7 @@
  */
 @ApplicationModule(
         displayName = "Migration",
-        allowedDependencies = {"shared", "ledger"})
+        allowedDependencies = {"shared", "ledger", "ledger :: domain", "ledger :: schema"})
 package financeflow.migration;
 
 import org.springframework.modulith.ApplicationModule;
