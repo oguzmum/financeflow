@@ -4,7 +4,7 @@
 | -------------- | --------------------------------------------------------------------------- |
 | **Owner**      | `claude`                                                                    |
 | **Phase**      | 7 · Build: frontend, CRUD, deploy                                           |
-| **Status**     | in progress                                                                        |
+| **Status**     | done                                                                        |
 | **Depends on** | [WP-12](WP-12-adr-tech-stack.md), [WP-11](WP-11-adr-architectural-style.md) |
 
 ## Goal
@@ -16,7 +16,7 @@ A walking skeleton: empty app that builds, tests, migrates and runs locally with
 - [x] Repo structure following WP-11's module boundaries
 - [x] Lint, format, test runner, migration tool wired up
 - [x] `docker-compose.dev.yml` with Postgres for local development
-- [ ] CI pipeline (build, lint, test) on whichever forge you use (written as `.github/workflows/ci.yml`; not run yet)
+- [x] CI pipeline (build, lint, test) on whichever forge you use (`.github/workflows/ci.yml`, GitHub Actions)
 - [x] `.gitignore` excludes real CSV exports and secrets (plus dumps and `backups/`)
 - [x] README: how to run
 
@@ -36,3 +36,4 @@ A walking skeleton: empty app that builds, tests, migrates and runs locally with
   - `docker compose up --build` (isolated test project, throwaway env): app healthy, `/api/system/info` and the SPA served.
   - **Memory (ADR-0006, app + sidecar ≤ 300 MB):** idle app 174.5 MiB, after 4,000 requests (20 concurrent) 192.2 MiB of the 280 MiB limit; backup placeholder 0.5 MiB; no OOM, no restarts. **Within budget** (~193 MiB). PostgreSQL (excluded from the budget) 37 MiB idle. Measured on the MacBook (arm64), not on the reference machine; re-check there with real data in WP-32.
   - Still open: CI workflow has never run (needs a push to the forge).
+- 2026-11-15 (Claude): **done.** First CI run failed: `src/build/JooqCodegen.java` was never committed because the `build/` rule in `.gitignore` also matched `src/build/` (fixed with `!src/build/`). CI on GitHub Actions is now green.
