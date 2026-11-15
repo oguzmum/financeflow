@@ -4,13 +4,22 @@ import static financeflow.ledger.schema.Tables.ACCOUNT;
 import static financeflow.ledger.schema.Tables.BOOKING;
 import static financeflow.ledger.schema.Tables.CATEGORY;
 
+import financeflow.ledger.domain.AccountDetails;
+import financeflow.ledger.domain.AccountKind;
 import financeflow.ledger.domain.AccountRef;
+import financeflow.ledger.domain.AccountScope;
+import financeflow.ledger.domain.CategoryDetails;
+import financeflow.ledger.domain.CategoryKind;
+import financeflow.ledger.domain.CostType;
 import financeflow.ledger.domain.MasterDataRepository;
 import financeflow.ledger.domain.NewAccount;
 import financeflow.ledger.domain.NewCategory;
+import financeflow.ledger.schema.tables.records.AccountRecord;
+import financeflow.ledger.schema.tables.records.CategoryRecord;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
 
@@ -89,8 +98,101 @@ class JooqMasterDataRepository implements MasterDataRepository {
     }
 
     @Override
+    public Optional<AccountDetails> account(long id) {
+        return dsl.selectFrom(ACCOUNT).where(ACCOUNT.ID.eq(id)).fetchOptional(JooqMasterDataRepository::toAccount);
+    }
+
+    @Override
+    public List<AccountDetails> accounts() {
+        return dsl.selectFrom(ACCOUNT).orderBy(ACCOUNT.ID).fetch(JooqMasterDataRepository::toAccount);
+    }
+
+    @Override
+    public void updateAccount(long id, String name, AccountKind kind, AccountScope scope) {
+        // A top-level account's new scope cascades to its sub-accounts (FK ON UPDATE CASCADE, er-mvp.md A5)
+        dsl.update(ACCOUNT)
+                .set(ACCOUNT.NAME, name)
+                .set(ACCOUNT.KIND, text(kind))
+                .set(ACCOUNT.SCOPE, text(scope))
+                .where(ACCOUNT.ID.eq(id))
+                .execute();
+    }
+
+    @Override
+    public boolean hasSubAccounts(long accountId) {
+        return dsl.fetchExists(ACCOUNT, ACCOUNT.PARENT_ID.eq(accountId));
+    }
+
+    @Override
+    public boolean hasBookings(long accountId) {
+        return dsl.fetchExists(BOOKING, BOOKING.ACCOUNT_ID.eq(accountId).or(BOOKING.TO_ACCOUNT_ID.eq(accountId)));
+    }
+
+    @Override
+    public void deleteAccount(long id) {
+        dsl.deleteFrom(ACCOUNT).where(ACCOUNT.ID.eq(id)).execute();
+    }
+
+    @Override
+    public Optional<CategoryDetails> category(long id) {
+        return dsl.selectFrom(CATEGORY).where(CATEGORY.ID.eq(id)).fetchOptional(JooqMasterDataRepository::toCategory);
+    }
+
+    @Override
+    public List<CategoryDetails> categories() {
+        return dsl.selectFrom(CATEGORY).orderBy(CATEGORY.ID).fetch(JooqMasterDataRepository::toCategory);
+    }
+
+    @Override
+    public void updateCategory(long id, String name, CostType costType, boolean archived) {
+        dsl.update(CATEGORY)
+                .set(CATEGORY.NAME, name)
+                .set(CATEGORY.COST_TYPE, costType == null ? null : text(costType))
+                .set(CATEGORY.ARCHIVED, archived)
+                .where(CATEGORY.ID.eq(id))
+                .execute();
+    }
+
+    @Override
+    public boolean hasSubcategories(long categoryId) {
+        return dsl.fetchExists(CATEGORY, CATEGORY.PARENT_ID.eq(categoryId));
+    }
+
+    @Override
+    public boolean categoryHasBookings(long categoryId) {
+        return dsl.fetchExists(BOOKING, BOOKING.CATEGORY_ID.eq(categoryId));
+    }
+
+    @Override
+    public void deleteCategory(long id) {
+        dsl.deleteFrom(CATEGORY).where(CATEGORY.ID.eq(id)).execute();
+    }
+
+    @Override
     public boolean isLedgerEmpty() {
         return !dsl.fetchExists(ACCOUNT) && !dsl.fetchExists(CATEGORY) && !dsl.fetchExists(BOOKING);
+    }
+
+    private static AccountDetails toAccount(AccountRecord r) {
+        return new AccountDetails(
+                r.getId(),
+                r.getName(),
+                AccountKind.valueOf(r.getKind().toUpperCase(Locale.ROOT)),
+                AccountScope.valueOf(r.getScope().toUpperCase(Locale.ROOT)),
+                r.getParentId(),
+                r.getClosedOn());
+    }
+
+    private static CategoryDetails toCategory(CategoryRecord r) {
+        return new CategoryDetails(
+                r.getId(),
+                r.getName(),
+                CategoryKind.valueOf(r.getKind().toUpperCase(Locale.ROOT)),
+                r.getParentId(),
+                r.getCostType() == null
+                        ? null
+                        : CostType.valueOf(r.getCostType().toUpperCase(Locale.ROOT)),
+                r.getArchived());
     }
 
     private static String text(Enum<?> value) {

@@ -35,23 +35,23 @@ public record Booking(
         note = blankToNull(note);
         description = blankToNull(description);
 
-        require(kind != null, "kind is required");
-        require(date != null, "date is required");
-        require(amount != null && amount.isPositive(), "amount must be positive");
+        require(kind != null, "Die Buchungsart fehlt.");
+        require(date != null, "Das Datum fehlt.");
+        require(amount != null && amount.isPositive(), "Der Betrag muss größer als 0 sein.");
         require(
                 (kind == BookingKind.TRANSFER) == (toAccountId != null),
-                "a transfer, and only a transfer, has a target");
-        require(toAccountId == null || toAccountId != accountId, "a transfer needs two different accounts");
+                "Nur eine Umbuchung hat ein Zielkonto, und sie braucht eins.");
+        require(toAccountId == null || toAccountId != accountId, "Eine Umbuchung braucht zwei verschiedene Konten.");
         require(
                 (kind == BookingKind.INCOME || kind == BookingKind.EXPENSE) == (categoryId != null),
-                "income and expenses, and only those, have a category");
+                "Nur Einnahmen und Ausgaben haben eine Kategorie, und sie brauchen eine.");
         require(
                 (kind == BookingKind.CORRECTION) == (direction != null),
-                "a correction, and only a correction, has a direction");
-        require(note == null || note.length() <= NOTE_MAX, "note is longer than " + NOTE_MAX + " characters");
+                "Nur eine Korrektur hat eine Richtung, und sie braucht eine.");
+        require(note == null || note.length() <= NOTE_MAX, "Die Notiz ist länger als " + NOTE_MAX + " Zeichen.");
         require(
                 description == null || description.length() <= DESCRIPTION_MAX,
-                "description is longer than " + DESCRIPTION_MAX + " characters");
+                "Die Beschreibung ist länger als " + DESCRIPTION_MAX + " Zeichen.");
     }
 
     public static Booking income(

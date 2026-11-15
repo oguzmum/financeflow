@@ -1,0 +1,136 @@
+package financeflow;
+
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.jayway.jsonpath.JsonPath;
+import java.util.UUID;
+import org.jooq.DSLContext;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+/**
+ * Base for the API integration tests (WP-27): the whole app with a real PostgreSQL, requests through MockMvc against
+ * the contract ({@code api/openapi.yaml}). Every test starts with an empty ledger.
+ */
+@Testcontainers(disabledWithoutDocker = true)
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(PostgresTestConfiguration.class)
+public abstract class ApiTestSupport {
+
+    @Autowired
+    protected MockMvc mvc;
+
+    @Autowired
+    protected DSLContext dsl;
+
+    @BeforeEach
+    void emptyLedger() {
+        dsl.execute("TRUNCATE booking_history, import_source_row, booking, category, account RESTART IDENTITY");
+    }
+
+    protected ResultActions get(String url) throws Exception {
+        return mvc.perform(MockMvcRequestBuilders.get(url));
+    }
+
+    protected ResultActions post(String url, String json) throws Exception {
+        return mvc.perform(withJson(MockMvcRequestBuilders.post(url), json));
+    }
+
+    /** POST with an {@code Idempotency-Key} header (capture, balance corrections). */
+    protected ResultActions post(String url, UUID key, String json) throws Exception {
+        return mvc.perform(withJson(MockMvcRequestBuilders.post(url), json).header("Idempotency-Key", key.toString()));
+    }
+
+    protected ResultActions put(String url, String json) throws Exception {
+        return mvc.perform(withJson(MockMvcRequestBuilders.put(url), json));
+    }
+
+    protected ResultActions patch(String url, String json) throws Exception {
+        return mvc.perform(withJson(MockMvcRequestBuilders.patch(url), json));
+    }
+
+    protected ResultActions delete(String url) throws Exception {
+        return mvc.perform(MockMvcRequestBuilders.delete(url));
+    }
+
+    /** Asserts a Problem Details response (RFC 9457) with the contract's {@code code}. */
+    protected static ResultActions assertProblem(ResultActions result, int status, String code) throws Exception {
+        return result.andExpect(status().is(status))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(status))
+                .andExpect(jsonPath("$.code").value(code))
+                .andExpect(jsonPath("$.type").isString())
+                .andExpect(jsonPath("$.title").isString())
+                .andExpect(jsonPath("$.detail").isString())
+                .andExpect(jsonPath("$.instance").isString());
+    }
+
+    protected static long id(ResultActions result) throws Exception {
+        return ((Number) JsonPath.read(body(result), "$.id")).longValue();
+    }
+
+    protected static String body(ResultActions result) throws Exception {
+        return result.andReturn().getResponse().getContentAsString();
+    }
+
+    // --- setup through the API ---------------------------------------------------------------------------------------
+
+    protected long account(String name, String kind, String scope) throws Exception {
+        return id(post("/api/accounts", """
+                {"name": "%s", "kind": "%s", "scope": "%s"}""".formatted(name, kind, scope)).andExpect(status().isCreated()));
+    }
+
+    protected long subAccount(String name, long parentId) throws Exception {
+        return id(post("/api/accounts", """
+                {"name": "%s", "kind": "savings", "scope": "private", "parentId": %d}""".formatted(name, parentId)).andExpect(status().isCreated()));
+    }
+
+    protected long expenseCategory(String name, String costType) throws Exception {
+        return id(post("/api/categories", """
+                {"name": "%s", "kind": "expense", "costType": "%s"}""".formatted(name, costType)).andExpect(status().isCreated()));
+    }
+
+    protected long incomeCategory(String name) throws Exception {
+        return id(post("/api/categories", """
+                {"name": "%s", "kind": "income"}""".formatted(name)).andExpect(status().isCreated()));
+    }
+
+    protected long subcategory(String name, String kind, long parentId) throws Exception {
+        return id(post("/api/categories", """
+                {"name": "%s", "kind": "%s", "parentId": %d}""".formatted(name, kind, parentId)).andExpect(status().isCreated()));
+    }
+
+    protected long expense(String date, long cents, long accountId, long categoryId, String note) throws Exception {
+        return id(post("/api/bookings", UUID.randomUUID(), """
+                {"kind": "expense", "date": "%s", "amount": %d, "accountId": %d, "categoryId": %d, "note": "%s"}""".formatted(date, cents, accountId, categoryId, note))
+                .andExpect(status().isCreated()));
+    }
+
+    protected long income(String date, long cents, long accountId, long categoryId) throws Exception {
+        return id(post("/api/bookings", UUID.randomUUID(), """
+                {"kind": "income", "date": "%s", "amount": %d, "accountId": %d, "categoryId": %d}""".formatted(date, cents, accountId, categoryId))
+                .andExpect(status().isCreated()));
+    }
+
+    protected long transfer(String date, long cents, long fromId, long toId) throws Exception {
+        return id(post("/api/bookings", UUID.randomUUID(), """
+                {"kind": "transfer", "date": "%s", "amount": %d, "accountId": %d, "toAccountId": %d}""".formatted(date, cents, fromId, toId))
+                .andExpect(status().isCreated()));
+    }
+
+    private static MockHttpServletRequestBuilder withJson(MockHttpServletRequestBuilder request, String json) {
+        return request.contentType(MediaType.APPLICATION_JSON).content(json);
+    }
+}

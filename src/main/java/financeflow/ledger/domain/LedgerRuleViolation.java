@@ -1,8 +1,8 @@
 package financeflow.ledger.domain;
 
 /**
- * A write was rejected because it would break a ledger rule. The message is meant for the user (German UI comes
- * later with the API, WP-27); {@link #rule()} is stable for code and tests.
+ * A write was rejected because it would break a ledger rule. The message is German and goes to the user as is (API
+ * problem {@code detail}, import preview); {@link #rule()} is stable for code and tests.
  */
 public class LedgerRuleViolation extends RuntimeException {
 
@@ -18,7 +18,15 @@ public class LedgerRuleViolation extends RuntimeException {
         CLOSED_ACCOUNT_BALANCE_CHANGED,
         CAPTURE_KEY_REUSED,
         ACCOUNT_ALREADY_CLOSED,
-        ACCOUNT_BALANCE_NOT_ZERO
+        ACCOUNT_BALANCE_NOT_ZERO,
+        /** Invalid account data: parent rules, scope of a sub-account, duplicate name. */
+        ACCOUNT_INVALID,
+        /** Has bookings or sub-accounts, so it can't be deleted; close it instead. */
+        ACCOUNT_IN_USE,
+        /** Invalid category data: parent rules, cost type, '/' in the name, duplicate name. */
+        CATEGORY_INVALID,
+        /** Has bookings or subcategories, so it can't be deleted; archive it instead. */
+        CATEGORY_IN_USE
     }
 
     private final Rule rule;

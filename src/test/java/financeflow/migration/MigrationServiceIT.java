@@ -117,7 +117,7 @@ class MigrationServiceIT {
         assertThat(batch.state()).isEqualTo(State.BLOCKED);
         assertThat(batch.preview().problems()).singleElement().satisfies(p -> {
             assertThat(p.type()).isEqualTo(Type.LEDGER_RULE);
-            assertThat(p.message()).contains("Altes Girokonto", "not 0");
+            assertThat(p.message()).contains("Altes Girokonto", "Schließen geht nur bei 0,00 €");
         });
         assertDatabaseEmpty();
         assertThatThrownBy(() -> service.commit(batch.id())).isInstanceOf(IllegalStateException.class);

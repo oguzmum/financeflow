@@ -18,6 +18,14 @@ spring:
     password: ${DB_OWNER_PASSWORD:${spring.datasource.password}}
   jooq:
     sql-dialect: postgres
+  jackson:
+    # API convention (WP-26): optional fields without a value are left out, never null
+    default-property-inclusion: non_null
+  servlet:
+    multipart:
+      # Import upload (WP-26): the full Money Manager export is well below 1 MB today
+      max-file-size: 20MB
+      max-request-size: 40MB
 
 server:
   port: ${PORT:8080}

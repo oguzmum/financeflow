@@ -47,7 +47,7 @@ WP-01/02 → WP-04 → WP-05/06/07/34 → WP-09 → WP-11/12 → WP-19 → WP-20
 | [WP-24](WP-24-import-commit.md)               | Import: staging, dedup & commit                        | `me`     | 6     | WP-16, WP-22, WP-23        | done          |
 | [WP-25](WP-25-reporting-queries.md)           | Reporting queries                                      | `me`     | 6     | WP-20, WP-24               | done          |
 | [WP-26](WP-26-api-contract.md)                | API contract for the MVP                               | `me`     | 6     | WP-11, WP-18, WP-35        | done          |
-| [WP-27](WP-27-backend-crud-auth.md)           | Backend: CRUD endpoints & wiring                       | `claude` | 7     | WP-26, WP-20               | todo          |
+| [WP-27](WP-27-backend-crud-auth.md)           | Backend: CRUD endpoints & wiring                       | `claude` | 7     | WP-26, WP-20               | done          |
 | [WP-28](WP-28-frontend-shell.md)              | Frontend shell & components                            | `claude` | 7     | WP-17, WP-19, WP-27        | todo          |
 | [WP-29](WP-29-frontend-master-data.md)        | Frontend: accounts & categories management             | `claude` | 7     | WP-28                      | todo          |
 | [WP-30](WP-30-frontend-import-wizard.md)      | Frontend: import wizard                                | `claude` | 7     | WP-28, WP-24               | todo          |

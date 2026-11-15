@@ -108,6 +108,21 @@ public class BookingService {
      */
     public Optional<Long> correctBalance(
             long accountId, LocalDate date, Money realBalance, String note, UUID captureKey) {
+        if (captureKey != null) {
+            // A retry after the correction was booked: the difference is 0 by now, so return the booked correction
+            Optional<StoredBooking> earlier = repository.findByCaptureKey(captureKey);
+            if (earlier.isPresent()) {
+                Booking b = earlier.get().booking();
+                if (b.kind() != BookingKind.CORRECTION
+                        || b.accountId() != accountId
+                        || !b.date().equals(date)) {
+                    throw new LedgerRuleViolation(
+                            CAPTURE_KEY_REUSED,
+                            "Diese Erfassung wurde schon mit anderem Inhalt gespeichert. Bitte das Formular neu öffnen.");
+                }
+                return Optional.of(earlier.get().id());
+            }
+        }
         Money difference = realBalance.minus(balance(accountId, date));
         if (difference.isZero()) {
             return Optional.empty();
@@ -131,7 +146,8 @@ public class BookingService {
         return repository.findByCaptureKey(captureKey).map(existing -> {
             if (!existing.booking().equals(booking)) {
                 throw new LedgerRuleViolation(
-                        CAPTURE_KEY_REUSED, "capture key " + captureKey + " was already used for another booking");
+                        CAPTURE_KEY_REUSED,
+                        "Diese Erfassung wurde schon mit anderem Inhalt gespeichert. Bitte das Formular neu öffnen.");
             }
             return existing.id();
         });
@@ -144,25 +160,26 @@ public class BookingService {
             if (account.isClosed() && booking.date().isAfter(account.closedOn())) {
                 throw new LedgerRuleViolation(
                         BOOKING_AFTER_ACCOUNT_CLOSED,
-                        "account '" + account.name() + "' was closed on " + account.closedOn() + "; no bookings after");
+                        "Das Konto „" + account.name() + "“ ist seit dem " + GermanText.date(account.closedOn())
+                                + " geschlossen. Danach sind keine Buchungen mehr möglich.");
             }
         }
         if (booking.categoryId() != null) {
             CategoryRef category = repository
                     .findCategory(booking.categoryId())
                     .orElseThrow(() -> new LedgerRuleViolation(
-                            CATEGORY_NOT_FOUND, "category " + booking.categoryId() + " doesn't exist"));
+                            CATEGORY_NOT_FOUND, "Die Kategorie " + booking.categoryId() + " gibt es nicht."));
             if (category.kind() != categoryKindOf(booking.kind())) {
                 throw new LedgerRuleViolation(
                         CATEGORY_KIND_MISMATCH,
-                        "'" + category.name() + "' is an "
-                                + category.kind().name().toLowerCase() + " category, not for "
-                                + booking.kind().name().toLowerCase());
+                        "„" + category.name() + "“ ist eine " + GermanText.category(category.kind())
+                                + " und passt nicht zu einer " + GermanText.booking(booking.kind()) + ".");
             }
             // C7: archived categories aren't offered any more, but existing bookings may keep theirs
             boolean keepsItsCategory = old != null && booking.categoryId().equals(old.categoryId());
             if (category.archived() && !keepsItsCategory) {
-                throw new LedgerRuleViolation(CATEGORY_ARCHIVED, "category '" + category.name() + "' is archived");
+                throw new LedgerRuleViolation(
+                        CATEGORY_ARCHIVED, "Die Kategorie „" + category.name() + "“ ist archiviert.");
             }
         }
     }
@@ -179,7 +196,9 @@ public class BookingService {
                 if (!balance.isZero()) {
                     throw new LedgerRuleViolation(
                             CLOSED_ACCOUNT_BALANCE_CHANGED,
-                            "account '" + account.name() + "' is closed; this change would leave it at " + balance);
+                            "Das Konto „" + account.name()
+                                    + "“ ist geschlossen und muss bei 0,00 € bleiben. Mit dieser Änderung stünde es bei "
+                                    + GermanText.money(balance) + ".");
                 }
             }
         }
@@ -188,13 +207,14 @@ public class BookingService {
     private StoredBooking load(long id) {
         return repository
                 .find(id)
-                .orElseThrow(() -> new LedgerRuleViolation(BOOKING_NOT_FOUND, "booking " + id + " doesn't exist"));
+                .orElseThrow(() ->
+                        new LedgerRuleViolation(BOOKING_NOT_FOUND, "Die Buchung " + id + " gibt es nicht (mehr)."));
     }
 
     private AccountRef account(long id) {
         return repository
                 .findAccount(id)
-                .orElseThrow(() -> new LedgerRuleViolation(ACCOUNT_NOT_FOUND, "account " + id + " doesn't exist"));
+                .orElseThrow(() -> new LedgerRuleViolation(ACCOUNT_NOT_FOUND, "Das Konto " + id + " gibt es nicht."));
     }
 
     private static CategoryKind categoryKindOf(BookingKind kind) {

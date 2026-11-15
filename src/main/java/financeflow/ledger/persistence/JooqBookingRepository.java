@@ -84,8 +84,19 @@ class JooqBookingRepository implements BookingRepository {
 
     @Override
     public Optional<CategoryRef> findCategory(long id) {
-        return dsl.select(CATEGORY.ID, CATEGORY.NAME, CATEGORY.KIND, CATEGORY.ARCHIVED)
+        // Effective archived flag: a subcategory of an archived main category counts as archived (ADR-0004 rule 9)
+        var parent = CATEGORY.as("parent");
+        return dsl.select(
+                        CATEGORY.ID,
+                        CATEGORY.NAME,
+                        CATEGORY.KIND,
+                        DSL.field(CATEGORY.ARCHIVED
+                                .isTrue()
+                                .or(DSL.coalesce(parent.ARCHIVED, DSL.inline(false))
+                                        .isTrue())))
                 .from(CATEGORY)
+                .leftJoin(parent)
+                .on(parent.ID.eq(CATEGORY.PARENT_ID))
                 .where(CATEGORY.ID.eq(id))
                 .fetchOptional(r -> new CategoryRef(
                         r.value1(), r.value2(), CategoryKind.valueOf(r.value3().toUpperCase(Locale.ROOT)), r.value4()));

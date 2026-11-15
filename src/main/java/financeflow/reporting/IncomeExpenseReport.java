@@ -139,7 +139,9 @@ public class IncomeExpenseReport {
                         BOOKING.ID,
                         BOOKING.BOOKING_DATE,
                         BOOKING.AMOUNT,
+                        BOOKING.ACCOUNT_ID,
                         ACCOUNT.NAME,
+                        BOOKING.CATEGORY_ID,
                         m.NAME,
                         DSL.when(c.PARENT_ID.isNotNull(), c.NAME),
                         BOOKING.NOTE,
@@ -161,7 +163,9 @@ public class IncomeExpenseReport {
                         r.value5(),
                         r.value6(),
                         r.value7(),
-                        r.value8()));
+                        r.value8(),
+                        r.value9(),
+                        r.value10()));
     }
 
     // --- the aggregate ---------------------------------------------------------------------------------------------

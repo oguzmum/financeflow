@@ -2,6 +2,7 @@ package financeflow.ledger.domain;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 /** Port for accounts and categories. The database enforces the single-row and hierarchy rules (er-mvp.md). */
 public interface MasterDataRepository {
@@ -20,6 +21,31 @@ public interface MasterDataRepository {
 
     /** Any booking dated after {@code date} with this account on either side. */
     boolean hasBookingsAfter(long accountId, LocalDate date);
+
+    Optional<AccountDetails> account(long id);
+
+    List<AccountDetails> accounts();
+
+    void updateAccount(long id, String name, AccountKind kind, AccountScope scope);
+
+    boolean hasSubAccounts(long accountId);
+
+    /** Any booking with this account on either side. */
+    boolean hasBookings(long accountId);
+
+    void deleteAccount(long id);
+
+    Optional<CategoryDetails> category(long id);
+
+    List<CategoryDetails> categories();
+
+    void updateCategory(long id, String name, CostType costType, boolean archived);
+
+    boolean hasSubcategories(long categoryId);
+
+    boolean categoryHasBookings(long categoryId);
+
+    void deleteCategory(long id);
 
     /** No accounts, categories or bookings at all. */
     boolean isLedgerEmpty();
