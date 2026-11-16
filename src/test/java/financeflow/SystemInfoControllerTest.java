@@ -30,6 +30,13 @@ class SystemInfoControllerTest {
     }
 
     @Test
+    void staticAssetsAreNotForwardedToTheSpa() throws Exception {
+        // Vite puts JS, CSS and fonts under /assets; answering them with index.html leaves a blank page
+        mvc.perform(get("/assets/index-abc123.js")).andExpect(forwardedUrl(null));
+        mvc.perform(get("/assets/fonts/plex.woff2")).andExpect(forwardedUrl(null));
+    }
+
+    @Test
     void unknownApiPathsAreNotForwardedToTheSpa() throws Exception {
         mvc.perform(get("/api/does-not-exist")).andExpect(status().isNotFound());
     }
