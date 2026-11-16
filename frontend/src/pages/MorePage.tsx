@@ -1,0 +1,40 @@
+import { Link } from "react-router";
+import { VersionInfo } from "../app/AppShell";
+import { type NavItem, ROUTES, SIDEBAR_ADMIN } from "../app/navigation";
+import { Icon, PageHeader } from "../components";
+
+const EVALUATION: readonly NavItem[] = [
+  { to: ROUTES.expenses, label: "Ausgaben", icon: "expenses" },
+  { to: ROUTES.income, label: "Einnahmen", icon: "income" },
+];
+
+function LinkList({ title, items }: { title: string; items: readonly NavItem[] }) {
+  return (
+    <section className="app-more">
+      <h2 className="text-label ff-muted app-more__title">{title}</h2>
+      <ul className="ff-card app-more__list">
+        {items.map((item) => (
+          <li key={item.to}>
+            <Link to={item.to} className="app-more__link">
+              <Icon name={item.icon} />
+              <span>{item.label}</span>
+              <Icon name="chevron" className="app-more__chevron" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Mobile "Mehr" tab (WP-18): everything that has no tab of its own. Desktop has it all in the sidebar. */
+export function MorePage() {
+  return (
+    <>
+      <PageHeader title="Mehr" />
+      <LinkList title="Auswertung" items={EVALUATION} />
+      <LinkList title="Verwaltung" items={SIDEBAR_ADMIN} />
+      <VersionInfo />
+    </>
+  );
+}

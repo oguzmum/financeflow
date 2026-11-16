@@ -1,6 +1,222 @@
-/* App-level layout (not part of the design system). */
-.app-start {
-  max-width: 480px;
-  margin: 0 auto;
-  padding: var(--space-6) var(--space-4);
+/* App-level layout (not part of the design system). Values come from tokens.css only. */
+
+/* Phone first: content scrolls, the bottom bar is fixed. From 900px the sidebar replaces the bottom bar. */
+.app {
+  min-height: 100dvh;
+}
+.app-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  max-width: 1440px;
+  padding: var(--space-4) var(--space-4) calc(88px + env(safe-area-inset-bottom, 0px));
+}
+.app-main:focus {
+  outline: none;
+}
+.app-sidebar {
+  display: none;
+}
+.app-bottomnav {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 10;
+}
+
+@media (min-width: 900px) {
+  .app {
+    display: grid;
+    grid-template-columns: 232px minmax(0, 1fr);
+  }
+  .app-sidebar {
+    display: flex;
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    overflow-y: auto;
+  }
+  .app-bottomnav {
+    display: none;
+  }
+  .app-main {
+    gap: var(--space-5);
+    padding: var(--space-5) var(--space-6) 40px;
+  }
+}
+
+.app-brand {
+  color: var(--ink);
+  text-decoration: none;
+}
+.app-sidebar a.app-brand {
+  min-height: 0;
+  font-weight: 600;
+}
+.app-sidebar a.app-brand:hover {
+  background: none;
+}
+.app-btn-icon {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.25;
+}
+.app-version {
+  margin: auto 0 0;
+  padding: var(--space-4) var(--space-2) 0;
+}
+
+/* Skip link: hidden until focused */
+.app-skip {
+  position: absolute;
+  left: var(--space-2);
+  top: -100px;
+  z-index: 20;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.app-skip:focus {
+  top: var(--space-2);
+}
+.app-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Page header (WP-18): title left, controls right, controls wrap below on phones */
+.app-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-4);
+}
+.app-page-header__title {
+  margin: 0;
+}
+.app-page-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+/* Empty / loading / error states */
+.app-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-5);
+}
+.app-state__title,
+.app-state__text {
+  margin: 0;
+}
+
+/* Sheet: native <dialog>; bottom sheet on phones, centered panel on desktop */
+.app-sheet {
+  width: 100%;
+  max-width: 100%;
+  max-height: 92dvh;
+  margin: auto 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+}
+.app-sheet::backdrop {
+  background: rgba(12, 15, 19, 0.45);
+}
+.app-sheet__body {
+  padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+}
+.app-sheet__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+.app-sheet__title {
+  margin: 0;
+}
+.app-sheet__close {
+  min-height: 36px;
+  padding: 0 var(--space-2);
+}
+.app-sheet__close svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+@media (min-width: 900px) {
+  .app-sheet {
+    max-width: 480px;
+    margin: auto;
+  }
+  .app-sheet__body {
+    border-radius: var(--radius-lg);
+    padding-bottom: var(--space-4);
+  }
+  .app-sheet .ff-capture__grab {
+    display: none;
+  }
+}
+
+/* More page (mobile): link lists */
+.app-more {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.app-more__title {
+  margin: 0;
+  padding: 0 var(--space-1);
+  text-transform: uppercase;
+}
+.app-more__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.app-more__list li + li {
+  border-top: 1px solid var(--line);
+}
+.app-more__link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 48px;
+  padding: 0 var(--space-4);
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+.app-more__link:hover {
+  background: var(--accent-soft);
+}
+.app-more__link svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.app-more__link .app-more__chevron {
+  margin-left: auto;
+  color: var(--ink-muted);
 }
