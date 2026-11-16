@@ -28,4 +28,4 @@ Migrate the full history, reconcile it and switch from Money Manager to FinanceF
 
 ## Log
 
-_(decisions, links to ADRs/diagrams, review notes)_
+- 2026-11-16: Dry run of the current full export against the migration file: READY, no problems, all accounts and categories mapped; balances unchanged from the run on 2026-11-15. To repeat with the final export at the cutover date.
