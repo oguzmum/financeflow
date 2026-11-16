@@ -22,9 +22,10 @@ describe("formatAmount", () => {
     expect(formatAmount(cents(-500), "income")).toBe(`−5,00${NBSP}€`);
   });
 
-  it("shows transfers and corrections without a sign", () => {
+  it("shows transfers without a sign and corrections by direction", () => {
     expect(formatAmount(cents(20000), "transfer")).toBe(`200,00${NBSP}€`);
-    expect(formatAmount(cents(1234), "correction")).toBe(`12,34${NBSP}€`);
+    expect(formatAmount(cents(1234), "correction")).toBe(`+12,34${NBSP}€`);
+    expect(formatAmount(cents(-1240), "correction")).toBe(`\u221212,40${NBSP}€`);
   });
 
   it("signs neutral values by their own sign, plus only on request", () => {

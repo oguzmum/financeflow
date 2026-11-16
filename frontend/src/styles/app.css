@@ -220,3 +220,201 @@
   margin-left: auto;
   color: var(--ink-muted);
 }
+
+/* ---------- Forms (capture sheet, edit panel) ---------- */
+.app-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.app-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+.app-form__actions-end {
+  display: flex;
+  gap: var(--space-2);
+}
+.app-hint {
+  margin: 0;
+}
+.app-textarea {
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
+  resize: vertical;
+}
+.app-alert {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 13px;
+  line-height: 18px;
+}
+.app-sheet__body {
+  max-height: 92dvh;
+  overflow-y: auto;
+}
+
+/* Capture: the hero amount is a real input inside the design system's amount line */
+.app-hero {
+  cursor: text;
+}
+.app-hero__input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: right;
+}
+.app-hero__input::placeholder {
+  color: var(--line-strong);
+}
+.app-hero__input:focus {
+  outline: none;
+}
+.app-hero:focus-within {
+  border-bottom-color: var(--ink);
+}
+.ff-field--error .app-hero {
+  border-bottom-color: var(--danger);
+}
+.ff-capture__chips .ff-chip {
+  min-height: 32px;
+}
+
+/* Transfer: Von → Nach */
+.app-transfer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: start;
+}
+.app-transfer__arrow {
+  padding-top: 30px;
+  text-align: center;
+  color: var(--ink-muted);
+}
+
+/* ---------- Booking list ---------- */
+.app-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+.app-filters > .ff-field {
+  flex: 1 1 150px;
+}
+.app-filters > .app-filters__search {
+  flex: 2 1 220px;
+}
+.app-filters__reset {
+  min-height: 40px;
+}
+.app-split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-5);
+}
+.app-split__main {
+  flex: 999 1 520px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.app-split__panel {
+  flex: 1 1 320px;
+  max-width: 380px;
+  position: sticky;
+  top: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.app-count {
+  margin: 0;
+}
+.app-more-button {
+  display: flex;
+  justify-content: center;
+}
+.app-click-row {
+  cursor: pointer;
+}
+.ff-table tbody tr.is-selected td {
+  background: var(--accent-soft);
+}
+.app-row-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.app-rows {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.app-rows > li:first-child {
+  border-top: 0;
+}
+.app-row-tap {
+  width: 100%;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.app-row-tap:hover {
+  background: var(--accent-soft);
+}
+
+/* Table from 900px, stacked rows below */
+.app-only-wide {
+  display: none;
+}
+@media (min-width: 900px) {
+  .app-only-wide {
+    display: block;
+  }
+  .app-only-narrow {
+    display: none;
+  }
+}
+
+/* ---------- Toast after capture ---------- */
+.app-toast-region {
+  position: fixed;
+  left: 50%;
+  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  z-index: 30;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 32px);
+}
+.app-toast {
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--ink);
+  color: var(--surface);
+  box-shadow: var(--shadow-overlay);
+  font-weight: 600;
+}
+@media (min-width: 900px) {
+  .app-toast-region {
+    bottom: var(--space-5);
+  }
+}

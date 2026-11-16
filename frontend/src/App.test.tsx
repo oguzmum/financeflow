@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { ACCOUNTS, TREES, fakeApi } from "./test/fakeApi";
 
 function renderAt(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -68,12 +69,18 @@ describe("App shell", () => {
   });
 
   it("opens and closes the capture sheet from the FAB", async () => {
+    fakeApi({
+      "GET /system/info": () => Response.json({ name: "FinanceFlow", version: "1.2.3" }),
+      "GET /accounts": () => Response.json(ACCOUNTS),
+      "GET /categories": () => Response.json(TREES),
+      "GET /bookings": () => Response.json({ items: [] }),
+    });
     renderAt("/");
     await userEvent.click(within(bottomBar()).getByRole("button", { name: "Buchung erfassen" }));
     const sheet = screen.getByRole("dialog", { name: "Buchung erfassen" });
-    expect(within(sheet).getByText(/WP-37/)).toBeInTheDocument();
+    expect(await within(sheet).findByLabelText("Betrag")).toHaveFocus();
     await userEvent.click(within(sheet).getByRole("button", { name: "Schließen" }));
-    expect(screen.queryByText(/WP-37/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Betrag")).not.toBeInTheDocument();
   });
 
   it("shows the server version", async () => {

@@ -7,7 +7,7 @@ Status: todo / in progress / done / dropped / deferred (P2). Update the status h
 
 | For me                                                                                                                                                                                               | For Claude                                                                                                                                |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Next: **[WP-33](WP-33-mvp-acceptance.md)** cutover, once WP-27 to WP-32 and WP-37 are built | Next: **[WP-37](WP-37-frontend-capture.md)** quick capture & transaction list |
+| Next: **[WP-33](WP-33-mvp-acceptance.md)** cutover, once WP-27 to WP-32 and WP-37 are built | Next: **[WP-29](WP-29-frontend-master-data.md)** accounts & categories management |
 
 ## Critical path to the MVP
 
@@ -57,7 +57,7 @@ WP-01/02 → WP-04 → WP-05/06/07/34 → WP-09 → WP-11/12 → WP-19 → WP-20
 | [WP-34](WP-34-accounts-model.md)              | Accounts model: types, hierarchy, balances             | `me`     | 2     | WP-04, WP-02               | done          |
 | [WP-35](WP-35-transaction-write-model.md)     | Transaction write model: capture, edit, delete         | `me`     | 6     | WP-05, WP-20, WP-21        | done          |
 | [WP-36](WP-36-adr-capture-availability.md)    | ADR: Capture availability (online-only vs. offline)    | `me`     | 3     | WP-03, WP-01               | dropped       |
-| [WP-37](WP-37-frontend-capture.md)            | Frontend: quick capture & transaction list             | `claude` | 7     | WP-28, WP-35               | todo          |
+| [WP-37](WP-37-frontend-capture.md)            | Frontend: quick capture & transaction list             | `claude` | 7     | WP-28, WP-35               | done          |
 | [WP-38](WP-38-data-export.md)                 | Full data export                                       | `claude` | 7     | WP-27                      | todo          |
 
 ## Backlog after the MVP (to be broken into packages later)

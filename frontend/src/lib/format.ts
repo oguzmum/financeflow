@@ -15,7 +15,8 @@ export type AmountKind = "income" | "expense" | "transfer" | "correction" | "neu
  *
  * - `income` / `expense`: the booking amount is positive (API convention); the sign comes from the kind:
  *   `+2.850,00 €` / `−42,90 €`. A negative value (e.g. a refund in a report) flips the sign.
- * - `transfer` / `correction`: no sign, they move money and are wealth-neutral or explained by their label.
+ * - `transfer`: no sign, it moves money between own accounts.
+ * - `correction`: signed by the value (`+` increase, `−` decrease of the balance).
  * - `neutral`: a signed value (balance, result): `−` when negative, `+` only with `plus`.
  */
 export function formatAmount(value: Cents, kind: AmountKind = "neutral", plus = false): string {
@@ -26,8 +27,9 @@ export function formatAmount(value: Cents, kind: AmountKind = "neutral", plus = 
     case "expense":
       return (value < 0 ? "+" : MINUS) + magnitude;
     case "transfer":
-    case "correction":
       return magnitude;
+    case "correction":
+      return (value < 0 ? MINUS : "+") + magnitude;
     case "neutral":
       if (value < 0) return MINUS + magnitude;
       return (plus && value > 0 ? "+" : "") + magnitude;
@@ -115,4 +117,11 @@ export function monthShort(month: number): string {
 export function todayIso(now: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+/** `n` calendar days before an API date: `daysBefore("2026-03-01", 1)` → `"2026-02-28"`. */
+export function daysBefore(iso: string, n: number): string {
+  const date = parseIsoDate(iso);
+  date.setUTCDate(date.getUTCDate() - n);
+  return date.toISOString().slice(0, 10);
 }

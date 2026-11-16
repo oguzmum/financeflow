@@ -1,6 +1,7 @@
 import { Route, Routes } from "react-router";
 import { AppShell } from "./app/AppShell";
 import { ROUTES } from "./app/navigation";
+import { BookingsPage } from "./features/bookings/BookingsPage";
 import { MorePage } from "./pages/MorePage";
 import { NotFoundPage, PlaceholderPage } from "./pages/PlaceholderPage";
 
@@ -11,10 +12,7 @@ export function App() {
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<PlaceholderPage title="Übersicht" workPackage="WP-31" />} />
-        <Route
-          path={route(ROUTES.bookings)}
-          element={<PlaceholderPage title="Buchungen" workPackage="WP-37" />}
-        />
+        <Route path={route(ROUTES.bookings)} element={<BookingsPage />} />
         <Route
           path={route(ROUTES.expenses)}
           element={<PlaceholderPage title="Ausgaben" workPackage="WP-31" />}
