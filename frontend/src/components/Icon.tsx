@@ -8,6 +8,7 @@ const PATHS = {
   categories: "M3 12V4h8l10 10-8 8zM7.5 8h.01",
   migration: "M12 16V4M7 9l5-5 5 5M4 20h16",
   more: "M4 6h16M4 12h16M4 18h16",
+  export: "M12 4v12M7 11l5 5 5-5M4 20h16",
   plus: "M12 5v14M5 12h14",
   close: "M6 6l12 12M18 6 6 18",
   chevron: "M9 6l6 6-6 6",

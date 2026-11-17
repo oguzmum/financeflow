@@ -7,7 +7,7 @@ Status: todo / in progress / done / dropped / deferred (P2). Update the status h
 
 | For me                                                                                                                                                                                               | For Claude                                                                                                                                |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Now: install WP-32 on the server and the Mac (runbook). Then **[WP-33](WP-33-mvp-acceptance.md)** cutover | Next: **[WP-38](WP-38-data-export.md)** (not blocking the cutover). WP-32 waits for my install on the server and the Mac |
+| Now: install WP-32 on the server and the Mac (runbook). Then **[WP-33](WP-33-mvp-acceptance.md)** cutover | Nothing open for the MVP. WP-32 waits for my install on the server and the Mac, then WP-33 |
 
 ## Critical path to the MVP
 
@@ -58,7 +58,7 @@ WP-01/02 → WP-04 → WP-05/06/07/34 → WP-09 → WP-11/12 → WP-19 → WP-20
 | [WP-35](WP-35-transaction-write-model.md)     | Transaction write model: capture, edit, delete         | `me`     | 6     | WP-05, WP-20, WP-21        | done          |
 | [WP-36](WP-36-adr-capture-availability.md)    | ADR: Capture availability (online-only vs. offline)    | `me`     | 3     | WP-03, WP-01               | dropped       |
 | [WP-37](WP-37-frontend-capture.md)            | Frontend: quick capture & transaction list             | `claude` | 7     | WP-28, WP-35               | done          |
-| [WP-38](WP-38-data-export.md)                 | Full data export                                       | `claude` | 7     | WP-27                      | todo          |
+| [WP-38](WP-38-data-export.md)                 | Full data export                                       | `claude` | 7     | WP-27                      | done          |
 
 ## Backlog after the MVP (to be broken into packages later)
 

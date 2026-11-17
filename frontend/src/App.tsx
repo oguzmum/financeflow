@@ -6,6 +6,7 @@ import { BookingsPage } from "./features/bookings/BookingsPage";
 import { CategoriesPage } from "./features/categories/CategoriesPage";
 import { MorePage } from "./pages/MorePage";
 import { MigrationPage } from "./features/migration/MigrationPage";
+import { ExportPage } from "./features/export/ExportPage";
 import { NotFoundPage } from "./pages/PlaceholderPage";
 import { OverviewPage } from "./features/reports/OverviewPage";
 import { ReportPage } from "./features/reports/ReportPage";
@@ -26,6 +27,7 @@ export function App() {
         <Route path={route(ROUTES.accounts)} element={<AccountsPage />} />
         <Route path={route(ROUTES.categories)} element={<CategoriesPage />} />
         <Route path={route(ROUTES.migration)} element={<MigrationPage />} />
+        <Route path={route(ROUTES.export)} element={<ExportPage />} />
         <Route path={route(ROUTES.more)} element={<MorePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
