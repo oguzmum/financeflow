@@ -6,7 +6,9 @@ import { BookingsPage } from "./features/bookings/BookingsPage";
 import { CategoriesPage } from "./features/categories/CategoriesPage";
 import { MorePage } from "./pages/MorePage";
 import { MigrationPage } from "./features/migration/MigrationPage";
-import { NotFoundPage, PlaceholderPage } from "./pages/PlaceholderPage";
+import { NotFoundPage } from "./pages/PlaceholderPage";
+import { OverviewPage } from "./features/reports/OverviewPage";
+import { ReportPage } from "./features/reports/ReportPage";
 
 const route = (path: string) => path.slice(1);
 
@@ -14,16 +16,13 @@ export function App() {
   return (
     <Routes>
       <Route element={<AppShell />}>
-        <Route index element={<PlaceholderPage title="Übersicht" workPackage="WP-31" />} />
+        <Route index element={<OverviewPage />} />
         <Route path={route(ROUTES.bookings)} element={<BookingsPage />} />
         <Route
           path={route(ROUTES.expenses)}
-          element={<PlaceholderPage title="Ausgaben" workPackage="WP-31" />}
+          element={<ReportPage key="expense" kind="expense" />}
         />
-        <Route
-          path={route(ROUTES.income)}
-          element={<PlaceholderPage title="Einnahmen" workPackage="WP-31" />}
-        />
+        <Route path={route(ROUTES.income)} element={<ReportPage key="income" kind="income" />} />
         <Route path={route(ROUTES.accounts)} element={<AccountsPage />} />
         <Route path={route(ROUTES.categories)} element={<CategoriesPage />} />
         <Route path={route(ROUTES.migration)} element={<MigrationPage />} />

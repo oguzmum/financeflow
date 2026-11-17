@@ -6,13 +6,15 @@ type SheetProps = {
   onClose: () => void;
   title: string;
   children: ReactNode;
+  /** `side`: a right-hand panel from 900px (drill-down) instead of the centered one; a bottom sheet on phones either way. */
+  variant?: "side";
 };
 
 /**
  * Modal sheet on a native <dialog>: bottom sheet on phones (capture, WP-18), centered panel on desktop.
  * Escape and a click on the backdrop close it; focus is trapped and restored by the browser.
  */
-export function Sheet({ open, onClose, title, children }: SheetProps) {
+export function Sheet({ open, onClose, title, children, variant }: SheetProps) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -28,7 +30,7 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
   return (
     <dialog
       ref={ref}
-      className="app-sheet"
+      className={variant ? `app-sheet app-sheet--${variant}` : "app-sheet"}
       aria-label={title}
       onClose={onClose}
       onCancel={(event) => {
