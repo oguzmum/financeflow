@@ -1,6 +1,20 @@
-# FinanceFlow production-like stack (ADR-0006, c4-container.md): app + own PostgreSQL + backup sidecar.
-# All configuration via .env (copy .env.example). Build the jar first: ./mvnw -B verify
+# FinanceFlow, one example deployment (ADR-0006, ADR-0007, c4-container.md): app + own PostgreSQL + backup sidecar.
+# All configuration via .env (copy .env.example). Runbook: docs/operations/runbook.md
+#
+# Start / upgrade:  docker compose up -d --build
+#   Every `up` first runs `backup-prestart` (dump + restore check). Only if it succeeds does the app start, so Flyway
+#   never migrates without a fresh verified dump (ADR-0007 §2). The app image needs the jar: ./mvnw -B verify
+#
+# External PostgreSQL instead of the bundled one: point DB_HOST/DB_PORT at it, run deploy/db/app-role.sql there once,
+# and start without the db service: docker compose up -d --scale db=0 (or delete the db service from a copy).
 name: financeflow
+
+x-db-env: &db-env
+  PGHOST: ${DB_HOST:-db}
+  PGPORT: ${DB_PORT:-5432}
+  POSTGRES_DB: ${POSTGRES_DB}
+  POSTGRES_USER: ${POSTGRES_USER}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
 
 services:
   app:
@@ -8,21 +22,25 @@ services:
     image: financeflow:${FINANCEFLOW_VERSION:-local}
     restart: unless-stopped
     depends_on:
-      db:
-        condition: service_healthy
-      # ADR-0007: before every app start the sidecar takes and checks a dump. Wired in WP-32.
+      backup-prestart:
+        condition: service_completed_successfully
     environment:
-      DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
+      DB_URL: jdbc:postgresql://${DB_HOST:-db}:${DB_PORT:-5432}/${POSTGRES_DB}
       DB_APP_USER: ${DB_APP_USER}
       DB_APP_PASSWORD: ${DB_APP_PASSWORD}
       DB_OWNER_USER: ${POSTGRES_USER}
       DB_OWNER_PASSWORD: ${POSTGRES_PASSWORD}
-      # JAVA_TOOL_OPTIONS: override the JVM flags from the Dockerfile if the memory measurement requires it
+      BACKUP_STATUS_DIR: /backups
+      TZ: ${TZ:-Europe/Berlin}
+      # JAVA_TOOL_OPTIONS: override the JVM flags from the Dockerfile if a memory measurement requires it
     ports:
-      - "${APP_PORT:-8080}:8080" # plain HTTP on the LAN; remote access only via VPN (C-9, c4-container.md)
+      # Plain HTTP on the LAN; remote access only via VPN (C-9). APP_BIND=127.0.0.1 keeps it on the host only.
+      - "${APP_BIND:-0.0.0.0}:${APP_PORT:-8080}:8080"
     volumes:
-      - ${BACKUP_DIR}:/backups:ro # the app only reads backup status (ADR-0007 §5)
-    mem_limit: 280m # ADR-0006: app + backup sidecar <= 300 MB
+      - ${BACKUP_DIR}:/backups:ro # status.json and the Mac's marker, read-only (ADR-0007 §5)
+    # ADR-0006 budget: app + backup sidecar <= 300 MB of actual use. Measured (WP-32): app <= 245 MiB under load,
+    # sidecar ~1 MiB idle and <= 31 MiB for a few seconds during the nightly check. Limits are ceilings, not use.
+    mem_limit: 280m
 
   db:
     image: postgres:18.6-alpine
@@ -31,28 +49,61 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      # Read by deploy/db/init/10-app-role.sh on the first start with an empty volume
+      DB_APP_USER: ${DB_APP_USER}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD}
     volumes:
       # PostgreSQL 18 images keep their data under /var/lib/postgresql/<major>/
       - db-data:/var/lib/postgresql
-    # No ports: only the app and the backup job reach the database (c4-container.md)
+      - ./deploy/db/init/10-app-role.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
+      - ./deploy/db/app-role.sql:/docker-entrypoint-initdb.d/app-role.sql.include:ro
+    # No ports: only the app and the backup sidecar reach the database (c4-container.md)
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 10s
       timeout: 3s
       retries: 5
 
+  # One dump + restore check before every app start (ADR-0007 §2). Exits; the app waits for its success.
+  backup-prestart:
+    build: deploy/backup
+    image: financeflow-backup:${FINANCEFLOW_VERSION:-local}
+    command: ["prestart"]
+    depends_on:
+      db:
+        condition: service_healthy
+        required: false # absent with an external PostgreSQL
+    environment:
+      <<: *db-env
+      KEEP_PRESTART: ${KEEP_PRESTART:-5}
+      BACKUP_UID: ${BACKUP_UID:-}
+      BACKUP_GID: ${BACKUP_GID:-}
+      TZ: ${TZ:-Europe/Berlin}
+    volumes:
+      - ${BACKUP_DIR}:/backups
+    mem_limit: 50m
+
+  # Nightly dump + restore check, retention, status file (ADR-0007)
   backup:
-    # Placeholder for the backup sidecar (ADR-0007, implemented in WP-32): nightly pg_dump + restore check.
-    # Same image as the database so pg_dump/pg_restore match the server's major version.
-    image: postgres:18.6-alpine
+    build: deploy/backup
+    image: financeflow-backup:${FINANCEFLOW_VERSION:-local}
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
-    entrypoint: ["sh", "-c", "echo 'backup sidecar: not implemented yet (WP-32)'; exec sleep infinity"]
+        required: false
+    environment:
+      <<: *db-env
+      BACKUP_TIME: ${BACKUP_TIME:-02:30}
+      KEEP_DAILY: ${KEEP_DAILY:-30}
+      KEEP_MONTHLY: ${KEEP_MONTHLY:-12}
+      KEEP_PRESTART: ${KEEP_PRESTART:-5}
+      BACKUP_UID: ${BACKUP_UID:-}
+      BACKUP_GID: ${BACKUP_GID:-}
+      TZ: ${TZ:-Europe/Berlin}
     volumes:
       - ${BACKUP_DIR}:/backups
-    mem_limit: 20m
+    mem_limit: 50m # idle: a shell loop; during the check a throwaway PostgreSQL for a few seconds
 
 volumes:
   db-data:

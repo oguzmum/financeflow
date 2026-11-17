@@ -125,3 +125,16 @@ export function daysBefore(iso: string, n: number): string {
   date.setUTCDate(date.getUTCDate() - n);
   return date.toISOString().slice(0, 10);
 }
+
+const DATE_TIME = new Intl.DateTimeFormat("de-DE", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** An API timestamp with offset (`2026-11-17T02:30:00+01:00`) in the browser's time zone: `17.11.2026, 02:30 Uhr` */
+export function formatDateTime(iso: string): string {
+  return `${DATE_TIME.format(new Date(iso))} Uhr`;
+}

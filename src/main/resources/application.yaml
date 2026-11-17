@@ -46,3 +46,6 @@ management:
 
 financeflow:
   version: '@project.version@'
+  backup:
+    # Dump directory of the backup sidecar, mounted read-only (ADR-0007 §5). Empty = no backup banner (development).
+    status-dir: ${BACKUP_STATUS_DIR:}

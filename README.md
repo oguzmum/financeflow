@@ -94,4 +94,4 @@ mkdir -p backups        # or the directory set in BACKUP_DIR
 docker compose up -d --build
 ```
 
-Compose starts the app, its own PostgreSQL (no exposed port) and a placeholder backup sidecar (implemented in WP-32).
+Compose starts its own PostgreSQL (no exposed port), takes a verified dump (`backup-prestart`), then starts the app and the nightly backup sidecar. Installation on a server, the MacBook copy, upgrades and restores: [docs/operations/runbook.md](docs/operations/runbook.md).

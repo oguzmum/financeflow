@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -97,6 +97,47 @@ describe("App shell", () => {
     );
     renderAt("/");
     expect(await screen.findByText("Server nicht erreichbar")).toBeInTheDocument();
+  });
+
+  it("shows backup warnings on every page and the details on the more page", async () => {
+    fakeApi({
+      "GET /system/info": () => Response.json({ name: "FinanceFlow", version: "1.2.3" }),
+      "GET /system/backup": () =>
+        Response.json({
+          state: "warning",
+          warnings: [
+            "Die Kopie auf dem MacBook ist vom 10.11.2026, 20:00 Uhr, also älter als 3 Tage.",
+          ],
+          lastVerifiedAt: "2026-11-17T02:31:00+01:00",
+          lastRunAt: "2026-11-17T02:31:00+01:00",
+          lastRunOk: true,
+          offsiteCopyAt: "2026-11-10T19:00:00Z",
+        }),
+    });
+    renderAt("/mehr");
+
+    const banner = await screen.findByRole("region", { name: "Datensicherung prüfen" });
+    expect(banner).toHaveTextContent("älter als 3 Tage");
+    expect(screen.getByText("Letzte geprüfte Sicherung").nextElementSibling).toHaveTextContent(
+      /17\.11\.2026, \d\d:31 Uhr/,
+    );
+    expect(screen.getByText("Letzter Lauf").nextElementSibling).toHaveTextContent("erfolgreich");
+  });
+
+  it("shows no backup banner when all is fine or backups are off", async () => {
+    let answered = 0;
+    fakeApi({
+      "GET /system/info": () => Response.json({ name: "FinanceFlow", version: "1.2.3" }),
+      "GET /system/backup": () => {
+        answered += 1;
+        return Response.json({ state: "off", warnings: [] });
+      },
+    });
+    renderAt("/mehr");
+    await waitFor(() => expect(answered).toBeGreaterThan(0));
+    expect(await screen.findAllByText("Version 1.2.3")).not.toHaveLength(0);
+    expect(screen.queryByRole("region", { name: "Datensicherung prüfen" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Datensicherung")).not.toBeInTheDocument();
   });
 
   it("shows a not-found page for unknown paths", () => {

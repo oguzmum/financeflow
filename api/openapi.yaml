@@ -53,6 +53,23 @@ paths:
               schema:
                 $ref: "#/components/schemas/SystemInfo"
 
+  /system/backup:
+    get:
+      tags: [system]
+      operationId: getBackupStatus
+      summary: State of the backups, for the warning banner (ADR-0007 §5)
+      description: |
+        Read from the backup sidecar's status file and the MacBook's marker in the dump directory. `warnings` is empty
+        when everything is fine; otherwise each entry is a German sentence for the banner. `state` is `off` when the app
+        runs without a dump directory (development).
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupStatus"
+
   # --- accounts --------------------------------------------------------------------------------------------------------
 
   /accounts:
@@ -710,6 +727,36 @@ components:
         version:
           type: string
           example: 0.1.0-SNAPSHOT
+
+    BackupStatus:
+      type: object
+      required: [state, warnings]
+      properties:
+        state:
+          type: string
+          enum: ["ok", "warning", "off"]
+        warnings:
+          type: array
+          items:
+            type: string
+          example: ["Die Kopie auf dem MacBook ist älter als 3 Tage."]
+        lastVerifiedAt:
+          description: When the newest dump that passed the restore check was made
+          type: string
+          format: date-time
+        lastVerifiedFile:
+          type: string
+          example: daily-20261117-023000.dump
+        lastRunAt:
+          description: End of the last backup run, successful or not
+          type: string
+          format: date-time
+        lastRunOk:
+          type: boolean
+        offsiteCopyAt:
+          description: When the MacBook last stored a verified copy
+          type: string
+          format: date-time
 
     # --- shared ----------------------------------------------------------------------------------------------------
 

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { api } from "../api/client";
 import { Icon } from "../components";
+import { BackupBanner } from "./backup";
 import { CaptureProvider, useCapture } from "./capture";
 import { BOTTOM_TABS, type NavItem, SIDEBAR_ADMIN, SIDEBAR_MAIN, isInSection } from "./navigation";
 
@@ -15,6 +16,7 @@ export function AppShell() {
         </a>
         <Sidebar />
         <main id="main" className="app-main" tabIndex={-1}>
+          <BackupBanner />
           <Outlet />
         </main>
         <BottomNav />

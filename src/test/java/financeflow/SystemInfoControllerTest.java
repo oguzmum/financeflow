@@ -8,9 +8,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(controllers = {SystemInfoController.class, SpaForwardingController.class})
+@Import(BackupStatusReader.class)
 class SystemInfoControllerTest {
 
     @Autowired
@@ -21,6 +23,14 @@ class SystemInfoControllerTest {
         mvc.perform(get("/api/system/info"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("FinanceFlow"));
+    }
+
+    @Test
+    void backupStatusIsOffWithoutADumpDirectory() throws Exception {
+        mvc.perform(get("/api/system/backup"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("off"))
+                .andExpect(jsonPath("$.warnings").isEmpty());
     }
 
     @Test

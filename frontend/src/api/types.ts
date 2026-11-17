@@ -6,6 +6,7 @@ export type Account = Schemas["Account"];
 export type AccountCreate = Schemas["AccountCreate"];
 export type AccountKind = Schemas["AccountKind"];
 export type AccountUpdate = Schemas["AccountUpdate"];
+export type BackupStatus = Schemas["BackupStatus"];
 export type BalanceCorrectionResult = Schemas["BalanceCorrectionResult"];
 export type Booking = Schemas["Booking"];
 export type BookingInput = Schemas["BookingInput"];
