@@ -1,0 +1,3 @@
+# The Money Manager export uses CRLF and the reader checks that (WP-22). Keep the fixtures byte for byte, whatever
+# core.autocrlf says; otherwise a fresh checkout (CI) gets LF and the migration tests fail.
+docs/import/fixtures/*.csv -text
