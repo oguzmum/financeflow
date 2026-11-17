@@ -418,3 +418,282 @@
     bottom: var(--space-5);
   }
 }
+
+/* ---------- Master data (WP-29): accounts and categories ---------- */
+.app-status {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+.app-form__actions--end {
+  justify-content: flex-end;
+}
+.app-divider {
+  margin: var(--space-1) 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.app-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.app-figure {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+.app-figure__value {
+  font-weight: 600;
+}
+.app-correction {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 10px var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--correction-soft);
+}
+.app-correction__label {
+  padding: 0;
+  background: transparent;
+}
+
+/* Accounts: one section per scope, cards in a grid */
+.app-accounts {
+  gap: var(--space-5);
+}
+.app-accounts__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.app-accounts__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+.app-accounts__title {
+  margin: 0;
+}
+.app-accounts__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-4);
+}
+.app-account.is-selected {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 1px var(--accent),
+    var(--shadow-raised);
+}
+.app-account__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+}
+.app-account__actions .ff-btn {
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  font-size: 13px;
+}
+.app-subaccount,
+.app-closed__row,
+.app-tree__edit,
+.app-tree__toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.app-subaccount {
+  color: var(--ink-muted);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.app-subaccount:hover,
+.app-subaccount[aria-current="true"] {
+  color: var(--ink);
+  text-decoration-color: var(--accent);
+}
+.app-closed__summary {
+  cursor: pointer;
+}
+.app-closed__list {
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+}
+.app-closed__list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  border-top: 1px solid var(--line);
+}
+.app-closed__row {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--space-1) 0;
+}
+.app-closed__row:hover .app-closed__name,
+.app-closed__row[aria-current="true"] .app-closed__name {
+  color: var(--accent);
+}
+
+/* Categories: tree as rows, cost type column for expenses */
+.app-categories__kind {
+  min-width: 220px;
+}
+.app-tree {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow: hidden;
+}
+.app-tree__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-tree__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border-top: 1px solid var(--line);
+}
+.app-tree[data-cost-type] .app-tree__row {
+  grid-template-columns: minmax(0, 1fr) 100px auto;
+}
+.app-tree__row--head {
+  min-height: 32px;
+  border-top: 0;
+  background: var(--surface-sunken);
+}
+.app-tree__row--main {
+  font-weight: 600;
+}
+/* Indented past the main category's name: row padding + toggle (28px) + gap, then one step further */
+.app-tree__row--sub {
+  padding-left: calc(var(--space-3) + 28px + var(--space-2) + var(--space-5));
+}
+.app-tree__row:hover {
+  background: var(--accent-soft);
+}
+.app-tree__row.is-selected {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.app-tree__row.is-archived .app-tree__edit {
+  color: var(--ink-muted);
+}
+.app-tree__name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.app-tree__edit {
+  min-height: 44px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-tree__toggle,
+.app-tree__toggle-space {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+}
+.app-tree__toggle:hover {
+  background: var(--surface-sunken);
+}
+.app-tree__chevron {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  transform: rotate(90deg);
+  transition: transform 120ms ease;
+}
+.app-tree__toggle[aria-expanded="false"] .app-tree__chevron {
+  transform: none;
+}
+.app-tree__count {
+  font-weight: 400;
+  white-space: nowrap;
+}
+.app-tree__cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+.app-tree__dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+}
+.app-tree__dot--fixed {
+  background: var(--fixed);
+}
+.app-tree__dot--variable {
+  background: var(--variable);
+}
+.app-tree__actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.app-tree__actions .ff-btn {
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  font-size: 13px;
+  font-weight: 400;
+}
+/* Phones: the cost type moves under the name's line, the action stays on the right */
+@media (max-width: 599px) {
+  .app-tree__row--head {
+    display: none;
+  }
+  .app-tree[data-cost-type] .app-tree__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .app-tree[data-cost-type] .app-tree__row--main .app-tree__cost {
+    grid-row: 2;
+    grid-column: 1;
+    padding: 0 0 var(--space-2) 36px;
+    margin-top: calc(-1 * var(--space-2));
+  }
+  .app-tree[data-cost-type] .app-tree__row--main .app-tree__actions {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .app-tree__row--sub {
+    padding-left: calc(var(--space-3) + 28px + var(--space-2) + var(--space-4));
+  }
+}

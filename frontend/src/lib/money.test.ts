@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { cents, formatCents, parseAmountInput } from "./money";
+import { cents, formatCents, parseAmountInput, parseBalanceInput } from "./money";
 
 const NBSP = " ";
 
@@ -64,6 +64,34 @@ describe("parseAmountInput", () => {
     "999999999999999999",
   ])("rejects %j", (text) => {
     expect(parseAmountInput(text)).toBeNull();
+  });
+});
+
+describe("parseBalanceInput", () => {
+  it.each([
+    ["0", 0],
+    ["0,00", 0],
+    ["84,50", 8450],
+    ["-4,50", -450],
+    ["−1.234,56 €", -123456],
+    ["- 12", -1200],
+  ])("%s → %i", (text, expected) => {
+    expect(parseBalanceInput(text)).toBe(expected);
+  });
+
+  it.each(["", "-", "+5", "--5", "6,145", "6.14", "abc", "999999999999999999"])(
+    "rejects %j",
+    (text) => {
+      expect(parseBalanceInput(text)).toBeNull();
+    },
+  );
+
+  it("parses every formatted balance back, negative ones included", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: -1_000_000_000_000, max: 1_000_000_000_000 }), (value) => {
+        expect(parseBalanceInput(formatCents(cents(value)).replace(NBSP, " "))).toBe(value);
+      }),
+    );
   });
 });
 

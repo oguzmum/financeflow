@@ -3,14 +3,22 @@ import type { components } from "./schema";
 type Schemas = components["schemas"];
 
 export type Account = Schemas["Account"];
+export type AccountCreate = Schemas["AccountCreate"];
+export type AccountKind = Schemas["AccountKind"];
+export type AccountUpdate = Schemas["AccountUpdate"];
+export type BalanceCorrectionResult = Schemas["BalanceCorrectionResult"];
 export type Booking = Schemas["Booking"];
 export type BookingInput = Schemas["BookingInput"];
 export type BookingKind = Schemas["BookingKind"];
 export type BookingPage = Schemas["BookingPage"];
 export type Category = Schemas["Category"];
+export type CategoryCreate = Schemas["CategoryCreate"];
+export type CategoryUpdate = Schemas["CategoryUpdate"];
+export type CostType = Schemas["CostType"];
 export type CategoryTrees = Schemas["CategoryTrees"];
 export type CategoryKind = Schemas["CategoryKind"];
 export type Problem = Schemas["Problem"];
+export type Scope = Schemas["Scope"];
 
 /** The kinds the capture form offers; corrections are created on the account screen only (WP-18). */
 export type CaptureKind = Exclude<BookingKind, "correction">;

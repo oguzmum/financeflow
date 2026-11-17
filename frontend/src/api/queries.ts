@@ -26,6 +26,19 @@ export function useCategories() {
   });
 }
 
+/**
+ * After accounts or categories changed. Bookings and reports show their names (and a balance correction books), so
+ * everything is refetched; master data changes are rare.
+ */
+export function invalidateAfterMasterDataChange(client: QueryClient): Promise<unknown> {
+  return Promise.all([
+    client.invalidateQueries({ queryKey: KEYS.accounts }),
+    client.invalidateQueries({ queryKey: KEYS.categories }),
+    client.invalidateQueries({ queryKey: KEYS.bookings }),
+    client.invalidateQueries({ queryKey: KEYS.reports }),
+  ]);
+}
+
 /** After a booking was created, changed or deleted. */
 export function invalidateAfterBookingChange(client: QueryClient): Promise<unknown> {
   return Promise.all([

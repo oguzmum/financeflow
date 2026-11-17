@@ -1,7 +1,9 @@
 import { Route, Routes } from "react-router";
 import { AppShell } from "./app/AppShell";
 import { ROUTES } from "./app/navigation";
+import { AccountsPage } from "./features/accounts/AccountsPage";
 import { BookingsPage } from "./features/bookings/BookingsPage";
+import { CategoriesPage } from "./features/categories/CategoriesPage";
 import { MorePage } from "./pages/MorePage";
 import { NotFoundPage, PlaceholderPage } from "./pages/PlaceholderPage";
 
@@ -21,14 +23,8 @@ export function App() {
           path={route(ROUTES.income)}
           element={<PlaceholderPage title="Einnahmen" workPackage="WP-31" />}
         />
-        <Route
-          path={route(ROUTES.accounts)}
-          element={<PlaceholderPage title="Konten" workPackage="WP-29" />}
-        />
-        <Route
-          path={route(ROUTES.categories)}
-          element={<PlaceholderPage title="Kategorien" workPackage="WP-29" />}
-        />
+        <Route path={route(ROUTES.accounts)} element={<AccountsPage />} />
+        <Route path={route(ROUTES.categories)} element={<CategoriesPage />} />
         <Route
           path={route(ROUTES.migration)}
           element={<PlaceholderPage title="Migration" workPackage="WP-30" />}

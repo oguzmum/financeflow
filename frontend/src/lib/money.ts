@@ -32,15 +32,35 @@ const AMOUNT_INPUT = /^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?$/;
  * and fractions of a cent can't be typed in.
  */
 export function parseAmountInput(text: string): Cents | null {
-  const match = AMOUNT_INPUT.exec(text.trim().replace(/\s*€$/, ""));
+  const value = parseMagnitude(text.trim().replace(/\s*€$/, ""));
+  if (value === null || value <= 0n) {
+    return null;
+  }
+  return cents(Number(value));
+}
+
+/**
+ * Parses a typed-in account balance into signed cents: like `parseAmountInput`, but `0` is allowed and a leading
+ * minus (`-` or the typographic `−`) makes it negative (an overdrawn account, a credit card).
+ */
+export function parseBalanceInput(text: string): Cents | null {
+  const match = /^([-−]?)\s*(.*)$/.exec(text.trim().replace(/\s*€$/, ""));
+  const value = parseMagnitude(match?.[2] ?? "");
+  if (value === null) {
+    return null;
+  }
+  // "-0" is plain 0, not JavaScript's -0
+  return cents(match?.[1] && value > 0n ? -Number(value) : Number(value));
+}
+
+/** Unsigned amount text → cents as a bigint, `null` if malformed or beyond the safe integer range. */
+function parseMagnitude(text: string): bigint | null {
+  const match = AMOUNT_INPUT.exec(text);
   if (!match) {
     return null;
   }
   const euros = (match[1] ?? "").replaceAll(".", "");
   const fraction = (match[2] ?? "").padEnd(2, "0");
   const value = BigInt(euros) * 100n + BigInt(fraction);
-  if (value <= 0n || value > BigInt(Number.MAX_SAFE_INTEGER)) {
-    return null;
-  }
-  return cents(Number(value));
+  return value > BigInt(Number.MAX_SAFE_INTEGER) ? null : value;
 }

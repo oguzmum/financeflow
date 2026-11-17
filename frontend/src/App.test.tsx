@@ -22,10 +22,12 @@ const bottomBar = () => screen.getByRole("navigation", { name: "Hauptnavigation 
 
 describe("App shell", () => {
   beforeEach(() => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => Response.json({ name: "FinanceFlow", version: "1.2.3" })),
-    );
+    fakeApi({
+      "GET /system/info": () => Response.json({ name: "FinanceFlow", version: "1.2.3" }),
+      "GET /accounts": () => Response.json(ACCOUNTS),
+      "GET /categories": () => Response.json(TREES),
+      "GET /bookings": () => Response.json({ items: [] }),
+    });
   });
   afterEach(() => vi.unstubAllGlobals());
 
