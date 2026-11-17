@@ -80,6 +80,13 @@ Module docs (PlantUML) are written to `target/spring-modulith-docs/`.
 ### Run locally (development)
 
 ```sh
+./start-app.sh          # all of the below in one go, opens http://localhost:5173; Ctrl-C stops app and Vite
+./start-app.sh --stop   # also stop the dev database (data stays in its volume)
+```
+
+Or step by step:
+
+```sh
 docker compose -f docker-compose.dev.yml up -d   # PostgreSQL on localhost:5432
 ./mvnw spring-boot:run -Djooq.codegen.skip=true  # app on http://localhost:8080 (migrates the dev DB)
 cd frontend && npm install && npm run dev        # optional: Vite dev server with hot reload, proxies /api to :8080
@@ -90,8 +97,10 @@ cd frontend && npm install && npm run dev        # optional: Vite dev server wit
 ```sh
 cp .env.example .env    # fill in passwords; keep a copy in your password manager (ADR-0007)
 mkdir -p backups        # or the directory set in BACKUP_DIR
-./mvnw verify           # builds target/financeflow-*.jar
-docker compose up -d --build
+docker compose pull     # images from GHCR, published by CI on every push to main
+docker compose up -d
 ```
+
+To run local code instead of the published images: `./mvnw verify` (builds the jar), then `docker compose up -d --build`.
 
 Compose starts its own PostgreSQL (no exposed port), takes a verified dump (`backup-prestart`), then starts the app and the nightly backup sidecar. Installation on a server, the MacBook copy, upgrades and restores: [docs/operations/runbook.md](docs/operations/runbook.md).

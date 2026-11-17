@@ -1,9 +1,11 @@
 # FinanceFlow, one example deployment (ADR-0006, ADR-0007, c4-container.md): app + own PostgreSQL + backup sidecar.
 # All configuration via .env (copy .env.example). Runbook: docs/operations/runbook.md
 #
-# Start / upgrade:  docker compose up -d --build
+# Start / upgrade:  docker compose pull && docker compose up -d
+#   Images come from GHCR, built and tested by CI on every push to main (FINANCEFLOW_VERSION in .env picks the tag).
 #   Every `up` first runs `backup-prestart` (dump + restore check). Only if it succeeds does the app start, so Flyway
-#   never migrates without a fresh verified dump (ADR-0007 §2). The app image needs the jar: ./mvnw -B verify
+#   never migrates without a fresh verified dump (ADR-0007 §2).
+# Build locally instead (needs the jar from ./mvnw -B verify): docker compose up -d --build
 #
 # External PostgreSQL instead of the bundled one: point DB_HOST/DB_PORT at it, run deploy/db/app-role.sql there once,
 # and start without the db service: docker compose up -d --scale db=0 (or delete the db service from a copy).
@@ -19,7 +21,7 @@ x-db-env: &db-env
 services:
   app:
     build: .
-    image: financeflow:${FINANCEFLOW_VERSION:-local}
+    image: ${FINANCEFLOW_IMAGE:-ghcr.io/oguzmum/financeflow}:${FINANCEFLOW_VERSION:-latest}
     restart: unless-stopped
     depends_on:
       backup-prestart:
@@ -67,7 +69,7 @@ services:
   # One dump + restore check before every app start (ADR-0007 §2). Exits; the app waits for its success.
   backup-prestart:
     build: deploy/backup
-    image: financeflow-backup:${FINANCEFLOW_VERSION:-local}
+    image: ${FINANCEFLOW_IMAGE:-ghcr.io/oguzmum/financeflow}-backup:${FINANCEFLOW_VERSION:-latest}
     command: ["prestart"]
     depends_on:
       db:
@@ -86,7 +88,7 @@ services:
   # Nightly dump + restore check, retention, status file (ADR-0007)
   backup:
     build: deploy/backup
-    image: financeflow-backup:${FINANCEFLOW_VERSION:-local}
+    image: ${FINANCEFLOW_IMAGE:-ghcr.io/oguzmum/financeflow}-backup:${FINANCEFLOW_VERSION:-latest}
     restart: unless-stopped
     depends_on:
       db:

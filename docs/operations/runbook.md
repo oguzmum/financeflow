@@ -30,14 +30,13 @@ On the server, as a user in the `docker` group. Example paths; any will do.
 
    Fill in `.env`: two different strong passwords, `BACKUP_DIR` as an absolute path (e.g. `/srv/financeflow/backups`), `BACKUP_UID`/`BACKUP_GID` (see step 4). **Store all `.env` values in the password manager now** — without them a restore onto another machine stalls.
 
-2. **App jar.** The image only packs a prebuilt jar (see `Dockerfile`). Build it on the Mac and copy it over; it is the same on every platform:
+2. **Images.** CI builds, tests and publishes both images on every push to `main`: `ghcr.io/oguzmum/financeflow` (app) and `ghcr.io/oguzmum/financeflow-backup` (sidecar), tagged `latest` and `sha-<commit>` (linux/amd64). `FINANCEFLOW_VERSION` in `.env` picks the tag. If the GHCR packages are private, log in once with a token that has `read:packages`:
 
    ```sh
-   ./mvnw -B verify                                   # on the Mac
-   scp target/financeflow-*.jar server:/srv/financeflow/target/
+   echo <token> | docker login ghcr.io -u <github user> --password-stdin
    ```
 
-   (Or build on the server: needs JDK 25 and Docker for the jOOQ codegen.)
+   (Without GHCR: build the jar with `./mvnw -B verify`, copy it to `target/` and use `docker compose up -d --build`.)
 
 3. **Dump directory**
 
@@ -63,7 +62,8 @@ On the server, as a user in the `docker` group. Example paths; any will do.
 5. **Start**
 
    ```sh
-   docker compose up -d --build
+   docker compose pull
+   docker compose up -d
    docker compose ps                                  # backup-prestart: Exited (0); app, db, backup: running
    docker compose logs backup-prestart                # "done: prestart-….dump (… bytes, verified)"
    ```
@@ -123,14 +123,16 @@ The job runs at login and every 2 hours; away from home it just logs "server not
 ## Upgrade
 
 ```sh
-git pull                                            # on the server and on the Mac
-./mvnw -B verify && scp target/financeflow-*.jar server:/srv/financeflow/target/   # on the Mac
-docker compose up -d --build                        # on the server
+git pull                                            # compose.yaml and deploy scripts
+docker compose pull                                 # images of FINANCEFLOW_VERSION (CI must be green for that commit)
+docker compose up -d
 ```
+
+To know exactly what runs, pin `FINANCEFLOW_VERSION=sha-<commit>` in `.env` instead of `latest`.
 
 `up` runs `backup-prestart` first: a dump + restore check of the database **before** the new app version (and its Flyway migrations) starts. If the dump fails, the app stays stopped — fix the backup first (`docker compose logs backup-prestart`). Afterwards check the app and `docker compose logs app | grep -i flyway`.
 
-If the new version broke something, roll back: [restore in place](#a-restore-in-place-mistake-or-bad-migration) from the newest `prestart-….dump` taken **before** the upgrade, then `git checkout <previous tag>`, rebuild the jar and `docker compose up -d --build`.
+If the new version broke something, roll back: [restore in place](#a-restore-in-place-mistake-or-bad-migration) from the newest `prestart-….dump` taken **before** the upgrade, then set `FINANCEFLOW_VERSION` to the previous `sha-<commit>` (`git log` shows the commits), `docker compose pull` and `docker compose up -d`.
 
 ## Restore
 
@@ -152,13 +154,13 @@ Target: usable again within one evening (≤ 3 h hands-on).
 
 1. Any machine with Docker: clone the repo, create `.env` from the password manager (same role names and passwords), create `BACKUP_DIR`.
 2. Put the dump into `BACKUP_DIR`, with its `.sha256` and `.expected`. From the Mac: `~/FinanceFlow-Backup/financeflow-latest.dump*`. From an old server disk: the newest `daily-…` file listed in its `status.json` under `lastVerified`.
-3. Copy the app jar into `target/` (see [First installation](#first-installation), step 2).
+3. Pull the images (see [First installation](#first-installation), step 2): `docker compose pull`. Use the `FINANCEFLOW_VERSION` of the dump's era if `latest` is newer than the schema should be.
 4. Start only the database (creates the app role on the empty volume), restore, start everything:
 
    ```sh
    docker compose up -d db
    docker compose run --rm backup restore /backups/financeflow-latest.dump
-   docker compose up -d --build
+   docker compose up -d
    ```
 
 5. Check: the restore prints the compared values (row counts, sum of all balances). In the app, compare account balances with the bank. Flyway logs "Schema is up to date" (the dump contains its history).

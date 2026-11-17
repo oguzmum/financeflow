@@ -1,5 +1,7 @@
 # CI (WP-19): build, lint, test. Runs on GitHub Actions; Gitea/Forgejo Actions use the same syntax.
 # Docker is available on the hosted runner, so jOOQ codegen and Testcontainers integration tests run here.
+# A push to main also publishes the app and backup images to GHCR (ghcr.io/<owner>/financeflow[-backup]), tagged
+# `latest` and `sha-<commit>`; the server pulls them (docs/operations/runbook.md).
 name: CI
 
 on:
@@ -10,9 +12,16 @@ on:
 permissions:
   contents: read
 
+env:
+  APP_IMAGE: ghcr.io/${{ github.repository }}
+  BACKUP_IMAGE: ghcr.io/${{ github.repository }}-backup
+
 jobs:
   build:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write # push to GHCR (only on main, see the last step)
     steps:
       - uses: actions/checkout@v5
 
@@ -42,8 +51,58 @@ jobs:
           docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.10.0 -s sh \
             deploy/db/init/*.sh deploy/server/financeflow-backup-ssh deploy/mac/pull-backup.sh
 
+      # The app image packs the jar that `verify` just built (see Dockerfile: jOOQ codegen can't run inside docker build)
+      - name: Build the app image
+        run: |
+          docker build -t financeflow:ci \
+            --label org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }} \
+            --label org.opencontainers.image.revision=${{ github.sha }} .
+
+      # Start the image against a throwaway PostgreSQL: Flyway migrates, the API answers, the SPA is served
+      - name: Smoke test the app image
+        run: |
+          docker network create ff-ci
+          docker run -d --name ff-db --network ff-ci \
+            -e POSTGRES_DB=financeflow -e POSTGRES_USER=financeflow -e POSTGRES_PASSWORD=ci \
+            postgres:18.6-alpine
+          until docker exec ff-db pg_isready -q -U financeflow -d financeflow; do sleep 1; done
+          docker run -d --name ff-app --network ff-ci -p 127.0.0.1:8080:8080 \
+            -e DB_URL=jdbc:postgresql://ff-db:5432/financeflow -e DB_APP_USER=financeflow -e DB_APP_PASSWORD=ci \
+            financeflow:ci
+          for i in $(seq 1 60); do
+            curl -sf http://127.0.0.1:8080/actuator/health/readiness && break
+            sleep 2
+          done
+          curl -sf http://127.0.0.1:8080/api/system/info
+          curl -sf http://127.0.0.1:8080/api/accounts
+          curl -sf http://127.0.0.1:8080/ausgaben | grep -q '<div id="root">'
+
+      - name: App logs of the smoke test
+        if: failure()
+        run: docker logs ff-app || true
+
       - name: Build the backup sidecar image
-        run: docker build -q deploy/backup
+        run: |
+          docker build -q -t financeflow-backup:ci \
+            --label org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }} \
+            --label org.opencontainers.image.revision=${{ github.sha }} deploy/backup
+
+      # Only what passed every step above, and only from main (never from pull requests)
+      - name: Push images to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          tag="sha-${GITHUB_SHA::7}"
+          for pair in "financeflow:ci $APP_IMAGE" "financeflow-backup:ci $BACKUP_IMAGE"; do
+            set -- $pair
+            for t in "$tag" latest; do
+              docker tag "$1" "$2:$t"
+              docker push -q "$2:$t"
+            done
+          done
+          echo "Pushed $APP_IMAGE:$tag and $BACKUP_IMAGE:$tag (also :latest)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Spring Modulith docs
         if: always()
