@@ -18,6 +18,11 @@ export type CategoryUpdate = Schemas["CategoryUpdate"];
 export type CostType = Schemas["CostType"];
 export type CategoryTrees = Schemas["CategoryTrees"];
 export type CategoryKind = Schemas["CategoryKind"];
+export type ImportAccountPreview = Schemas["ImportAccountPreview"];
+export type ImportBatch = Schemas["ImportBatch"];
+export type ImportPreview = Schemas["ImportPreview"];
+export type ImportProblem = Schemas["ImportProblem"];
+export type ImportProblemType = ImportProblem["type"];
 export type Problem = Schemas["Problem"];
 export type Scope = Schemas["Scope"];
 

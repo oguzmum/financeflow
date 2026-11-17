@@ -240,6 +240,29 @@ class MigrationServiceIT {
         assertThat(dsl.fetchCount(IMPORT_SOURCE_ROW)).isZero();
     }
 
+    @Test
+    void failedBatchCanBeRetriedOnceTheCauseIsGone() {
+        ImportBatch batch = service.analyze(balancedCsv, yaml);
+        dsl.execute("INSERT INTO account (name, kind, scope, is_top_level) VALUES ('Neu', 'cash', 'private', true)");
+        assertThat(service.commit(batch.id()).state()).isEqualTo(State.FAILED);
+
+        dsl.execute("TRUNCATE account RESTART IDENTITY CASCADE");
+        ImportBatch retried = service.commit(batch.id());
+
+        assertThat(retried.state()).isEqualTo(State.COMMITTED);
+        assertThat(dsl.fetchCount(BOOKING)).isEqualTo(28);
+    }
+
+    @Test
+    void failedBatchCanBeDiscarded() {
+        ImportBatch batch = service.analyze(balancedCsv, yaml);
+        dsl.execute("INSERT INTO account (name, kind, scope, is_top_level) VALUES ('Neu', 'cash', 'private', true)");
+        service.commit(batch.id());
+
+        assertThat(service.discard(batch.id()).state()).isEqualTo(State.DISCARDED);
+        assertThatThrownBy(() -> service.commit(batch.id())).isInstanceOf(IllegalStateException.class);
+    }
+
     // --- discard and expiry (FR-IMP-4) -------------------------------------------------------------------------------
 
     @Test

@@ -5,6 +5,7 @@ import { AccountsPage } from "./features/accounts/AccountsPage";
 import { BookingsPage } from "./features/bookings/BookingsPage";
 import { CategoriesPage } from "./features/categories/CategoriesPage";
 import { MorePage } from "./pages/MorePage";
+import { MigrationPage } from "./features/migration/MigrationPage";
 import { NotFoundPage, PlaceholderPage } from "./pages/PlaceholderPage";
 
 const route = (path: string) => path.slice(1);
@@ -25,10 +26,7 @@ export function App() {
         />
         <Route path={route(ROUTES.accounts)} element={<AccountsPage />} />
         <Route path={route(ROUTES.categories)} element={<CategoriesPage />} />
-        <Route
-          path={route(ROUTES.migration)}
-          element={<PlaceholderPage title="Migration" workPackage="WP-30" />}
-        />
+        <Route path={route(ROUTES.migration)} element={<MigrationPage />} />
         <Route path={route(ROUTES.more)} element={<MorePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

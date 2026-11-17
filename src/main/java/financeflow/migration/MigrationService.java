@@ -109,7 +109,8 @@ public class MigrationService {
 
     /**
      * Writes the batch (FR-IMP-3). Returns the batch in its new state: {@code COMMITTED}, or {@code FAILED} with the
-     * reason (nothing was written). Calling it for a batch that is already committing or committed returns it as is.
+     * reason (nothing was written). Calling it for a batch that is already committing or committed returns it as is. A
+     * failed batch can be confirmed again (state-import-batch.md: Failed → Committing).
      *
      * @throws NoSuchElementException if {@code batchId} isn't the current batch
      * @throws IllegalStateException if the batch is blocked or discarded
@@ -122,10 +123,10 @@ public class MigrationService {
                 case COMMITTING, COMMITTED -> {
                     return current;
                 }
-                case BLOCKED, FAILED, DISCARDED ->
+                case BLOCKED, DISCARDED ->
                     throw new IllegalStateException(
                             "batch is " + current.state().name().toLowerCase());
-                case READY -> {}
+                case READY, FAILED -> {}
             }
             batch = current.with(State.COMMITTING, null, clock.instant());
             toWrite = plan;
@@ -151,7 +152,9 @@ public class MigrationService {
         }
         synchronized (this) {
             batch = result;
-            plan = null;
+            if (result.state() == State.COMMITTED) {
+                plan = null; // a failed batch keeps its plan for a retry
+            }
             return batch;
         }
     }
@@ -159,7 +162,7 @@ public class MigrationService {
     /** Throws the batch away (FR-IMP-4); nothing was written. A committed batch stays committed. */
     public synchronized ImportBatch discard(UUID batchId) {
         ImportBatch current = current(batchId);
-        if (current.state() == State.BLOCKED || current.state() == State.READY) {
+        if (current.state() == State.BLOCKED || current.state() == State.READY || current.state() == State.FAILED) {
             batch = current.with(State.DISCARDED, null, clock.instant());
             plan = null;
         }
@@ -205,7 +208,7 @@ public class MigrationService {
 
     private void expire() {
         if (batch != null
-                && (batch.state() == State.READY || batch.state() == State.BLOCKED)
+                && (batch.state() == State.READY || batch.state() == State.BLOCKED || batch.state() == State.FAILED)
                 && batch.lastUsed().plus(EXPIRY).isBefore(clock.instant())) {
             batch = batch.with(State.DISCARDED, "expired after " + EXPIRY.toMinutes() + " minutes", clock.instant());
             plan = null;
