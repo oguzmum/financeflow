@@ -19,6 +19,7 @@ Written by me, reviewed by Claude.
 | [0006](0006-tech-stack.md) | Tech stack | Accepted | WP-12 |
 | [0007](0007-backup-and-restore.md) | Backup & restore | Accepted | WP-15 |
 | [0008](0008-migration-pipeline.md) | Migration pipeline | Accepted | WP-16 |
+| [0009](0009-standing-orders.md) | Standing orders & recurring items | Accepted | WP-39 |
 
 ## Planned ADRs
 
@@ -36,4 +37,4 @@ Written by me, reviewed by Claude.
 | Authentication (deferred to P2 with the login) | WP-14 |
 | ~~Backup & restore~~ → [ADR-0007](0007-backup-and-restore.md) | WP-15 |
 | ~~Import source extensibility (maybe: YAGNI?)~~ → [ADR-0008](0008-migration-pipeline.md) §8: one small port, no plugins | WP-16 |
-| Projections: computed vs. persisted | P2 |
+| ~~Projections: computed vs. persisted~~ → [ADR-0009](0009-standing-orders.md) §6: computed | WP-39 |
