@@ -35,7 +35,7 @@ A new hexagonal module **`planning`** (ADR-0005) owns standing orders, the overv
 
 | Table | Content |
 |---|---|
-| `standing_order` | `id`, `kind` (`income \| expense \| transfer`), `account`, `to_account` (transfers only), `category` (not for transfers), `interval` (`monthly \| quarterly \| half_yearly \| yearly`), `anchor_date` (first due date; defines the day, and for yearly the month), `end_date` (optional, inclusive), `book_from` (see §4), `note` |
+| `standing_order` | `id`, `name` (required, 1–60 chars), `kind` (`income \| expense \| transfer`), `account`, `to_account` (transfers only), `category` (not for transfers), `interval` (`monthly \| quarterly \| half_yearly \| yearly`), `anchor_date` (first due date; defines the day, and for yearly the month), `end_date` (optional, inclusive), `book_from` (see §4), `note` |
 | `standing_order_amount` | `standing_order`, `valid_from`, `amount` (positive `Money`, ADR-0001). `UNIQUE (standing_order, valid_from)`; the first row's `valid_from` = `anchor_date` |
 | `standing_order_occurrence` | `standing_order`, `due_date`, `status` (`booked \| skipped`), `booking` (nullable). `UNIQUE (standing_order, due_date)` |
 
@@ -97,6 +97,10 @@ Settles the open "computed vs. persisted" question (QA-5): **computed**. Current
   - If the server is down at midnight, bookings appear only at the next start. Fine for monthly items.
 - **Follow-ups:**
   - WP-39: migration `V4__standing_orders.sql`, `planning` module, generator, use cases, overview query, tests.
-  - UI package (`claude`): overview page, order form with amount history, skip button, recommendation display.
+  - UI package (`claude`): overview page, order form with amount history, skip button, recommendation display → WP-40.
+
+## Amendments
+
+- 2026-11-18 (WP-40): `standing_order.name` added. The screen design shows a name and a separate note; `note` alone couldn't carry both.
   - ADR-0005: add the `planning` module to the module table and dependency diagram.
   - Glossary: "Dauerauftrag" also covers recurring income/expenses; add "Ausführung" (occurrence), "Aussetzen" (skip).
