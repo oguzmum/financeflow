@@ -111,7 +111,7 @@ sed "s|/Users/YOU|$HOME|g" deploy/mac/local.financeflow.backup-pull.plist > ~/Li
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.financeflow.backup-pull.plist
 ```
 
-The job runs at login and every 2 hours; away from home it just logs "server not reachable". Log: `~/Library/Logs/financeflow-backup-pull.log`. Failures also show a macOS notification. `~/FinanceFlow-Backup` is outside iCloud Drive (C-4) and protected by FileVault; keep it that way.
+The job runs once a day at 20:00 (change `Hour`/`Minute` in the plist, then `launchctl bootout` and `bootstrap` again). If the Mac is asleep at that time, it runs on wake; if it is shut down, that day is skipped. Away from home it just logs "server not reachable". Run it by hand any time with `~/.local/bin/financeflow-pull-backup.sh`. Log: `~/Library/Logs/financeflow-backup-pull.log`. Failures also show a macOS notification. `~/FinanceFlow-Backup` is outside iCloud Drive (C-4) and protected by FileVault; keep it that way.
 
 ## Daily operation
 

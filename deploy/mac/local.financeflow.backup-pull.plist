@@ -4,7 +4,8 @@
   launchd job for the MacBook's backup pull (ADR-0007 §4). Runbook: docs/operations/runbook.md › MacBook copy.
   Replace /Users/YOU with your home directory, copy to ~/Library/LaunchAgents/ and load it:
     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.financeflow.backup-pull.plist
-  Runs at login and every 2 hours while awake; a missed run (sleep, away from home) just happens later.
+  Runs once a day at 20:00. If the Mac is asleep then, launchd runs it on wake; if it is shut down, that day is
+  skipped (the app's banner warns once the Mac's copy is older than 3 days).
 -->
 <plist version="1.0">
 <dict>
@@ -15,10 +16,13 @@
         <string>/bin/sh</string>
         <string>/Users/YOU/.local/bin/financeflow-pull-backup.sh</string>
     </array>
-    <key>RunAtLoad</key>
-    <true/>
-    <key>StartInterval</key>
-    <integer>7200</integer>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>20</integer>
+        <key>Minute</key>
+        <integer>0</integer>
+    </dict>
     <key>StandardOutPath</key>
     <string>/Users/YOU/Library/Logs/financeflow-backup-pull.log</string>
     <key>StandardErrorPath</key>
