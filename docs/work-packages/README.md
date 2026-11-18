@@ -7,7 +7,7 @@ Status: todo / in progress / done / dropped / deferred (P2). Update the status h
 
 | For me                                                                                                                                                                                               | For Claude                                                                                                                                |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| MVP done (2026-11-18). Now: **[WP-39](WP-39-standing-orders.md)** standing orders | [WP-39](WP-39-standing-orders.md) + [WP-40](WP-40-frontend-standing-orders.md) (specified, not implemented) |
+| MVP done (2026-11-18). Now: **[WP-39](WP-39-standing-orders.md)** standing orders | [WP-39](WP-39-standing-orders.md) + [WP-40](WP-40-frontend-standing-orders.md) + [WP-41](WP-41-account-projection.md) (specified, not implemented) |
 
 ## Critical path to the MVP
 
@@ -66,6 +66,7 @@ WP-01/02 → WP-04 → WP-05/06/07/34 → WP-09 → WP-11/12 → WP-19 → WP-20
 | ----------------------------------- | ------------------------------- | ----- | ----- | ------------------- | ------ |
 | [WP-39](WP-39-standing-orders.md)   | Standing orders & recurring items | `claude` | 6  | WP-05, WP-21, WP-35 | todo   |
 | [WP-40](WP-40-frontend-standing-orders.md) | Frontend: standing orders | `claude` | 7 | WP-39, WP-28, WP-37 | todo |
+| [WP-41](WP-41-account-projection.md) | Account projection | `claude` | 7 | WP-39, WP-40, WP-28 | todo |
 
 ## Backlog after the MVP (to be broken into packages later)
 
@@ -73,7 +74,7 @@ WP-01/02 → WP-04 → WP-05/06/07/34 → WP-09 → WP-11/12 → WP-19 → WP-20
 | --------------------------------------- | ---------------- | -------------------------------------------------------------- |
 | Monthly account balances                | FR-OV-4          | Snapshots vs. derived balances: reconciliation between the two |
 | Standing orders & recurring items       | FR-OV-1, FR-OV-2 | → [WP-39](WP-39-standing-orders.md), UI [WP-40](WP-40-frontend-standing-orders.md) |
-| Account projection                      | FR-PRJ-1         | Computed on request, not persisted (decided in WP-39)          |
+| Account projection                      | FR-PRJ-1         | → [WP-41](WP-41-account-projection.md)                         |
 | Dynamic statistics                      | FR-IE-6          | Trends, year-over-year comparison                              |
 | Category split/merge                    | FR-CAT-3         | Builds on WP-07                                                |
 | Savings plan & ETFs, compound interest  | FR-ETF-\*        | Allocation from WP-21 reused                                   |
