@@ -7,7 +7,7 @@ Status: todo / in progress / done / dropped / deferred (P2). Update the status h
 
 | For me                                                                                                                                                                                               | For Claude                                                                                                                                |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| MVP done (2026-11-18). Now: **[WP-39](WP-39-standing-orders.md)** standing orders | [WP-39](WP-39-standing-orders.md) + [WP-40](WP-40-frontend-standing-orders.md) + [WP-41](WP-41-account-projection.md) + [WP-42](WP-42-financing.md) + [WP-43](WP-43-balance-history.md) + [WP-44](WP-44-statistics.md) + [WP-45](WP-45-category-restructuring.md) + [WP-46](WP-46-savings-plan.md) (specified, not implemented) |
+| MVP done (2026-11-18). Now: **[WP-39](WP-39-standing-orders.md)** standing orders | [WP-39](WP-39-standing-orders.md) + [WP-40](WP-40-frontend-standing-orders.md) + [WP-41](WP-41-account-projection.md) + [WP-42](WP-42-financing.md) + [WP-43](WP-43-balance-history.md) + [WP-44](WP-44-statistics.md) + [WP-45](WP-45-category-restructuring.md) + [WP-46](WP-46-savings-plan.md) + [WP-47](WP-47-car-costs.md) (specified, not implemented) |
 
 ## Critical path to the MVP
 
@@ -72,6 +72,7 @@ WP-01/02 → WP-04 → WP-05/06/07/34 → WP-09 → WP-11/12 → WP-19 → WP-20
 | [WP-44](WP-44-statistics.md) | Dynamic statistics | `claude` | 7 | WP-25, WP-28, WP-31 | todo |
 | [WP-45](WP-45-category-restructuring.md) | Category merge, split & move | `claude` | 7 | WP-07, WP-29, WP-35, WP-39, WP-42 | todo |
 | [WP-46](WP-46-savings-plan.md) | Savings plan & compound interest | `claude` | 7 | WP-21, WP-28, WP-39 | todo |
+| [WP-47](WP-47-car-costs.md) | Car cost calculator | `claude` | 7 | WP-21, WP-28, WP-42 | todo |
 
 ## Backlog after the MVP (to be broken into packages later)
 
@@ -83,7 +84,7 @@ WP-01/02 → WP-04 → WP-05/06/07/34 → WP-09 → WP-11/12 → WP-19 → WP-20
 | Dynamic statistics                      | FR-IE-6          | → [WP-44](WP-44-statistics.md)                                 |
 | Category split/merge                    | FR-CAT-3         | → [WP-45](WP-45-category-restructuring.md) (incl. move + re-assign) |
 | Savings plan & ETFs, compound interest  | FR-ETF-\*        | → [WP-46](WP-46-savings-plan.md) (whole euros, rate from standing orders) |
-| Car cost calculator                     | FR-CAR-\*        | Mostly `claude` (CRUD + calc), formulas reviewed by me         |
+| Car cost calculator                     | FR-CAR-\*        | → [WP-47](WP-47-car-costs.md) (car list + compare 2–4, standard purchase or own offer) |
 | Wishlist                                | FR-WL-\*         | `claude` (simple CRUD)                                         |
 | Financing / installments in projections | FR-PRJ-2         | → [WP-42](WP-42-financing.md)                                  |
 | Brokerage holdings & market value       | FR-ACC-4         | Positions, manual prices, valuation over time                  |
