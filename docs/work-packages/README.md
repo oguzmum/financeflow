@@ -7,7 +7,7 @@ Status: todo / in progress / done / dropped / deferred (P2). Update the status h
 
 | For me                                                                                                                                                                                               | For Claude                                                                                                                                |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| MVP done (2026-11-18). Now: **[WP-39](WP-39-standing-orders.md)** standing orders | [WP-39](WP-39-standing-orders.md) + [WP-40](WP-40-frontend-standing-orders.md) + [WP-41](WP-41-account-projection.md) (specified, not implemented) |
+| MVP done (2026-11-18). Now: **[WP-39](WP-39-standing-orders.md)** standing orders | [WP-39](WP-39-standing-orders.md) + [WP-40](WP-40-frontend-standing-orders.md) + [WP-41](WP-41-account-projection.md) + [WP-42](WP-42-financing.md) (specified, not implemented) |
 
 ## Critical path to the MVP
 
@@ -67,6 +67,7 @@ WP-01/02 → WP-04 → WP-05/06/07/34 → WP-09 → WP-11/12 → WP-19 → WP-20
 | [WP-39](WP-39-standing-orders.md)   | Standing orders & recurring items | `claude` | 6  | WP-05, WP-21, WP-35 | todo   |
 | [WP-40](WP-40-frontend-standing-orders.md) | Frontend: standing orders | `claude` | 7 | WP-39, WP-28, WP-37 | todo |
 | [WP-41](WP-41-account-projection.md) | Account projection | `claude` | 7 | WP-39, WP-40, WP-28 | todo |
+| [WP-42](WP-42-financing.md) | Financing & installments | `claude` | 7 | WP-39, WP-40, WP-41, WP-21 | todo |
 
 ## Backlog after the MVP (to be broken into packages later)
 
@@ -80,6 +81,6 @@ WP-01/02 → WP-04 → WP-05/06/07/34 → WP-09 → WP-11/12 → WP-19 → WP-20
 | Savings plan & ETFs, compound interest  | FR-ETF-\*        | Allocation from WP-21 reused                                   |
 | Car cost calculator                     | FR-CAR-\*        | Mostly `claude` (CRUD + calc), formulas reviewed by me         |
 | Wishlist                                | FR-WL-\*         | `claude` (simple CRUD)                                         |
-| Financing / installments in projections | FR-PRJ-2         | Amortization schedules                                         |
+| Financing / installments in projections | FR-PRJ-2         | → [WP-42](WP-42-financing.md)                                  |
 | Brokerage holdings & market value       | FR-ACC-4         | Positions, manual prices, valuation over time                  |
 | Tags                                    | FR-TX-5          | Only if WP-02 shows I use them                                 |
