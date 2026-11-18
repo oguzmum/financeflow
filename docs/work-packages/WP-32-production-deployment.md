@@ -4,7 +4,7 @@
 | -------------- | --------------------------------------------------------------------------------------------------- |
 | **Owner**      | `claude`                                                                                            |
 | **Phase**      | 7 · Build: frontend, CRUD, deploy                                                                   |
-| **Status**     | in progress                                                                                                |
+| **Status**     | done                                                                                                       |
 | **Depends on** | [WP-15](WP-15-adr-backup.md), [WP-27](WP-27-backend-crud-auth.md), [WP-28](WP-28-frontend-shell.md) |
 
 ## Goal
@@ -18,7 +18,7 @@ Run FinanceFlow on the home server against the existing Postgres, with backups.
 - [x] Backup job per WP-15, and a **restore test performed and documented** (locally with fictional data; on real hardware in WP-33)
 - [x] Upgrade procedure documented
 - [x] Restore onto a fresh machine documented: moving hosts takes one evening (QA-14)
-- [ ] Running on the home server, MacBook pull job installed (my hands on the server and the Mac, following the runbook)
+- [x] Running on the home server, MacBook pull job installed (my hands on the server and the Mac, following the runbook)
 
 ## Log
 
@@ -34,3 +34,4 @@ Run FinanceFlow on the home server against the existing Postgres, with backups.
   - **Open for me:** install on the home server and the Mac following the runbook; then WP-33 does the restore onto a second real machine with real data. Re-measure memory there.
 - 2026-11-18: Mac pull job changed from every 2 h to once a day at 20:00 (`StartCalendarInterval`). The banner still allows 3 days, so a few missed evenings don't trigger it.
 - 2026-11-18: Favicon added (`frontend/public/`: `favicon.svg`, `favicon.ico` 16/32/48, `apple-touch-icon.png`), so the 404 in the console is gone. Unrelated to WP-32, noted here because it was found here.
+- 2026-11-18: Installed on the home server following the runbook, everything running. Done.
