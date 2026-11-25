@@ -47,6 +47,9 @@ class ReportingBenchmarkIT {
     private StatisticsReport statistics;
 
     @Autowired
+    private BalanceHistoryReport balances;
+
+    @Autowired
     private DSLContext dsl;
 
     @Test
@@ -113,6 +116,28 @@ class ReportingBenchmarkIT {
                 "statistics.trend(main, 5 years)",
                 () -> statistics.trend(ReportKind.EXPENSE, Scope.PRIVATE, mainId, TrendRange.LAST_5_YEARS));
         measure(out, failures, "statistics.savingsRates(PRIVATE)", () -> statistics.savingsRates(Scope.PRIVATE));
+        // WP-43 balance history
+        measure(
+                out,
+                failures,
+                "balances(total, PRIVATE, ALL)",
+                () -> balances.forGroup(BalanceGroup.TOTAL, Scope.PRIVATE, TrendRange.ALL));
+        measure(
+                out,
+                failures,
+                "balances(account 4, 12 months)",
+                () -> balances.forAccount(4, TrendRange.LAST_12_MONTHS));
+
+        out.append("\nEXPLAIN (ANALYZE, BUFFERS) balance history (total, PRIVATE, ALL):\n");
+        java.util.Set<Long> privateIds =
+                new java.util.HashSet<>(dsl.fetchValues("SELECT id FROM account WHERE scope = 'private'").stream()
+                        .map(v -> ((Number) v).longValue())
+                        .toList());
+        java.time.LocalDate day = balances.today();
+        String history = dsl.renderInlined(balances.monthlyQuery(
+                privateIds, day, day.getYear() * 12 + day.getMonthValue() - 1, Integer.MIN_VALUE));
+        dsl.fetch("EXPLAIN (ANALYZE, BUFFERS) " + history)
+                .forEach(r -> out.append("  ").append(r.get(0)).append('\n'));
 
         out.append("\nEXPLAIN (ANALYZE, BUFFERS) statistics comparison (EXPENSE, PRIVATE, current year):\n");
         String comparison = dsl.renderInlined(

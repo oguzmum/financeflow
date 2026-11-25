@@ -17,6 +17,7 @@ export const ROUTES = {
   more: "/mehr",
   standingOrders: "/dauerauftraege",
   projection: "/prognose",
+  balances: "/kontostaende",
   financings: "/finanzierungen",
   savingsPlan: "/sparplan",
 } as const;
@@ -29,6 +30,7 @@ export const SIDEBAR_MAIN: readonly NavItem[] = [
   { to: ROUTES.income, label: "Einnahmen", icon: "income" },
   { to: ROUTES.statistics, label: "Statistik", icon: "statistics" },
   { to: ROUTES.standingOrders, label: "Daueraufträge", icon: "standingOrders" },
+  { to: ROUTES.balances, label: "Kontostände", icon: "balances" },
   { to: ROUTES.projection, label: "Prognose", icon: "projection" },
   { to: ROUTES.financings, label: "Finanzierungen", icon: "financing" },
   { to: ROUTES.savingsPlan, label: "Sparplan", icon: "savings" },
@@ -68,6 +70,7 @@ export const BOTTOM_TABS: readonly (NavItem & { activeFor: readonly string[] })[
       ROUTES.export,
       ROUTES.standingOrders,
       ROUTES.projection,
+      ROUTES.balances,
       ROUTES.financings,
       ROUTES.wishlist,
       ROUTES.savingsPlan,

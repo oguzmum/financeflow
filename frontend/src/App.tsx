@@ -11,6 +11,7 @@ import { FinancingDetailPage } from "./features/financing/FinancingDetailPage";
 import { FinancingsPage } from "./features/financing/FinancingsPage";
 import { NotFoundPage } from "./pages/PlaceholderPage";
 import { OverviewPage } from "./features/reports/OverviewPage";
+import { BalanceHistoryPage } from "./features/balances/BalanceHistoryPage";
 import { ProjectionPage } from "./features/projection/ProjectionPage";
 import { ReportPage } from "./features/reports/ReportPage";
 import { StandingOrderDetailPage } from "./features/standing-orders/StandingOrderDetailPage";
@@ -40,6 +41,7 @@ export function App() {
         <Route path={route(ROUTES.standingOrders)} element={<StandingOrdersPage />} />
         <Route path={`${route(ROUTES.standingOrders)}/:id`} element={<StandingOrderDetailPage />} />
         <Route path={route(ROUTES.projection)} element={<ProjectionPage />} />
+        <Route path={route(ROUTES.balances)} element={<BalanceHistoryPage />} />
         <Route path={route(ROUTES.financings)} element={<FinancingsPage />} />
         <Route path={`${route(ROUTES.financings)}/:id`} element={<FinancingDetailPage />} />
         <Route path={route(ROUTES.wishlist)} element={<WishlistPage />} />

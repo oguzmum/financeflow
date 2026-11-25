@@ -2510,6 +2510,30 @@
   }
 }
 
+/* ---------- Balance history (WP-43) ---------- */
+.app-bal-range {
+  min-width: 260px;
+}
+.app-bal-summary {
+  padding: var(--space-5);
+}
+.app-bal-chart {
+  min-width: 0;
+}
+.app-bal-chart .ff-card__head {
+  flex-wrap: wrap;
+}
+@media (max-width: 599px) {
+  .app-bal-range {
+    width: auto;
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+  .app-bal-summary {
+    padding: var(--space-4);
+  }
+}
+
 /* ---------- Financings (WP-42) ---------- */
 .ff-tag.app-assumed-tag {
   margin-left: 6px;
