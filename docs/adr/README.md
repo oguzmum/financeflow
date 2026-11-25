@@ -21,6 +21,7 @@ Written by me, reviewed by Claude.
 | [0008](0008-migration-pipeline.md) | Migration pipeline | Accepted | WP-16 |
 | [0009](0009-standing-orders.md) | Standing orders & recurring items | Accepted | WP-39 |
 | [0010](0010-financing.md) | Financing & installments | Accepted | WP-42 |
+| [0011](0011-brokerage-valuation.md) | Brokerage holdings & market value | Accepted | WP-49 |
 
 ## Planned ADRs
 
