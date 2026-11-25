@@ -73,7 +73,7 @@ WP-01/02 → WP-04 → WP-05/06/07/34 → WP-09 → WP-11/12 → WP-19 → WP-20
 | [WP-45](WP-45-category-restructuring.md) | Category merge, split & move | `claude` | 7 | WP-07, WP-29, WP-35, WP-39, WP-42 | todo |
 | [WP-46](WP-46-savings-plan.md) | Savings plan & compound interest | `claude` | 7 | WP-21, WP-28, WP-39 | todo |
 | [WP-47](WP-47-car-costs.md) | Car cost calculator | `claude` | 7 | WP-21, WP-28, WP-42 | todo |
-| [WP-48](WP-48-wishlist.md) | Wishlist | `claude` | 7 | WP-21, WP-25, WP-28, WP-31, WP-38 | todo |
+| [WP-48](WP-48-wishlist.md) | Wishlist | `claude` | 7 | WP-21, WP-25, WP-28, WP-31, WP-38 | done |
 | [WP-49](WP-49-brokerage-holdings.md) | Brokerage holdings & market value | `claude` | 7 | WP-21, WP-28, WP-38, WP-41, WP-43, WP-46 | todo |
 
 ## Backlog after the MVP (to be broken into packages later)
