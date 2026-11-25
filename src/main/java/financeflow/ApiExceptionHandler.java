@@ -2,6 +2,7 @@ package financeflow;
 
 import financeflow.ledger.domain.LedgerRuleViolation;
 import financeflow.ledger.domain.LedgerRuleViolation.Rule;
+import financeflow.planning.domain.FinancingRuleViolation;
 import financeflow.planning.domain.SavingsPlanViolation;
 import financeflow.planning.domain.StandingOrderRuleViolation;
 import financeflow.planning.domain.WishlistRuleViolation;
@@ -33,8 +34,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  *   <li>{@link LedgerRuleViolation}: {@code 404} for unknown IDs, {@code 409} for conflicts with existing data,
  *       {@code 422} for every other rule; {@code code} is the rule's name, {@code detail} its German message.
  *   <li>{@link SavingsPlanViolation}: {@code 400} with the field in {@code errors[]}.
- *   <li>{@link StandingOrderRuleViolation} and {@link WishlistRuleViolation}: the same for the planning module's
- *       rules.
+ *   <li>{@link StandingOrderRuleViolation}, {@link FinancingRuleViolation} and {@link WishlistRuleViolation}: the
+ *       same for the planning module's rules.
  *   <li>Spring's own exceptions (malformed JSON, failed bean validation, wrong parameter type, unknown path): the base
  *       class builds the problem, {@link #handleExceptionInternal} adds type, code and German text.
  *   <li>Modules throw {@code ErrorResponseException}s with their own {@code code} (e.g. the import batch state); those
@@ -56,6 +57,15 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(StandingOrderRuleViolation.class)
     ResponseEntity<Object> standingOrderRuleViolation(StandingOrderRuleViolation e, WebRequest request) {
+        HttpStatus status = statusOf(e.rule());
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, e.getMessage());
+        problem.setProperty("code", e.rule().name());
+        return handleExceptionInternal(e, problem, new HttpHeaders(), status, request);
+    }
+
+    /** Financing rules (WP-42): {@code 404} unknown, {@code 409} in use or reused key, {@code 422} every other rule. */
+    @ExceptionHandler(FinancingRuleViolation.class)
+    ResponseEntity<Object> financingRuleViolation(FinancingRuleViolation e, WebRequest request) {
         HttpStatus status = statusOf(e.rule());
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, e.getMessage());
         problem.setProperty("code", e.rule().name());
@@ -189,6 +199,14 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             case STANDING_ORDER_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case STANDING_ORDER_IN_USE, CAPTURE_KEY_REUSED -> HttpStatus.CONFLICT;
             case STANDING_ORDER_INVALID, OCCURRENCE_INVALID -> HttpStatus.UNPROCESSABLE_CONTENT;
+        };
+    }
+
+    static HttpStatus statusOf(FinancingRuleViolation.Rule rule) {
+        return switch (rule) {
+            case FINANCING_NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case FINANCING_IN_USE, CAPTURE_KEY_REUSED -> HttpStatus.CONFLICT;
+            case FINANCING_INVALID, INSTALLMENT_TOO_LOW, PAYMENT_INVALID -> HttpStatus.UNPROCESSABLE_CONTENT;
         };
     }
 

@@ -16,8 +16,8 @@ public interface ProjectionRepository {
 
     /**
      * Per account, the net of its income (+) and expense (−) bookings dated in {@code [from, to]} that no standing
-     * order produced (no occurrence row points at them). Transfers and corrections don't count. Accounts without such
-     * bookings are missing.
+     * order or financing produced (no occurrence row points at them). Transfers and corrections don't count. Accounts
+     * without such bookings are missing.
      */
     Map<Long, Money> variableNet(LocalDate from, LocalDate to);
 

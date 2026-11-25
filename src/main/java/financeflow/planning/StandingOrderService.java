@@ -261,13 +261,25 @@ public class StandingOrderService {
     /** The monthly overview of an account (ADR-0009 §5), computed now. */
     @Transactional(readOnly = true)
     public MonthlyOverview overview(long accountId, YearMonth month) {
+        return overview(accountId, month, List.of());
+    }
+
+    /**
+     * The monthly overview of an account with the financing payments of that month under "Kosten" (WP-42).
+     *
+     * @param financingPayments payments of all financings ({@link FinancingService#payments})
+     */
+    @Transactional(readOnly = true)
+    public MonthlyOverview overview(
+            long accountId, YearMonth month, List<MonthlyOverview.FinancingItem> financingPayments) {
         List<StandingOrder> orders = repository.findAll();
         return MonthlyOverview.compute(
                 accountId,
                 month,
                 clock.today(),
                 orders,
-                repository.occurrences(orders.stream().map(StandingOrder::id).toList()));
+                repository.occurrences(orders.stream().map(StandingOrder::id).toList()),
+                financingPayments);
     }
 
     /** Which standing order produced which of these bookings; bookings without one are left out. */

@@ -10,6 +10,7 @@ export const KEYS = {
   bookings: ["bookings"] as const,
   reports: ["reports"] as const,
   standingOrders: ["standing-orders"] as const,
+  financings: ["financings"] as const,
 };
 
 export function useAccounts() {
@@ -41,8 +42,8 @@ export function invalidateAfterMasterDataChange(client: QueryClient): Promise<un
 }
 
 /**
- * After a booking was created, changed or deleted. Standing orders too: deleting a produced booking skips its
- * occurrence (ADR-0009 §3), and skipping or undoing an occurrence deletes or creates a booking.
+ * After a booking was created, changed or deleted. Standing orders and financings too: deleting a produced booking
+ * skips its occurrence or payment (ADR-0009 §3), and skipping or undoing one deletes or creates a booking.
  */
 export function invalidateAfterBookingChange(client: QueryClient): Promise<unknown> {
   return Promise.all([
@@ -50,5 +51,6 @@ export function invalidateAfterBookingChange(client: QueryClient): Promise<unkno
     client.invalidateQueries({ queryKey: KEYS.accounts }),
     client.invalidateQueries({ queryKey: KEYS.reports }),
     client.invalidateQueries({ queryKey: KEYS.standingOrders }),
+    client.invalidateQueries({ queryKey: KEYS.financings }),
   ]);
 }

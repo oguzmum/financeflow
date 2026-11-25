@@ -4,6 +4,7 @@ import financeflow.ledger.AccountService;
 import financeflow.ledger.LedgerQueries;
 import financeflow.ledger.domain.AccountDetails;
 import financeflow.ledger.domain.AccountScope;
+import financeflow.planning.domain.FinancingSchedule;
 import financeflow.planning.domain.Occurrence;
 import financeflow.planning.domain.OccurrenceStatus;
 import financeflow.planning.domain.Projection;
@@ -16,6 +17,7 @@ import financeflow.planning.domain.UnbookedOccurrence;
 import financeflow.planning.domain.VariableSpending;
 import financeflow.shared.Money;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -24,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -32,12 +35,15 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The balance projection (FR-PRJ-1, WP-41): today's balance from the ledger, plus bookings already captured with a
  * later date, plus the upcoming occurrences of the standing orders ({@link StandingOrderService#occurrences}, the
- * shared base with the overview, ADR-0009 §6), plus the variable spending (Ø). Read only, computed on every request.
+ * shared base with the overview, ADR-0009 §6), plus the open financing payments in the month they are due (WP-42,
+ * ADR-0010 §4), plus the variable spending (Ø). Read only, computed on every request. The remaining debt of a financing
+ * is never subtracted: only its payments count.
  */
 @Service
 public class ProjectionService {
 
     private final StandingOrderService standingOrders;
+    private final FinancingService financings;
     private final ProjectionRepository bookings;
     private final LedgerQueries ledger;
     private final AccountService accounts;
@@ -45,11 +51,13 @@ public class ProjectionService {
 
     ProjectionService(
             StandingOrderService standingOrders,
+            FinancingService financings,
             ProjectionRepository bookings,
             LedgerQueries ledger,
             AccountService accounts,
             PlanningClock clock) {
         this.standingOrders = standingOrders;
+        this.financings = financings;
         this.bookings = bookings;
         this.ledger = ledger;
         this.accounts = accounts;
@@ -125,6 +133,24 @@ public class ProjectionService {
             }
         }
 
+        // Financing payments (ADR-0010 §4): open ones count as outflows when due; assumed terms flag their month
+        Set<YearMonth> assumedMonths = new TreeSet<>();
+        for (FinancingService.Payment payment : financings.payments(Projection.start(today), end)) {
+            FinancingSchedule.Row row = payment.row();
+            if (row.status() != OccurrenceStatus.PLANNED) {
+                continue;
+            }
+            long accountId = payment.financing().accountId();
+            movements.add(new Projection.Movement(
+                    "financing:" + payment.financing().id() + ":" + row.dueDate() + ":" + row.kind(),
+                    row.dueDate(),
+                    accountId,
+                    row.payment().negate()));
+            if (row.assumed() && ids.contains(accountId)) {
+                assumedMonths.add(YearMonth.from(row.dueDate()));
+            }
+        }
+
         List<VariableSpending> variable = variable(included, today);
         if (variableIncluded) {
             variable.forEach(v -> movements.addAll(v.spread(today, end)));
@@ -159,7 +185,8 @@ public class ProjectionService {
                 variableIncluded,
                 unbooked(orders.values(), ids, today),
                 countedOrders.size(),
-                futureBookings);
+                futureBookings,
+                assumedMonths);
     }
 
     /** What one occurrence does to the balances: income raises, expense lowers, a transfer moves (ADR-0002). */

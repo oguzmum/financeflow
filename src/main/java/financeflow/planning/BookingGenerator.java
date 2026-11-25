@@ -2,10 +2,14 @@ package financeflow.planning;
 
 import financeflow.ledger.BookingService;
 import financeflow.ledger.domain.LedgerRuleViolation;
+import financeflow.planning.domain.Financing;
+import financeflow.planning.domain.FinancingRepository;
+import financeflow.planning.domain.FinancingSchedule;
 import financeflow.planning.domain.OccurrenceStatus;
 import financeflow.planning.domain.StandingOrder;
 import financeflow.planning.domain.StandingOrderRepository;
 import financeflow.planning.domain.StoredOccurrence;
+import financeflow.planning.domain.StoredPayment;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
@@ -39,6 +43,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>A booking that fails a ledger rule (account closed, category archived, ...) isn't written and no row is stored;
  * the rule's German message is kept on the order ({@code booking_error}) and the next run tries again. The order's
  * later due dates wait, so bookings never appear out of order.
+ *
+ * <p>Financings (WP-42, ADR-0010 §3) are booked the same way: every computed payment and extra payment due up to
+ * today, one transaction each, capture key from (financing, due date, kind), {@code financing_occurrence} as guard.
  */
 @Service
 public class BookingGenerator {
@@ -46,16 +53,19 @@ public class BookingGenerator {
     private static final Logger LOG = LoggerFactory.getLogger(BookingGenerator.class);
 
     private final StandingOrderRepository repository;
+    private final FinancingRepository financings;
     private final BookingService bookings;
     private final PlanningClock clock;
     private final TransactionTemplate transaction;
 
     BookingGenerator(
             StandingOrderRepository repository,
+            FinancingRepository financings,
             BookingService bookings,
             PlanningClock clock,
             PlatformTransactionManager transactions) {
         this.repository = repository;
+        this.financings = financings;
         this.bookings = bookings;
         this.clock = clock;
         this.transaction = new TransactionTemplate(transactions);
@@ -82,6 +92,13 @@ public class BookingGenerator {
         }
         if (booked > 0) {
             LOG.info("standing orders: {} booking(s) created", booked);
+        }
+        int financed = 0;
+        for (Financing financing : financings.findAll()) {
+            financed += bookDueFinancing(financing.id(), today);
+        }
+        if (financed > 0) {
+            LOG.info("financings: {} booking(s) created", financed);
         }
     }
 
@@ -145,5 +162,67 @@ public class BookingGenerator {
     static UUID captureKey(long standingOrderId, LocalDate dueDate) {
         return UUID.nameUUIDFromBytes(
                 ("standing-order:" + standingOrderId + ":" + dueDate).getBytes(StandardCharsets.UTF_8));
+    }
+
+    // --- financings (WP-42) ------------------------------------------------------------------------------------------
+
+    /**
+     * Books every payment of one financing due up to today (after it was created, or a skip was undone).
+     *
+     * @return how many bookings were created
+     */
+    public synchronized int bookDueFinancing(long financingId) {
+        return bookDueFinancing(financingId, clock.today());
+    }
+
+    private int bookDueFinancing(long financingId, LocalDate today) {
+        int booked = 0;
+        while (true) {
+            Boolean next;
+            try {
+                next = transaction.execute(status -> bookNextFinancing(financingId, today));
+            } catch (LedgerRuleViolation e) {
+                LOG.warn("financing {}: booking failed: {}", financingId, e.getMessage());
+                transaction.executeWithoutResult(status -> financings.setBookingError(financingId, e.getMessage()));
+                return booked;
+            }
+            if (next == null || !next) {
+                break;
+            }
+            booked++;
+        }
+        transaction.executeWithoutResult(status -> financings.setBookingError(financingId, null));
+        return booked;
+    }
+
+    /** In one transaction: books the oldest open payment of the financing due up to today, if there is one. */
+    private boolean bookNextFinancing(long financingId, LocalDate today) {
+        Optional<Financing> locked = financings.lock(financingId);
+        if (locked.isEmpty()) {
+            return false;
+        }
+        Financing financing = locked.get();
+        Map<StoredPayment.Key, StoredPayment> stored =
+                financings.payments(List.of(financingId)).getOrDefault(financingId, Map.of());
+        Optional<FinancingSchedule.Row> open = financing.schedule(stored).rows().stream()
+                .filter(r -> !r.dueDate().isAfter(today))
+                .filter(r -> r.status() == OccurrenceStatus.PLANNED)
+                .findFirst();
+        open.ifPresent(row -> bookFinancing(financing, row));
+        return open.isPresent();
+    }
+
+    /** Books one payment: the ordinary booking, then the payment row. Must run inside the financing's lock. */
+    void bookFinancing(Financing financing, FinancingSchedule.Row row) {
+        long bookingId = bookings.create(
+                financing.bookingFor(row), financingCaptureKey(financing.id(), row.dueDate(), row.kind()));
+        financings.insertPayment(
+                new StoredPayment(financing.id(), row.dueDate(), row.kind(), OccurrenceStatus.BOOKED, bookingId));
+    }
+
+    /** The same key for the same (financing, due date, kind), on every run and instance (WP-35 capture key). */
+    static UUID financingCaptureKey(long financingId, LocalDate dueDate, financeflow.planning.domain.PaymentKind kind) {
+        return UUID.nameUUIDFromBytes(
+                ("financing:" + financingId + ":" + dueDate + ":" + kind.name()).getBytes(StandardCharsets.UTF_8));
     }
 }

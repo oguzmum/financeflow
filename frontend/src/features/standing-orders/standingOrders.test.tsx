@@ -217,6 +217,70 @@ afterEach(() => {
 });
 
 describe("monthly overview", () => {
+  it("lists a financing payment under Kosten with tag, link and the financing's skip endpoint", async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      ...base,
+      "GET /standing-orders/overview": () =>
+        Response.json({
+          ...OVERVIEW,
+          costs: {
+            items: [
+              ...OVERVIEW.costs.items,
+              {
+                financingId: 5,
+                paymentKind: "installment",
+                balloon: false,
+                name: "Auto",
+                kind: "expense",
+                interval: "monthly",
+                dueDate: "2026-11-15",
+                amount: 25000,
+                status: "booked",
+                bookingId: 800,
+                category: { id: 20, main: "Wohnen" },
+              },
+            ],
+            total: 107000,
+          },
+        }),
+      "PUT /financings/5/payments/2026-11-15/installment/skip": () =>
+        Response.json({
+          dueDate: "2026-11-15",
+          kind: "installment",
+          payment: 25000,
+          interest: 0,
+          principal: 25000,
+          remaining: 0,
+          status: "skipped",
+          assumed: false,
+          last: false,
+          balloon: false,
+        }),
+    });
+    renderAt("/dauerauftraege");
+    const costs = await screen.findByRole("region", { name: "Kosten" });
+    const row = within(within(costs).getByRole("table"))
+      .getByRole("link", { name: "Auto" })
+      .closest("tr")!;
+    expect(within(row).getByRole("link", { name: "Auto" })).toHaveAttribute(
+      "href",
+      "/finanzierungen/5",
+    );
+    expect(within(row).getByText("Finanzierung")).toBeInTheDocument();
+
+    await user.click(within(row).getByRole("button", { name: "Auto, 15.11.2026 aussetzen" }));
+    await user.click(
+      within(row).getByRole("button", {
+        name: "Auto, 15.11.2026: aussetzen, die Buchung wird gelöscht",
+      }),
+    );
+    expect(await screen.findByText("Auto, 15.11.2026: ausgesetzt.")).toBeInTheDocument();
+    expect(
+      requestsTo(api, "PUT", "/financings/5/payments/2026-11-15/installment/skip"),
+    ).toHaveLength(1);
+  });
+
   it("shows the server's sums, struck-through skipped items and no sum for recommendations", async () => {
     const api = fakeApi(base);
     renderAt("/dauerauftraege");
@@ -344,6 +408,43 @@ describe("monthly overview", () => {
     fakeApi({ ...base, "GET /standing-orders": () => Response.json([]) });
     renderAt("/dauerauftraege");
     expect(await screen.findByText("Noch keine Daueraufträge")).toBeInTheDocument();
+  });
+
+  it("shows the month with financing payments even without any order", async () => {
+    fakeApi({
+      ...base,
+      "GET /standing-orders": () => Response.json([]),
+      "GET /standing-orders/overview": () =>
+        Response.json({
+          ...OVERVIEW,
+          income: { items: [], total: 0 },
+          costs: {
+            items: [
+              {
+                financingId: 5,
+                paymentKind: "installment",
+                name: "Auto",
+                kind: "expense",
+                interval: "monthly",
+                dueDate: "2026-11-15",
+                amount: 25000,
+                status: "planned",
+              },
+            ],
+            total: 25000,
+          },
+          transfers: { items: [], total: 0 },
+          recommendations: [],
+          plannedChanges: [],
+          errors: [],
+        }),
+    });
+    renderAt("/dauerauftraege");
+    const costs = await screen.findByRole("region", { name: "Kosten" });
+    expect(
+      within(within(costs).getByRole("table")).getByRole("link", { name: "Auto" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Noch keine Daueraufträge")).not.toBeInTheDocument();
   });
 
   it("says when a month has no items", async () => {

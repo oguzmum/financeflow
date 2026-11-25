@@ -59,6 +59,9 @@ class BookingGeneratorIT extends ApiTestSupport {
     private StandingOrderRepository repository;
 
     @Autowired
+    private financeflow.planning.domain.FinancingRepository financingRepository;
+
+    @Autowired
     private BookingService bookings;
 
     @Autowired
@@ -259,7 +262,8 @@ class BookingGeneratorIT extends ApiTestSupport {
         clock.setToday(parse("2027-04-30"));
 
         // A second app instance: its own generator, same database
-        BookingGenerator other = new BookingGenerator(repository, bookings, planningClock, transactions);
+        BookingGenerator other =
+                new BookingGenerator(repository, financingRepository, bookings, planningClock, transactions);
         List<Callable<Integer>> runs = new ArrayList<>();
         for (int i = 0; i < 4; i++) {
             BookingGenerator g = i % 2 == 0 ? generator : other;

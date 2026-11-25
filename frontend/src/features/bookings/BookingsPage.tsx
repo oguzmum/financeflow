@@ -336,7 +336,7 @@ function BookingTable({
                 </td>
                 <td>{rowAccounts(booking)}</td>
                 <td className="ff-note">
-                  <OriginTag origin={origins?.get(booking.id)} />
+                  <OriginTag origin={origins?.get(booking.id)} linked />
                   {booking.note}
                 </td>
                 <td className="num">
