@@ -1,7 +1,7 @@
 /**
  * Planning module (ADR-0005, ADR-0009): plans that aren't bookings (yet). Standing orders and recurring
- * income/expenses with the monthly overview (WP-39, later the projection FR-PRJ-1), the wishlist (WP-48, FR-WL-*) and
- * the savings plan (WP-46, FR-ETF-*).
+ * income/expenses with the monthly overview (WP-39), the balance projection (WP-41, FR-PRJ-1), the wishlist
+ * (WP-48, FR-WL-*) and the savings plan (WP-46, FR-ETF-*).
  *
  * <p>Hexagonal inside, like the ledger: {@code domain} (no framework, no SQL), application services in this package
  * (the public API), the jOOQ adapter in {@code persistence}, the REST adapter in {@code web}. Writes bookings only

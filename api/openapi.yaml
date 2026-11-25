@@ -47,6 +47,8 @@ tags:
     description: Full data export in open formats (FR-X-4); the format is described in docs/export/export-format.md
   - name: wishlist
     description: Wishlist with history and the planned wishlist expense (FR-WL-*, WP-48)
+  - name: projection
+    description: Balance projection per account and for total wealth, computed on request (FR-PRJ-1, WP-41)
   - name: savings-plan
     description: ETF list with target shares, savings rate split and compound interest calculator (FR-ETF-1…3)
 
@@ -1286,6 +1288,61 @@ paths:
           $ref: "#/components/responses/NotFound"
         "422":
           $ref: "#/components/responses/RuleViolation"
+
+  # --- projection ------------------------------------------------------------------------------------------------------
+
+  /projection:
+    get:
+      tags: [projection]
+      operationId: getProjection
+      summary: Balance projection of one account or a sum of accounts, computed on request (FR-PRJ-1, WP-41)
+      description: |
+        Start: the balance at the end of today (`Europe/Berlin`). Plus bookings already captured with a later date,
+        plus every open occurrence of the standing orders due after today up to the horizon end (amount valid on its
+        due date; skipped ones and those with an occurrence row don't count), plus the variable spending (Ø) spread
+        evenly over the days of each month unless `variable=false`. Occurrences due up to today that aren't booked are
+        not counted; they are listed in `warnings`. Months are calendar months; the current month runs from tomorrow
+        to its end. Nothing is stored (ADR-0009 §6).
+
+        Either `account` (any open account, main or sub-account, on its own) or `group` (a sum of the open accounts
+        of `scope`: `total` all, `liquid` checking/savings/cash, `brokerage` brokerage accounts with their booked
+        balance only). A sum is the day-by-day sum of its accounts, so transfers between included accounts cancel out
+        and don't appear in `inflows`/`outflows`. `400` for an unknown or closed account, `account` and `group`
+        together (or neither), or a horizon other than 6, 12, 24, 60.
+      parameters:
+        - name: account
+          in: query
+          description: One open account; not together with `group`
+          schema: { type: integer, format: int64 }
+        - name: group
+          in: query
+          description: A sum of accounts; not together with `account`
+          schema:
+            $ref: "#/components/schemas/ProjectionGroup"
+        - name: scope
+          in: query
+          description: Scope of a `group` (FR-ACC-5), default private; ignored for `account`
+          schema:
+            $ref: "#/components/schemas/Scope"
+        - name: months
+          in: query
+          description: "Horizon in calendar months, the current one included (6, 12, 24 or 60); default 12"
+          schema: { type: integer, format: int32, default: 12 }
+        - name: variable
+          in: query
+          description: Include the variable spending (Ø); default true
+          schema: { type: boolean, default: true }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Projection"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  # --- savings plan ----------------------------------------------------------------------------------------------------
 
   /savings-plan:
     get:
@@ -2910,6 +2967,182 @@ components:
         standingOrderId: { type: integer, format: int64 }
         standingOrderName: { type: string }
         dueDate: { type: string, format: date }
+
+    # --- projection ------------------------------------------------------------------------------------------------
+
+    ProjectionGroup:
+      description: "`total` Gesamtvermögen, `liquid` Liquide (checking, savings, cash), `brokerage` Depots"
+      type: string
+      enum: [total, liquid, brokerage]
+    Projection:
+      type: object
+      required:
+        [horizon, startDate, startBalance, endDate, endBalance, lowest, months, variable, warnings, standingOrders,
+         futureBookings, accounts, onlyBrokerage]
+      properties:
+        account:
+          description: Set for a single account
+          $ref: "#/components/schemas/AccountRef"
+        group:
+          description: Set for a sum
+          $ref: "#/components/schemas/ProjectionGroup"
+        scope:
+          description: Set for a sum
+          $ref: "#/components/schemas/Scope"
+        horizon:
+          description: Months in the horizon
+          type: integer
+          format: int32
+          example: 12
+        startDate:
+          description: Today; the start balance is the balance at the end of this day
+          type: string
+          format: date
+        startBalance:
+          $ref: "#/components/schemas/Cents"
+        endDate:
+          description: Last day of the horizon
+          type: string
+          format: date
+        endBalance:
+          $ref: "#/components/schemas/Cents"
+        lowest:
+          description: The lowest end-of-day balance in the horizon (the earliest on a tie)
+          $ref: "#/components/schemas/ProjectionLow"
+        months:
+          description: One per calendar month, oldest first
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectionMonth"
+        variable:
+          $ref: "#/components/schemas/ProjectionVariable"
+        warnings:
+          description: Due dates up to today of orders on the included accounts that aren't booked; not counted
+          type: array
+          items:
+            $ref: "#/components/schemas/UnbookedOccurrence"
+        standingOrders:
+          description: Orders with at least one counted occurrence on the included accounts within the horizon
+          type: integer
+          format: int32
+        futureBookings:
+          description: Bookings dated within the horizon (after today) that touch the included accounts
+          type: integer
+          format: int32
+        accounts:
+          description: The included open accounts, with their own projection
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectionAccount"
+        onlyBrokerage:
+          description: Every included account is a brokerage account (booked balance only, no market value)
+          type: boolean
+    ProjectionLow:
+      type: object
+      required: [balance, date]
+      properties:
+        balance:
+          $ref: "#/components/schemas/Cents"
+        date: { type: string, format: date }
+    ProjectionMonth:
+      type: object
+      required: [year, month, from, to, inflows, outflows, endBalance, lowestBalance, lowestDate]
+      properties:
+        year: { type: integer, format: int32 }
+        month: { type: integer, format: int32 }
+        from:
+          description: First day that counts (tomorrow in the current month)
+          type: string
+          format: date
+        to: { type: string, format: date }
+        inflows:
+          description: Money coming into the included accounts (≥ 0)
+          $ref: "#/components/schemas/Cents"
+        outflows:
+          description: Money leaving the included accounts (≤ 0)
+          $ref: "#/components/schemas/Cents"
+        endBalance:
+          $ref: "#/components/schemas/Cents"
+        lowestBalance:
+          description: The lowest end-of-day balance within the month
+          $ref: "#/components/schemas/Cents"
+        lowestDate:
+          description: The first day it is reached
+          type: string
+          format: date
+        liquid:
+          description: "`total` only: month-end balance of the Liquide accounts"
+          $ref: "#/components/schemas/Cents"
+        brokerage:
+          description: "`total` only: month-end balance of the Depots"
+          $ref: "#/components/schemas/Cents"
+    ProjectionVariable:
+      description: |
+        Variable spending (Ø): net of the income and expense bookings that no standing order produced, in the last 6
+        full calendar months, per month (fewer months for a younger account). Transfers don't count. Reported also
+        when it isn't included.
+      type: object
+      required: [included, monthly, months, accounts]
+      properties:
+        included: { type: boolean }
+        monthly:
+          description: Signed sum over the included accounts; negative = spending
+          $ref: "#/components/schemas/Cents"
+        months:
+          description: Months of the basis (the longest over the accounts); 0 without history
+          type: integer
+          format: int32
+        basisFrom:
+          description: First day of the basis; absent if `months` is 0
+          type: string
+          format: date
+        basisTo:
+          description: Last day of the basis (end of last month); absent if `months` is 0
+          type: string
+          format: date
+        accounts:
+          description: Per included account with a non-zero amount
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectionVariableAccount"
+    ProjectionVariableAccount:
+      type: object
+      required: [account, monthly, months]
+      properties:
+        account:
+          $ref: "#/components/schemas/AccountRef"
+        monthly:
+          $ref: "#/components/schemas/Cents"
+        months: { type: integer, format: int32 }
+    ProjectionAccount:
+      type: object
+      required: [account, kind, startBalance, endBalance]
+      properties:
+        account:
+          $ref: "#/components/schemas/AccountRef"
+        kind:
+          $ref: "#/components/schemas/AccountKind"
+        parentId:
+          description: Set for sub-accounts
+          type: integer
+          format: int64
+        startBalance:
+          $ref: "#/components/schemas/Cents"
+        endBalance:
+          $ref: "#/components/schemas/Cents"
+    UnbookedOccurrence:
+      type: object
+      required: [standingOrderId, name, dueDate, amount]
+      properties:
+        standingOrderId: { type: integer, format: int64 }
+        name: { type: string }
+        dueDate: { type: string, format: date }
+        amount:
+          description: Valid on the due date
+          $ref: "#/components/schemas/Cents"
+        message:
+          description: The order's booking error (German), absent if there is none (yet)
+          type: string
 
     # --- savings plan ----------------------------------------------------------------------------------------------
 

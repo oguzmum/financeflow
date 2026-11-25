@@ -2,6 +2,7 @@ package financeflow;
 
 import generated.financeflow.api.model.BookingKind;
 import generated.financeflow.api.model.CostType;
+import generated.financeflow.api.model.ProjectionGroup;
 import generated.financeflow.api.model.ReportKind;
 import generated.financeflow.api.model.Scope;
 import generated.financeflow.api.model.TrendRange;
@@ -26,5 +27,6 @@ class ApiWebConfig implements WebMvcConfigurer {
         registry.addConverter(String.class, BookingKind.class, BookingKind::fromValue);
         registry.addConverter(String.class, TrendRange.class, TrendRange::fromValue);
         registry.addConverter(String.class, WishStatus.class, WishStatus::fromValue);
+        registry.addConverter(String.class, ProjectionGroup.class, ProjectionGroup::fromValue);
     }
 }

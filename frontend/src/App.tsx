@@ -9,6 +9,7 @@ import { MigrationPage } from "./features/migration/MigrationPage";
 import { ExportPage } from "./features/export/ExportPage";
 import { NotFoundPage } from "./pages/PlaceholderPage";
 import { OverviewPage } from "./features/reports/OverviewPage";
+import { ProjectionPage } from "./features/projection/ProjectionPage";
 import { ReportPage } from "./features/reports/ReportPage";
 import { StandingOrderDetailPage } from "./features/standing-orders/StandingOrderDetailPage";
 import { StandingOrdersPage } from "./features/standing-orders/StandingOrdersPage";
@@ -36,6 +37,7 @@ export function App() {
         <Route path={route(ROUTES.export)} element={<ExportPage />} />
         <Route path={route(ROUTES.standingOrders)} element={<StandingOrdersPage />} />
         <Route path={`${route(ROUTES.standingOrders)}/:id`} element={<StandingOrderDetailPage />} />
+        <Route path={route(ROUTES.projection)} element={<ProjectionPage />} />
         <Route path={route(ROUTES.wishlist)} element={<WishlistPage />} />
         <Route path={route(ROUTES.savingsPlan)} element={<SavingsPlanPage />} />
         <Route path={route(ROUTES.more)} element={<MorePage />} />

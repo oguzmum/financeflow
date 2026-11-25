@@ -12,6 +12,7 @@ const EVALUATION: readonly NavItem[] = [
 
 const PLANNING: readonly NavItem[] = [
   { to: ROUTES.standingOrders, label: "Daueraufträge", icon: "standingOrders" },
+  { to: ROUTES.projection, label: "Prognose", icon: "projection" },
   { to: ROUTES.savingsPlan, label: "Sparplan", icon: "savings" },
   { to: ROUTES.wishlist, label: "Wunschliste", icon: "wishlist" },
 ];
