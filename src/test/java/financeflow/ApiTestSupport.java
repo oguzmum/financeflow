@@ -38,7 +38,7 @@ public abstract class ApiTestSupport {
     @BeforeEach
     void emptyLedger() {
         dsl.execute(
-                "TRUNCATE standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, booking, wish_item, wishlist_settings, category, account RESTART IDENTITY");
+                "TRUNCATE savings_plan_etf, standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, booking, wish_item, wishlist_settings, category, account RESTART IDENTITY");
         dsl.execute("INSERT INTO wishlist_settings DEFAULT VALUES"); // the one row the migration creates
     }
 

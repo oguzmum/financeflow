@@ -21,6 +21,10 @@ const PATHS = {
   settings:
     "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8",
   dots: "M5 12h.01M12 12h.01M19 12h.01",
+  savings: "M12 3v18M7 8h7.5a3.5 3.5 0 0 1 0 7H7",
+  up: "M6 15l6-6 6 6",
+  down: "M6 9l6 6 6-6",
+  trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
 } as const;
 
 export type IconName = keyof typeof PATHS;

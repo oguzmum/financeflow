@@ -67,7 +67,7 @@ class MigrationServiceIT {
     @BeforeEach
     void setUp() throws IOException {
         dsl.execute(
-                "TRUNCATE standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, booking, wish_item, wishlist_settings, category, account RESTART IDENTITY");
+                "TRUNCATE savings_plan_etf, standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, booking, wish_item, wishlist_settings, category, account RESTART IDENTITY");
         String fixture = Files.readString(Path.of("docs/import/fixtures/money-manager-sample.csv"));
         csv = fixture.getBytes(StandardCharsets.UTF_8);
         balancedCsv = (fixture + BALANCING_LINE).getBytes(StandardCharsets.UTF_8);

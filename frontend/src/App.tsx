@@ -14,6 +14,7 @@ import { StandingOrderDetailPage } from "./features/standing-orders/StandingOrde
 import { StandingOrdersPage } from "./features/standing-orders/StandingOrdersPage";
 import { StatisticsPage } from "./features/statistics/StatisticsPage";
 import { WishlistPage } from "./features/wishlist/WishlistPage";
+import { SavingsPlanPage } from "./features/savings-plan/SavingsPlanPage";
 
 const route = (path: string) => path.slice(1);
 
@@ -36,6 +37,7 @@ export function App() {
         <Route path={route(ROUTES.standingOrders)} element={<StandingOrdersPage />} />
         <Route path={`${route(ROUTES.standingOrders)}/:id`} element={<StandingOrderDetailPage />} />
         <Route path={route(ROUTES.wishlist)} element={<WishlistPage />} />
+        <Route path={route(ROUTES.savingsPlan)} element={<SavingsPlanPage />} />
         <Route path={route(ROUTES.more)} element={<MorePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

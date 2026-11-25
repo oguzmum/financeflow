@@ -47,6 +47,8 @@ tags:
     description: Full data export in open formats (FR-X-4); the format is described in docs/export/export-format.md
   - name: wishlist
     description: Wishlist with history and the planned wishlist expense (FR-WL-*, WP-48)
+  - name: savings-plan
+    description: ETF list with target shares, savings rate split and compound interest calculator (FR-ETF-1…3)
 
 paths:
   /system/info:
@@ -1284,6 +1286,118 @@ paths:
           $ref: "#/components/responses/NotFound"
         "422":
           $ref: "#/components/responses/RuleViolation"
+
+  /savings-plan:
+    get:
+      tags: [savings-plan]
+      operationId: getSavingsPlan
+      summary: The ETF list with the defaults of the page (FR-ETF-1)
+      description: |
+        ETFs in `position` order with the sum of their target shares. The savings rate default is the sum of the
+        amounts valid today (ADR-0009) of all monthly transfer standing orders into an open private `brokerage`
+        account that haven't ended; absent if there is none. Transfer orders into such an account with another interval
+        are not counted (`ignoredNonMonthlyOrders`). The start capital default is the booked balance today of all open
+        private `brokerage` accounts (no prices before WP-49), not below 0.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavingsPlan"
+    put:
+      tags: [savings-plan]
+      operationId: replaceSavingsPlan
+      summary: Replace the whole ETF list
+      description: |
+        The list is saved as a whole in one transaction, never half-changed. ETFs with an `id` are updated, those
+        without are created, stored ones missing from the list are deleted; the list order becomes the `position`.
+        Rules (each a `400` with the German message as the field's message in `errors[]`): name 1-60 characters,
+        unique ignoring case; ISIN optional, 12 characters with a valid check digit, unique; `targetPermille`
+        0-1000; note up to 200 characters; the sum of all `targetPermille` exactly 1000 (100,0 %) unless the list is
+        empty; an `id` must be a stored ETF.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SavingsPlanUpdate"
+      responses:
+        "200":
+          description: Saved; the new state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavingsPlan"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /savings-plan/allocation:
+    get:
+      tags: [savings-plan]
+      operationId: getSavingsPlanAllocation
+      summary: The monthly savings rate split into € per ETF (FR-ETF-2)
+      description: |
+        Rate × target share in whole euros with the largest remainder method, so the amounts add up to the rate
+        exactly. The cents of a rate that isn't whole euros go to the ETF with the largest share (the first in list
+        order on a tie). An ETF with 0 % gets 0. `400` if the list is empty or not at 100,0 %.
+      parameters:
+        - name: rate
+          in: query
+          required: true
+          description: Monthly savings rate in cents, > 0
+          schema: { type: integer, format: int64, minimum: 1 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavingsPlanAllocation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /savings-plan/compound:
+    get:
+      tags: [savings-plan]
+      operationId: getCompoundInterest
+      summary: Compound interest for 1-4 monthly savings rates (FR-ETF-3)
+      description: |
+        Contribution at the end of each month at the effective monthly rate `m = (1 + r)^(1/12) − 1`:
+        value(k) = value(k−1) × (1 + m) + rate. No taxes, costs, inflation or rate increase. Each value is rounded
+        half-up to cents once. Per rate: the six horizons 3, 5, 10, 15, 30 and 40 years, and the value at the end of
+        every year 0-40 for the chart.
+      parameters:
+        - name: start
+          in: query
+          required: true
+          description: Start capital in cents, ≥ 0
+          schema: { type: integer, format: int64, minimum: 0 }
+        - name: return
+          in: query
+          required: true
+          description: Expected return p.a. in ‰, −100 to 200 (−10,0 % to 20,0 %)
+          schema: { type: integer, format: int32, minimum: -100, maximum: 200 }
+        - name: rates
+          in: query
+          required: true
+          description: 1 to 4 monthly savings rates in cents, each ≥ 0, comma-separated (`rates=50000,75000`)
+          style: form
+          explode: false
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 4
+            items: { type: integer, format: int64, minimum: 0 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompoundInterest"
+        "400":
+          $ref: "#/components/responses/BadRequest"
 
 components:
   parameters:
@@ -2796,3 +2910,147 @@ components:
         standingOrderId: { type: integer, format: int64 }
         standingOrderName: { type: string }
         dueDate: { type: string, format: date }
+
+    # --- savings plan ----------------------------------------------------------------------------------------------
+
+    EtfStatus:
+      description: "`held` already in the depot, `planned` not bought yet"
+      type: string
+      enum: [held, planned]
+    SavingsPlanEtf:
+      type: object
+      required: [id, name, status, targetPermille]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        isin: { type: string, example: US0378331005 }
+        status:
+          $ref: "#/components/schemas/EtfStatus"
+        targetPermille:
+          description: Target share in ‰ (0-1000), shown as % with one decimal; 125 = 12,5 %
+          type: integer
+          format: int32
+        note: { type: string }
+    SavingsPlanEtfInput:
+      description: Without `id` a new ETF. Name and note are stripped; a blank ISIN or note counts as none.
+      type: object
+      required: [name, status, targetPermille]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        isin: { type: string }
+        status:
+          $ref: "#/components/schemas/EtfStatus"
+        targetPermille: { type: integer, format: int32 }
+        note: { type: string }
+    SavingsPlanUpdate:
+      type: object
+      required: [etfs]
+      properties:
+        etfs:
+          description: The complete new list, in display order
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/SavingsPlanEtfInput"
+    SavingsRateSource:
+      type: object
+      required: [standingOrderId, name, amount]
+      properties:
+        standingOrderId: { type: integer, format: int64 }
+        name: { type: string }
+        amount:
+          description: Valid today
+          $ref: "#/components/schemas/Cents"
+    SavingsPlan:
+      type: object
+      required: [etfs, sumPermille, savingsRateSources, ignoredNonMonthlyOrders, startCapitalDefault]
+      properties:
+        etfs:
+          type: array
+          items:
+            $ref: "#/components/schemas/SavingsPlanEtf"
+        sumPermille:
+          description: 1000 for a list that can be allocated; 0 for an empty list
+          type: integer
+          format: int32
+        savingsRateDefault:
+          description: Absent if there is no monthly transfer standing order into a depot
+          $ref: "#/components/schemas/Cents"
+        savingsRateSources:
+          description: The monthly transfer standing orders summed up for the default, by name
+          type: array
+          items:
+            $ref: "#/components/schemas/SavingsRateSource"
+        ignoredNonMonthlyOrders:
+          description: Transfer standing orders into a depot with another interval than monthly, not counted
+          type: integer
+          format: int32
+        startCapitalDefault:
+          description: Booked balance today of all open private depots, without price changes; 0 if none
+          $ref: "#/components/schemas/Cents"
+    SavingsPlanAllocation:
+      type: object
+      required: [rate, items, sum]
+      properties:
+        rate:
+          $ref: "#/components/schemas/Cents"
+        items:
+          description: One per ETF, in list order
+          type: array
+          items:
+            $ref: "#/components/schemas/AllocationItem"
+        sum:
+          description: Always equal to `rate`
+          $ref: "#/components/schemas/Cents"
+    AllocationItem:
+      type: object
+      required: [etfId, name, targetPermille, amount]
+      properties:
+        etfId: { type: integer, format: int64 }
+        name: { type: string }
+        targetPermille: { type: integer, format: int32 }
+        amount:
+          description: Whole euros, plus the cent remainder for the ETF with the largest share
+          $ref: "#/components/schemas/Cents"
+    CompoundInterest:
+      type: object
+      required: [start, returnPermille, results]
+      properties:
+        start:
+          $ref: "#/components/schemas/Cents"
+        returnPermille: { type: integer, format: int32 }
+        results:
+          description: One per requested rate, in request order
+          type: array
+          items:
+            $ref: "#/components/schemas/CompoundResult"
+    CompoundResult:
+      type: object
+      required: [rate, horizons, yearly]
+      properties:
+        rate:
+          $ref: "#/components/schemas/Cents"
+        horizons:
+          description: 3, 5, 10, 15, 30 and 40 years
+          type: array
+          items:
+            $ref: "#/components/schemas/CompoundValue"
+        yearly:
+          description: Years 0 (the start capital) to 40
+          type: array
+          items:
+            $ref: "#/components/schemas/CompoundValue"
+    CompoundValue:
+      type: object
+      required: [years, endValue, paidIn, gain]
+      properties:
+        years: { type: integer, format: int32 }
+        endValue:
+          $ref: "#/components/schemas/Cents"
+        paidIn:
+          description: Start capital plus all rates paid in
+          $ref: "#/components/schemas/Cents"
+        gain:
+          description: endValue − paidIn; negative with a negative return
+          $ref: "#/components/schemas/Cents"

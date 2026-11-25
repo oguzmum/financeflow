@@ -16,6 +16,7 @@ export const ROUTES = {
   wishlist: "/wunschliste",
   more: "/mehr",
   standingOrders: "/dauerauftraege",
+  savingsPlan: "/sparplan",
 } as const;
 
 /** Desktop sidebar: daily screens on top, master data and migration under "Verwaltung" (WP-18). */
@@ -26,6 +27,7 @@ export const SIDEBAR_MAIN: readonly NavItem[] = [
   { to: ROUTES.income, label: "Einnahmen", icon: "income" },
   { to: ROUTES.statistics, label: "Statistik", icon: "statistics" },
   { to: ROUTES.standingOrders, label: "Daueraufträge", icon: "standingOrders" },
+  { to: ROUTES.savingsPlan, label: "Sparplan", icon: "savings" },
   { to: ROUTES.wishlist, label: "Wunschliste", icon: "wishlist" },
 ];
 
@@ -62,6 +64,7 @@ export const BOTTOM_TABS: readonly (NavItem & { activeFor: readonly string[] })[
       ROUTES.export,
       ROUTES.standingOrders,
       ROUTES.wishlist,
+      ROUTES.savingsPlan,
     ],
   },
 ];
