@@ -30,6 +30,19 @@ class ArchitectureRulesTest {
     }
 
     @Test
+    void planningDomainImportsNoSpringAndNoJooq() {
+        noClasses()
+                .that()
+                .resideInAPackage("financeflow.planning.domain..")
+                .and()
+                .doNotHaveSimpleName("package-info")
+                .should()
+                .dependOnClassesThat()
+                .resideInAnyPackage("org.springframework..", "org.jooq..", "financeflow.ledger.schema..")
+                .check(classes);
+    }
+
+    @Test
     void sharedKernelDependsOnNoModuleAndNoFramework() {
         noClasses()
                 .that()
@@ -41,6 +54,7 @@ class ArchitectureRulesTest {
                         "financeflow.reporting..",
                         "financeflow.export..",
                         "financeflow.migration..",
+                        "financeflow.planning..",
                         "org.springframework..",
                         "org.jooq..")
                 .allowEmptyShould(true)

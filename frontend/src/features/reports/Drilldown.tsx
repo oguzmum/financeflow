@@ -1,14 +1,24 @@
 import { useState } from "react";
+import { Link } from "react-router";
 import { errorMessage } from "../../api/errors";
 import { useAccounts, useCategories } from "../../api/queries";
 import type { Booking, Scope } from "../../api/types";
-import { Amount, Button, ErrorState, LoadingState, Sheet } from "../../components";
+import { ROUTES } from "../../app/navigation";
+import { Amount, Button, ButtonLink, ErrorState, LoadingState, Sheet } from "../../components";
 import { formatDayHeading, monthName } from "../../lib/format";
 import { cents } from "../../lib/money";
 import { SCOPE_LABEL } from "../accounts/model";
 import { EditBooking } from "../bookings/EditBooking";
 import { groupByDay, rowTitle } from "../bookings/model";
-import { COST_TYPE_LABEL, type CellRef, type ReportKind, REPORT_TITLE } from "./model";
+import {
+  COST_TYPE_LABEL,
+  type CellRef,
+  includesPlanned,
+  PLANNED_LABEL,
+  type ReportKind,
+  type ReportPlanned,
+  REPORT_TITLE,
+} from "./model";
 import { useCellBookings } from "./useReports";
 
 type Props = {
@@ -17,6 +27,8 @@ type Props = {
   scope: Scope;
   /** The open cell; undefined closes the panel. */
   cell?: CellRef;
+  /** The planned wishlist line of the report (WP-48), if it has one. */
+  planned?: ReportPlanned;
   onClose: () => void;
 };
 
@@ -24,7 +36,7 @@ type Props = {
  * Drill-down (FR-IE-4): the bookings behind one cell, with their sum. A side panel from 900px, a bottom sheet below.
  * Tapping a booking edits it in place; afterwards the list and the matrix reload.
  */
-export function Drilldown({ kind, year, scope, cell, onClose }: Props) {
+export function Drilldown({ kind, year, scope, cell, planned, onClose }: Props) {
   return (
     <Sheet
       open={cell !== undefined}
@@ -32,14 +44,19 @@ export function Drilldown({ kind, year, scope, cell, onClose }: Props) {
       title={cell?.label ?? "Buchungen"}
       variant="side"
     >
-      {cell && (
-        <CellBookings
-          key={JSON.stringify(cell)}
-          kind={kind}
-          year={year}
-          scope={scope}
-          cell={cell}
-        />
+      {cell?.planned && planned ? (
+        <PlannedWishes year={year} scope={scope} cell={cell} planned={planned} />
+      ) : (
+        cell && (
+          <CellBookings
+            key={JSON.stringify(cell)}
+            kind={kind}
+            year={year}
+            scope={scope}
+            cell={cell}
+            planned={includesPlanned(planned, cell) ? planned : undefined}
+          />
+        )
       )}
     </Sheet>
   );
@@ -51,16 +68,72 @@ function contextLine(kind: ReportKind, year: number, scope: Scope, cell: CellRef
   return [period, SCOPE_LABEL[scope], group].join(" · ");
 }
 
+/** The planned wishlist cell (WP-48): the open wishes that make up the line, no bookings. */
+function PlannedWishes({
+  year,
+  scope,
+  cell,
+  planned,
+}: {
+  year: number;
+  scope: Scope;
+  cell: CellRef;
+  planned: ReportPlanned;
+}) {
+  const count = planned.items.length;
+  return (
+    <>
+      <p className="text-small ff-muted app-drill__context">
+        {contextLine("expense", year, scope, { ...cell, month: planned.month })}
+      </p>
+      <div className="app-drill__sum">
+        <span className="text-small ff-muted">
+          {count} {count === 1 ? "offener Wunsch" : "offene Wünsche"}
+        </span>
+        <span className="ff-balance">
+          <Amount value={cents(planned.amount)} className="app-planned" />
+        </span>
+      </div>
+      <ul className="ff-rows app-rows app-drill__rows">
+        {planned.items.map((item) => (
+          <li key={item.id}>
+            <div className="ff-row">
+              <span className="ff-row__main">{item.name}</span>
+              <Amount value={cents(item.countedPrice)} className="app-planned" />
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="app-drill__foot">
+        <div className="app-figure">
+          <span className="text-body-strong">Summe</span>
+          <Amount value={cents(planned.amount)} className="app-figure__value app-planned" />
+        </div>
+        <p className="text-small ff-muted app-card-text">
+          Geplant, nicht gebucht: offene Wünsche mit ihrem eingerechneten Preis. Es entsteht keine
+          Buchung.
+        </p>
+        <ButtonLink variant="ghost" className="app-card-link" to={ROUTES.wishlist}>
+          Zur Wunschliste
+        </ButtonLink>
+      </div>
+    </>
+  );
+}
+
 function CellBookings({
   kind,
   year,
   scope,
   cell,
+  planned,
 }: {
   kind: ReportKind;
   year: number;
   scope: Scope;
   cell: CellRef;
+  /** Set when the cell value includes the planned wishlist line: it is listed as one extra entry. */
+  planned?: ReportPlanned;
 }) {
   const bookings = useCellBookings(kind, year, scope, cell);
   const accounts = useAccounts();
@@ -105,7 +178,8 @@ function CellBookings({
   }
 
   const items = bookings.data;
-  const sum = cents(items.reduce((total, booking) => total + booking.amount, 0));
+  const plannedAmount = planned ? planned.amount : 0;
+  const sum = cents(items.reduce((total, booking) => total + booking.amount, plannedAmount));
   // One category: the title says it; otherwise each row names its category
   const showCategory = cell.categoryId === undefined;
 
@@ -115,12 +189,27 @@ function CellBookings({
       <div className="app-drill__sum">
         <span className="text-small ff-muted">
           {items.length} {items.length === 1 ? "Buchung" : "Buchungen"}
+          {planned && " + Wunschliste (geplant)"}
         </span>
         <span className="ff-balance">
-          <Amount value={sum} kind={kind} />
+          <Amount value={sum} kind={kind} className={planned ? "app-planned" : undefined} />
         </span>
       </div>
-      {items.length === 0 ? (
+      {planned && (
+        <ul className="ff-rows app-rows app-drill__rows">
+          <li>
+            <Link to={ROUTES.wishlist} className="ff-row app-row-tap">
+              <span className="ff-row__main app-planned">{PLANNED_LABEL}</span>
+              <Amount value={cents(planned.amount)} kind={kind} className="app-planned" />
+              <span className="ff-row__meta">
+                {planned.items.length}{" "}
+                {planned.items.length === 1 ? "offener Wunsch" : "offene Wünsche"} · keine Buchung
+              </span>
+            </Link>
+          </li>
+        </ul>
+      )}
+      {items.length === 0 && !planned ? (
         <p className="ff-muted">Keine Buchungen in dieser Zelle.</p>
       ) : (
         <ul className="ff-rows app-rows app-drill__rows">
@@ -154,7 +243,11 @@ function CellBookings({
       <div className="app-drill__foot">
         <div className="app-figure">
           <span className="text-body-strong">Summe</span>
-          <Amount value={sum} kind={kind} className="app-figure__value" />
+          <Amount
+            value={sum}
+            kind={kind}
+            className={planned ? "app-figure__value app-planned" : "app-figure__value"}
+          />
         </div>
         <p className="text-small ff-muted app-card-text">
           Genau die Buchungen, die den Zellwert ergeben. Eine Buchung antippen öffnet sie zum

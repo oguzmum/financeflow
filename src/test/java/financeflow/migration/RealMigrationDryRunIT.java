@@ -45,7 +45,8 @@ class RealMigrationDryRunIT {
 
     @Test
     void dryRun() throws IOException {
-        dsl.execute("TRUNCATE booking_history, import_source_row, booking, category, account RESTART IDENTITY");
+        dsl.execute(
+                "TRUNCATE booking_history, import_source_row, booking, wish_item, wishlist_settings, category, account RESTART IDENTITY");
         byte[] csv = Files.readAllBytes(Path.of(System.getenv("MM_EXPORT")));
         byte[] file = Files.readAllBytes(Path.of(System.getenv("MM_MIGRATION_FILE")));
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useNavigate } from "react-router";
 import { errorMessage } from "../../api/errors";
 import { ROUTES } from "../../app/navigation";
@@ -20,6 +20,7 @@ import { useMediaQuery } from "../../lib/useMediaQuery";
 import { SCOPE_LABEL } from "../accounts/model";
 import { Drilldown } from "./Drilldown";
 import { Figure } from "./OverviewPage";
+import { PlannedLegend, PlannedShare, PlannedToggle } from "./Planned";
 import { ReportControls } from "./ReportControls";
 import {
   COST_TYPE_COLOR,
@@ -34,13 +35,14 @@ import {
   costTypeSplit,
   foldableMains,
   formatMatrix,
+  includesPlanned,
   initialMonth,
   matrixLines,
   percent,
   periodMains,
   valueIn,
 } from "./model";
-import { useReportParams, useYearReport } from "./useReports";
+import { plannedApplies, useReportParams, useYearReport } from "./useReports";
 
 const ROUTE: Record<ReportKind, string> = { expense: ROUTES.expenses, income: ROUTES.income };
 
@@ -49,8 +51,8 @@ const ROUTE: Record<ReportKind, string> = { expense: ROUTES.expenses, income: RO
  * phones. Every non-empty cell opens the drill-down (FR-IE-4). Private and business stay apart (FR-ACC-5/6).
  */
 export function ReportPage({ kind }: { kind: ReportKind }) {
-  const { scope, year, years, update, search } = useReportParams();
-  const report = useYearReport(kind, year, scope);
+  const { scope, year, years, planned, update, search } = useReportParams();
+  const report = useYearReport(kind, year, scope, planned);
   const wide = useMediaQuery("(min-width: 900px)");
   const navigate = useNavigate();
   const [cell, setCell] = useState<CellRef>();
@@ -97,6 +99,10 @@ export function ReportPage({ kind }: { kind: ReportKind }) {
     );
   }
 
+  const toggle = plannedApplies(kind, year, scope) && (
+    <PlannedToggle checked={planned} onChange={(value) => update({ planned: value })} />
+  );
+
   return (
     <>
       {header}
@@ -109,11 +115,16 @@ export function ReportPage({ kind }: { kind: ReportKind }) {
             report={report.data}
             selected={cell}
             onCell={setCell}
+            plannedToggle={toggle}
           />
         </>
       ) : (
-        <MonthView key={`${year}-${scope}`} report={report.data} onCell={setCell} />
+        <>
+          {toggle}
+          <MonthView key={`${year}-${scope}`} report={report.data} onCell={setCell} />
+        </>
       )}
+      {report.data.planned && <PlannedLegend />}
       <p className="text-small ff-muted app-footnote">
         {kind === "expense"
           ? "Archivierte Kategorien erscheinen, solange sie im Jahr Buchungen haben. Umbuchungen und Saldokorrekturen sind nicht enthalten."
@@ -124,6 +135,7 @@ export function ReportPage({ kind }: { kind: ReportKind }) {
         year={year}
         scope={scope}
         cell={cell}
+        planned={report.data.planned}
         onClose={() => setCell(undefined)}
       />
     </>
@@ -131,13 +143,22 @@ export function ReportPage({ kind }: { kind: ReportKind }) {
 }
 
 function YearFigures({ report }: { report: YearReport }) {
-  const total = <Amount value={cents(report.total.year)} kind={report.kind} />;
+  const total = (
+    <Amount
+      value={cents(report.total.year)}
+      kind={report.kind}
+      className={report.planned ? "app-planned" : undefined}
+    />
+  );
   if (report.kind === "expense") {
     const split = costTypeSplit(report);
     const sum = split.fixed + split.variable;
     return (
       <div className="app-figures">
-        <Figure label={`Ausgaben ${report.year}`}>{total}</Figure>
+        <Figure label={`Ausgaben ${report.year}`}>
+          {total}
+          {report.planned && <PlannedShare planned={report.planned} />}
+        </Figure>
         {(["fixed", "variable"] as const).map((costType) => (
           <Figure
             key={costType}
@@ -182,10 +203,13 @@ function YearMatrix({
   report,
   selected,
   onCell,
+  plannedToggle,
 }: {
   report: YearReport;
   selected?: CellRef;
   onCell: (cell: CellRef) => void;
+  /** "Wunschliste einrechnen" (WP-48), where it applies. */
+  plannedToggle?: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<number>>(new Set());
   const lines = matrixLines(report, collapsed);
@@ -212,6 +236,7 @@ function YearMatrix({
         <span className="text-small ff-muted">
           Beträge in €. Eine Zelle anklicken zeigt die Buchungen dahinter.
         </span>
+        {plannedToggle}
         {foldable.length > 0 && (
           <Button
             variant="ghost"
@@ -297,12 +322,21 @@ function MatrixRow({
         }
         const cell: CellRef = { ...line.cell, month: period === "year" ? undefined : period };
         const when = period === "year" ? "ganzes Jahr" : monthName(period);
+        // WP-48: the planned row and every total that includes it, in its month and the year column
+        const marked =
+          line.plannedMonth !== undefined && (period === "year" || period === line.plannedMonth);
         return (
           <td key={period} className={yearClass.trim() || undefined}>
             <button
               type="button"
-              className={`app-mx__cell${cellKey(cell) === selected ? " is-selected" : ""}`}
-              aria-label={`${line.cell.label}, ${when}: ${formatAmount(value, kind)}`}
+              className={[
+                "app-mx__cell",
+                cellKey(cell) === selected && "is-selected",
+                marked && "app-planned",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              aria-label={`${line.cell.label}, ${when}: ${formatAmount(value, kind)}${marked ? ", inkl. geplanter Wunschliste" : ""}`}
               onClick={() => onCell(cell)}
             >
               {formatMatrix(value)}
@@ -352,6 +386,7 @@ function RowLabel({ line, onToggle }: { line: MatrixLine; onToggle?: (id: number
 // --- phones: one month at a time --------------------------------------------------------------------------------------
 
 function MonthView({ report, onCell }: { report: YearReport; onCell: (cell: CellRef) => void }) {
+  const planned = report.planned;
   const [period, setPeriod] = useState<number | "year">(() => initialMonth(report, new Date()));
   const [lastMonth, setLastMonth] = useState(() => initialMonth(report, new Date()));
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
@@ -418,8 +453,13 @@ function MonthView({ report, onCell }: { report: YearReport; onCell: (cell: Cell
             {title} {month ? monthShort(month) : report.year}
           </span>
           <span className="ff-balance">
-            <Amount value={total} kind={kind} />
+            <Amount
+              value={total}
+              kind={kind}
+              className={includesPlanned(planned, { month }) ? "app-planned" : undefined}
+            />
           </span>
+          {planned && includesPlanned(planned, { month }) && <PlannedShare planned={planned} />}
         </div>
         {split && split.fixed + split.variable > 0 && (
           <div className="app-month-split">
@@ -474,7 +514,14 @@ function MonthView({ report, onCell }: { report: YearReport; onCell: (cell: Cell
                     onClick={() => (named ? toggle(main.id) : onCell(mainCell))}
                   >
                     <span className="app-mrow__label">{main.name}</span>
-                    <Amount value={value} />
+                    <Amount
+                      value={value}
+                      className={
+                        includesPlanned(planned, { month, mainCategoryId: main.id })
+                          ? "app-planned"
+                          : undefined
+                      }
+                    />
                     <span className="app-mrow__chev" aria-hidden="true">
                       {named ? (isOpen ? "▾" : "▸") : "›"}
                     </span>
@@ -482,21 +529,25 @@ function MonthView({ report, onCell }: { report: YearReport; onCell: (cell: Cell
                 </li>,
                 ...(isOpen
                   ? rows.map(({ row, label, value: rowValue }) => (
-                      <li key={`r-${row.categoryId}`}>
+                      <li key={`${row.planned ? "p" : "r"}-${row.categoryId}`}>
                         <button
                           type="button"
-                          className="app-mrow app-mrow--sub"
+                          className={`app-mrow app-mrow--sub${row.planned ? " app-mrow--planned" : ""}`}
                           onClick={() =>
                             onCell({
                               categoryId: row.categoryId,
                               month,
-                              label: `${main.name} › ${label}`,
+                              label: row.planned ? label : `${main.name} › ${label}`,
                               group: group.costType,
+                              planned: row.planned || undefined,
                             })
                           }
                         >
                           <span className="app-mrow__label">{label}</span>
-                          <Amount value={rowValue} />
+                          <Amount
+                            value={rowValue}
+                            className={row.planned ? "app-planned" : undefined}
+                          />
                           <span className="app-mrow__chev" aria-hidden="true">
                             ›
                           </span>

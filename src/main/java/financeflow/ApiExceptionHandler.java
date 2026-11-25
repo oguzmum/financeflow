@@ -2,6 +2,7 @@ package financeflow;
 
 import financeflow.ledger.domain.LedgerRuleViolation;
 import financeflow.ledger.domain.LedgerRuleViolation.Rule;
+import financeflow.planning.domain.WishlistRuleViolation;
 import java.net.URI;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -42,6 +43,17 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(LedgerRuleViolation.class)
     ResponseEntity<Object> ruleViolation(LedgerRuleViolation e, WebRequest request) {
         HttpStatus status = statusOf(e.rule());
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, e.getMessage());
+        problem.setProperty("code", e.rule().name());
+        return handleExceptionInternal(e, problem, new HttpHeaders(), status, request);
+    }
+
+    /** Wishlist rules (WP-48): {@code 404} for an unknown wish, {@code 422} for every other rule. */
+    @ExceptionHandler(WishlistRuleViolation.class)
+    ResponseEntity<Object> wishlistViolation(WishlistRuleViolation e, WebRequest request) {
+        HttpStatus status = e.rule() == WishlistRuleViolation.Rule.WISH_NOT_FOUND
+                ? HttpStatus.NOT_FOUND
+                : HttpStatus.UNPROCESSABLE_CONTENT;
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, e.getMessage());
         problem.setProperty("code", e.rule().name());
         return handleExceptionInternal(e, problem, new HttpHeaders(), status, request);
