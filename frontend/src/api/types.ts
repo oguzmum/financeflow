@@ -26,5 +26,23 @@ export type ImportProblemType = ImportProblem["type"];
 export type Problem = Schemas["Problem"];
 export type Scope = Schemas["Scope"];
 
+// Standing orders (WP-39/WP-40)
+export type AmountVersion = Schemas["AmountVersion"];
+export type BookingOrigin = Schemas["BookingOrigin"];
+export type Occurrence = Schemas["Occurrence"];
+export type OccurrenceStatus = Schemas["OccurrenceStatus"];
+export type OverviewItem = Schemas["OverviewItem"];
+export type OverviewSection = Schemas["OverviewSection"];
+export type PaidFromItem = Schemas["PaidFromItem"];
+export type PlannedAmountChange = Schemas["PlannedAmountChange"];
+export type StandingOrder = Schemas["StandingOrder"];
+export type StandingOrderCreate = Schemas["StandingOrderCreate"];
+export type StandingOrderInterval = Schemas["StandingOrderInterval"];
+export type StandingOrderKind = Schemas["StandingOrderKind"];
+export type StandingOrderOverview = Schemas["StandingOrderOverview"];
+export type StandingOrderSummary = Schemas["StandingOrderSummary"];
+export type StandingOrderUpdate = Schemas["StandingOrderUpdate"];
+export type TransferRecommendation = Schemas["TransferRecommendation"];
+
 /** The kinds the capture form offers; corrections are created on the account screen only (WP-18). */
 export type CaptureKind = Exclude<BookingKind, "correction">;

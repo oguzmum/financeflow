@@ -1874,3 +1874,278 @@
     gap: var(--space-2);
   }
 }
+
+/* ---------- Standing orders (WP-40) ---------- */
+.app-so,
+.app-so-sections {
+  gap: var(--space-5);
+}
+.app-so-account {
+  width: 200px;
+}
+.app-so-view {
+  width: 160px;
+}
+.app-so-month {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 40px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.app-so-month__step {
+  min-width: 40px;
+  min-height: 38px;
+  padding: 0;
+  font-size: 18px;
+}
+.app-so-month__title {
+  min-width: 124px;
+  text-align: center;
+  white-space: nowrap;
+}
+.app-so-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: 20px var(--space-5);
+}
+.app-so-summary__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+}
+.app-so-summary__grid dd {
+  margin: 0;
+}
+.app-so-summary__grid .ff-balance .ff-amount {
+  font-weight: inherit;
+}
+.app-so-summary__result {
+  border-left: 1px solid var(--line);
+  padding-left: var(--space-4);
+}
+.app-so-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.app-so-section__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+.app-so-col-day {
+  width: 64px;
+}
+.app-so-col-action {
+  width: 132px;
+}
+.ff-btn.app-so-action {
+  min-height: 30px;
+  padding: 0 var(--space-2);
+}
+.app-so-name {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.app-so-order-link {
+  color: var(--ink);
+  text-decoration: none;
+}
+.app-so-order-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.ff-amount.app-so-struck {
+  color: var(--ink-muted);
+  text-decoration: line-through;
+}
+/* Recommendation: dashed and muted, never looks like an amount that counts (ADR-0009 §5) */
+.app-so-reco {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 6px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-muted);
+}
+.app-so-reco .ff-amount {
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+.app-so-row-error {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
+  color: var(--danger);
+}
+.ff-tag.app-so-error-tag {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.app-so-danger {
+  color: var(--danger);
+}
+.app-so-error {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.app-so-error__list {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+.app-so-info {
+  margin: 0;
+  padding: 10px var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+}
+.app-so-reco-card__figures {
+  margin-top: var(--space-2);
+}
+.app-so-strong {
+  font-weight: 600;
+}
+.app-so-reco-card__label {
+  margin: var(--space-4) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+.ff-subaccounts.app-so-reco-card__list {
+  margin-top: var(--space-1);
+  padding-top: 0;
+  border-top: 0;
+}
+.app-so-reco-card__total {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: var(--space-2) 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+.app-so-changes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.app-so-changes li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--space-3);
+}
+.app-so-changes li > .text-small {
+  grid-column: 1 / -1;
+}
+.app-so-ended td {
+  color: var(--ink-muted);
+}
+.app-so-ended-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.app-so-link-row {
+  text-decoration: none;
+}
+.app-so-back {
+  align-self: flex-start;
+  margin-bottom: calc(-1 * var(--space-3));
+  text-decoration: none;
+}
+.app-so-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+@media (min-width: 1100px) {
+  .app-so-detail {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.app-so-detail__col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+.app-so-fixed {
+  margin: 0;
+}
+.app-so-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+.app-so-amount-form {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+.app-so-card-foot {
+  margin-top: var(--space-3);
+}
+
+/* Origin of a booking produced by a standing order */
+.ff-tag.app-origin-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+.app-origin-tag svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.app-origin {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 10px var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+@media (max-width: 599px) {
+  .app-so-account,
+  .app-so-view {
+    width: auto;
+    flex: 1 1 140px;
+  }
+  .app-so-summary__result {
+    border-left: 0;
+    padding-left: 0;
+  }
+}
+.app-so-section .ff-table td:not(:nth-child(2)) {
+  white-space: nowrap;
+}

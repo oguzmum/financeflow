@@ -1,0 +1,936 @@
+import { type ReactNode, useMemo, useState } from "react";
+import { Link, useLocation, useSearchParams } from "react-router";
+import { errorMessage } from "../../api/errors";
+import { useAccounts, useCategories } from "../../api/queries";
+import type {
+  Account,
+  OverviewItem,
+  StandingOrderOverview,
+  StandingOrderSummary,
+  TransferRecommendation,
+} from "../../api/types";
+import { ROUTES } from "../../app/navigation";
+import {
+  Amount,
+  Button,
+  ButtonLink,
+  Card,
+  EmptyState,
+  ErrorState,
+  Field,
+  KindBadge,
+  Legend,
+  LoadingState,
+  Meter,
+  PageHeader,
+  Segmented,
+  Select,
+  Sheet,
+  Tag,
+} from "../../components";
+import { formatAmount, formatDate, todayIso } from "../../lib/format";
+import { cents } from "../../lib/money";
+import { readLocal, writeLocal } from "../../lib/storage";
+import { useMediaQuery } from "../../lib/useMediaQuery";
+import { type CategoryInfo, categoryIndex } from "../bookings/model";
+import { OccurrenceButton } from "./OccurrenceButton";
+import { CreateOrderForm } from "./OrderForm";
+import { useOrders, useOverview } from "./api";
+import {
+  INTERVAL_LABEL,
+  STATUS_LABEL,
+  type YearMonth,
+  dayMonth,
+  formatShare,
+  isEmptyMonth,
+  monthOf,
+  monthParam,
+  monthTitle,
+  monthYear,
+  overviewAccounts,
+  paidFromLabel,
+  parseMonthParam,
+  perYear,
+  scheduleText,
+  splitOrders,
+  stepMonth,
+  summary,
+} from "./model";
+import { OrderName, RecommendationTag, CategoryOrTarget } from "./parts";
+
+const ACCOUNT_KEY = "ff.standingOrders.accountId";
+
+type View = "month" | "all";
+
+/** Messages handed over by the detail page after a delete (router state). */
+type PageState = { status?: string } | null;
+
+/**
+ * Standing orders (WP-40, FR-OV-1/2, ADR-0009): the monthly overview of one top-level account (Netto − Kosten −
+ * Überträge = Frei verfügbar), the list of all its orders incl. ended ones, and "Dauerauftrag anlegen" in a side panel
+ * (sheet below 1200px). Account, month and view live in the URL (`?konto=1&monat=2026-11&ansicht=alle`).
+ */
+export function StandingOrdersPage() {
+  const accounts = useAccounts();
+  const categories = useCategories();
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const [creating, setCreating] = useState<number>();
+  const [status, setStatus] = useState<string | undefined>(
+    () => (location.state as PageState)?.status,
+  );
+  const [failure, setFailure] = useState<string>();
+  const wide = useMediaQuery("(min-width: 1200px)");
+
+  const choices = overviewAccounts(accounts.data ?? []);
+  const requested = Number(params.get("konto") ?? readLocal(ACCOUNT_KEY));
+  // Without a choice: the first checking account (where salary and rent usually are), else the first account
+  const account =
+    choices.find((choice) => choice.id === requested) ??
+    choices.find((choice) => choice.kind === "checking") ??
+    choices[0];
+  const month = parseMonthParam(params.get("monat")) ?? monthOf(todayIso());
+  const view: View = params.get("ansicht") === "alle" ? "all" : "month";
+
+  const overview = useOverview(account?.id, month);
+  const orders = useOrders(account?.id);
+  const index = useMemo(
+    () => (categories.data ? categoryIndex(categories.data) : new Map<number, CategoryInfo>()),
+    [categories.data],
+  );
+
+  const update = (patch: { konto?: number; monat?: YearMonth; ansicht?: View }) => {
+    const next = new URLSearchParams(params);
+    if (patch.konto !== undefined) {
+      next.set("konto", String(patch.konto));
+      writeLocal(ACCOUNT_KEY, String(patch.konto));
+    }
+    if (patch.monat) next.set("monat", monthParam(patch.monat));
+    if (patch.ansicht) {
+      if (patch.ansicht === "all") next.set("ansicht", "alle");
+      else next.delete("ansicht");
+    }
+    setParams(next, { replace: true });
+  };
+  const report = {
+    onDone: (message: string) => {
+      setFailure(undefined);
+      setStatus(message);
+    },
+    onError: (message: string) => {
+      setStatus(undefined);
+      setFailure(message);
+    },
+  };
+  const openCreate = () => {
+    setStatus(undefined);
+    setFailure(undefined);
+    setCreating((n) => (n ?? 0) + 1);
+  };
+
+  const form = creating !== undefined && (
+    <CreateOrderForm
+      key={creating}
+      accountId={account?.id}
+      onDone={(created) => {
+        setCreating(undefined);
+        if (created) report.onDone(`Dauerauftrag „${created.name}“ angelegt.`);
+      }}
+    />
+  );
+
+  const header = (
+    <PageHeader
+      title="Daueraufträge"
+      context={
+        view === "month"
+          ? "Plan aus den Daueraufträgen · wird bei jedem Aufruf berechnet"
+          : "Alle Aufträge des Kontos, auch beendete"
+      }
+      actions={
+        <>
+          {choices.length > 0 && account && (
+            <Field label="Konto" className="app-so-account">
+              {(control) => (
+                <Select
+                  {...control}
+                  value={account.id}
+                  onChange={(event) => update({ konto: Number(event.target.value) })}
+                >
+                  {choices.map((choice) => (
+                    <option key={choice.id} value={choice.id}>
+                      {choice.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
+          <Segmented
+            label="Ansicht"
+            className="app-so-view"
+            options={[
+              { value: "month", label: "Monat" },
+              { value: "all", label: "Alle" },
+            ]}
+            value={view}
+            onChange={(value) => update({ ansicht: value })}
+          />
+          {view === "month" && (
+            <MonthStepper month={month} onChange={(m) => update({ monat: m })} />
+          )}
+          <Button variant="primary" onClick={openCreate}>
+            Dauerauftrag anlegen
+          </Button>
+        </>
+      }
+    />
+  );
+
+  let body: ReactNode;
+  if (accounts.isPending) {
+    body = <LoadingState />;
+  } else if (accounts.isError) {
+    body = <ErrorState title="Konten nicht geladen">{errorMessage(accounts.error)}</ErrorState>;
+  } else if (!account) {
+    body = (
+      <EmptyState
+        title="Noch keine Konten."
+        action={<ButtonLink to={ROUTES.accounts}>Zu den Konten</ButtonLink>}
+      >
+        Daueraufträge buchen immer auf ein Konto.
+      </EmptyState>
+    );
+  } else if (orders.isError || (view === "month" && overview.isError)) {
+    body = (
+      <ErrorState title="Daueraufträge nicht geladen">
+        {errorMessage(orders.error ?? overview.error)}
+      </ErrorState>
+    );
+  } else if (!orders.data || (view === "month" && !overview.data)) {
+    body = <LoadingState />;
+  } else if (orders.data.length === 0) {
+    body = (
+      <EmptyState
+        title="Noch keine Daueraufträge"
+        action={
+          <Button variant="primary" onClick={openCreate}>
+            Dauerauftrag anlegen
+          </Button>
+        }
+      >
+        Für „{account.name}“ gibt es noch keine wiederkehrenden Einnahmen, Ausgaben oder Überträge.
+      </EmptyState>
+    );
+  } else {
+    body = (
+      <>
+        <BookingErrors orders={orders.data} />
+        {view === "month" && overview.data ? (
+          <MonthView
+            month={month}
+            overview={overview.data}
+            orders={orders.data}
+            accounts={accounts.data}
+            index={index}
+            report={report}
+          />
+        ) : (
+          <AllOrders orders={orders.data} accountId={account.id} index={index} />
+        )}
+      </>
+    );
+  }
+
+  return (
+    <>
+      {header}
+      {status && (
+        <p className="app-status" role="status">
+          {status}
+        </p>
+      )}
+      {failure && (
+        <div className="app-alert" role="alert">
+          {failure}
+        </div>
+      )}
+      <div className="app-split">
+        <div className="app-split__main app-so">{body}</div>
+        {wide && form && (
+          <aside
+            className="ff-card app-split__panel app-so-panel"
+            aria-label="Dauerauftrag anlegen"
+          >
+            <h2 className="ff-card__title">Dauerauftrag anlegen</h2>
+            {form}
+          </aside>
+        )}
+      </div>
+      {!wide && (
+        <Sheet
+          open={creating !== undefined}
+          onClose={() => setCreating(undefined)}
+          title="Dauerauftrag anlegen"
+        >
+          {form}
+        </Sheet>
+      )}
+    </>
+  );
+}
+
+function MonthStepper({
+  month,
+  onChange,
+}: {
+  month: YearMonth;
+  onChange: (month: YearMonth) => void;
+}) {
+  return (
+    <div className="app-so-month">
+      <Button
+        variant="ghost"
+        className="app-so-month__step"
+        aria-label="Vorheriger Monat"
+        onClick={() => onChange(stepMonth(month, -1))}
+      >
+        ‹
+      </Button>
+      <span className="text-body-strong app-so-month__title" aria-live="polite">
+        {monthTitle(month)}
+      </span>
+      <Button
+        variant="ghost"
+        className="app-so-month__step"
+        aria-label="Nächster Monat"
+        onClick={() => onChange(stepMonth(month, 1))}
+      >
+        ›
+      </Button>
+    </div>
+  );
+}
+
+/** Orders whose last booking failed a ledger rule (ADR-0009 §3), with the server's message and a link. */
+function BookingErrors({ orders }: { orders: readonly StandingOrderSummary[] }) {
+  const failed = orders.filter((order) => order.bookingError);
+  if (failed.length === 0) return null;
+  return (
+    <div className="app-so-error" role="alert">
+      <p className="text-body-strong app-hint">
+        {failed.length === 1
+          ? "1 Dauerauftrag konnte nicht buchen"
+          : `${failed.length} Daueraufträge konnten nicht buchen`}
+      </p>
+      <ul className="app-so-error__list">
+        {failed.map((order) => (
+          <li key={order.id} className="text-small">
+            <Link to={`${ROUTES.standingOrders}/${order.id}`}>{order.name}</Link>:{" "}
+            {order.bookingError}
+          </li>
+        ))}
+      </ul>
+      <p className="text-small ff-muted app-hint">
+        Nach dem Beheben wird beim nächsten Lauf neu versucht.
+      </p>
+    </div>
+  );
+}
+
+type Report = { onDone: (message: string) => void; onError: (message: string) => void };
+
+type SectionKey = "income" | "costs" | "transfers";
+
+const SECTIONS: readonly { key: SectionKey; title: string; target: string }[] = [
+  { key: "income", title: "Einnahmen", target: "Kategorie" },
+  { key: "costs", title: "Kosten", target: "Kategorie" },
+  { key: "transfers", title: "Überträge", target: "Ziel" },
+];
+
+const SECTION_EMPTY: Record<SectionKey, string> = {
+  income: "Keine Einnahmen in diesem Monat.",
+  costs: "Keine Kosten in diesem Monat.",
+  transfers: "Keine Überträge in diesem Monat.",
+};
+
+/** The section total as in the design: income `+`, costs `−`, transfers `−` in their color. */
+function SectionTotal({ section, value }: { section: SectionKey; value: number }) {
+  if (section === "income") return <Amount value={cents(value)} kind="income" />;
+  if (section === "costs") return <Amount value={cents(value)} kind="expense" />;
+  return (
+    <span className="ff-amount ff-amount--transfer">{formatAmount(cents(-value), "neutral")}</span>
+  );
+}
+
+function MonthView({
+  month,
+  overview,
+  orders,
+  accounts,
+  index,
+  report,
+}: {
+  month: YearMonth;
+  overview: StandingOrderOverview;
+  orders: readonly StandingOrderSummary[];
+  accounts: readonly Account[];
+  index: ReadonlyMap<number, CategoryInfo>;
+  report: Report;
+}) {
+  const [selected, setSelected] = useState<{ orderId: number; dueDate: string }>();
+  const item = selected
+    ? SECTIONS.flatMap(({ key }) => overview[key].items).find(
+        (candidate) =>
+          candidate.standingOrderId === selected.orderId && candidate.dueDate === selected.dueDate,
+      )
+    : undefined;
+  const close = () => setSelected(undefined);
+  const sheetReport = {
+    onDone: (message: string) => {
+      close();
+      report.onDone(message);
+    },
+    onError: (message: string) => {
+      close();
+      report.onError(message);
+    },
+  };
+  const empty = isEmptyMonth(overview);
+
+  return (
+    <>
+      <SummaryCard overview={overview} />
+      <div className="app-split">
+        <div className="app-split__main app-so-sections">
+          {empty ? (
+            <EmptyState title={`Keine Ausführungen im ${monthTitle(month)}.`}>
+              Vierteljährliche, halbjährliche und jährliche Aufträge erscheinen nur in den Monaten,
+              in denen sie fällig sind.
+            </EmptyState>
+          ) : (
+            SECTIONS.map(({ key, title, target }) => (
+              <section key={key} className="app-so-section" aria-label={title}>
+                <div className="app-so-section__head">
+                  <h2 className="text-heading app-hint">{title}</h2>
+                  <SectionTotal section={key} value={overview[key].total} />
+                </div>
+                {overview[key].items.length === 0 ? (
+                  <p className="text-small ff-muted app-hint">{SECTION_EMPTY[key]}</p>
+                ) : (
+                  <>
+                    <ItemTable
+                      items={overview[key].items}
+                      target={target}
+                      index={index}
+                      report={report}
+                    />
+                    <ItemRows
+                      items={overview[key].items}
+                      onSelect={(row) =>
+                        setSelected({ orderId: row.standingOrderId, dueDate: row.dueDate })
+                      }
+                    />
+                  </>
+                )}
+              </section>
+            ))
+          )}
+        </div>
+        {(overview.recommendations.length > 0 || overview.plannedChanges.length > 0) && (
+          <aside className="app-split__aside" aria-label="Empfehlungen und geplante Änderungen">
+            {overview.recommendations.map((recommendation) => (
+              <RecommendationCard
+                key={recommendation.account.id}
+                recommendation={recommendation}
+                balance={accounts.find((a) => a.id === recommendation.account.id)?.balance}
+              />
+            ))}
+            {overview.plannedChanges.length > 0 && (
+              <PlannedChanges overview={overview} orders={orders} />
+            )}
+          </aside>
+        )}
+      </div>
+      <Sheet
+        open={item !== undefined}
+        onClose={close}
+        title={item ? `Ausführung ${item.name}, ${dayMonth(item.dueDate)}` : "Ausführung"}
+      >
+        {item && <ItemSheet item={item} report={sheetReport} />}
+      </Sheet>
+    </>
+  );
+}
+
+function SummaryCard({ overview }: { overview: StandingOrderOverview }) {
+  const sum = summary(overview);
+  const shares = sum.shares;
+  return (
+    <section className="ff-card app-so-summary" aria-label="Zusammenfassung">
+      <dl className="app-so-summary__grid">
+        <div>
+          <dt className="text-label ff-muted">Netto</dt>
+          <dd className="ff-balance">
+            <Amount value={sum.income} kind="income" />
+          </dd>
+        </div>
+        <div>
+          <dt className="text-label ff-muted">− Kosten</dt>
+          <dd className="ff-balance">
+            <Amount value={sum.costs} kind="expense" />
+          </dd>
+        </div>
+        <div>
+          <dt className="text-label ff-muted">− Überträge</dt>
+          <dd className="ff-balance">
+            <span className="ff-amount ff-amount--transfer">
+              {formatAmount(cents(-sum.transfers), "neutral")}
+            </span>
+          </dd>
+        </div>
+        <div className="app-so-summary__result">
+          <dt className="text-label ff-muted">= Frei verfügbar</dt>
+          <dd className="ff-balance">
+            <Amount value={sum.left} />
+          </dd>
+        </div>
+      </dl>
+      <Meter
+        label={
+          shares
+            ? `Netto aufgeteilt: ${formatShare(shares.costs)} Kosten, ${formatShare(shares.transfers)} Überträge, ${formatShare(shares.left)} frei verfügbar`
+            : "Keine Einnahmen in diesem Monat"
+        }
+        parts={
+          sum.income > 0
+            ? [
+                { label: "Kosten", value: sum.costs, color: "var(--expense)" },
+                { label: "Überträge", value: sum.transfers, color: "var(--transfer)" },
+                { label: "Frei", value: Math.max(0, sum.left), color: "var(--surface-sunken)" },
+              ]
+            : []
+        }
+      />
+      {shares && (
+        <Legend
+          items={[
+            { label: `Kosten ${formatShare(shares.costs)}`, color: "var(--expense)" },
+            { label: `Überträge ${formatShare(shares.transfers)}`, color: "var(--transfer)" },
+            {
+              label: `Frei verfügbar ${formatShare(shares.left)}`,
+              color: "var(--surface-sunken)",
+            },
+          ]}
+        />
+      )}
+    </section>
+  );
+}
+
+function StatusCell({ item }: { item: OverviewItem }) {
+  if (item.status === "skipped") return <Tag>{STATUS_LABEL.skipped}</Tag>;
+  if (item.status === "planned")
+    return <span className="text-body-strong">{STATUS_LABEL.planned}</span>;
+  return <span className="ff-muted">{STATUS_LABEL[item.status]}</span>;
+}
+
+function ItemAmount({ item }: { item: OverviewItem }) {
+  const skipped = item.status === "skipped";
+  return (
+    <>
+      <Amount
+        value={cents(item.amount)}
+        kind={item.kind}
+        className={skipped ? "app-so-struck" : undefined}
+      />
+      {skipped && <span className="app-visually-hidden"> (zählt nicht)</span>}
+    </>
+  );
+}
+
+/** Name cell: link to the order, upcoming amount change, recommendation tag and booking error. */
+function ItemName({ item }: { item: OverviewItem }) {
+  return (
+    <div className="app-so-name">
+      <OrderName id={item.standingOrderId} name={item.name} muted={item.status === "skipped"} />
+      {item.nextAmountChange && (
+        <div className="text-small ff-muted">
+          ab {formatDate(item.nextAmountChange.validFrom)}:{" "}
+          {formatAmount(cents(item.nextAmountChange.amount), "transfer")}
+        </div>
+      )}
+      {item.recommendedAmount !== undefined && <RecommendationTag value={item.recommendedAmount} />}
+      {item.bookingError && (
+        <div className="app-so-row-error">
+          <span className="ff-tag app-so-error-tag">Fehler</span>
+          <span className="text-small">{item.bookingError}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** From 900px: one table per section (design "Main"). */
+function ItemTable({
+  items,
+  target,
+  index,
+  report,
+}: {
+  items: readonly OverviewItem[];
+  target: string;
+  index: ReadonlyMap<number, CategoryInfo>;
+  report: Report;
+}) {
+  return (
+    <div className="ff-table-wrap app-only-wide">
+      <table className="ff-table">
+        <thead>
+          <tr>
+            <th className="app-so-col-day">Tag</th>
+            <th>Bezeichnung</th>
+            <th>{target}</th>
+            <th>Intervall</th>
+            <th>Status</th>
+            <th className="num">Betrag</th>
+            <th className="app-so-col-action">
+              <span className="app-visually-hidden">Aktion</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => (
+            <tr key={`${item.standingOrderId}-${item.dueDate}`}>
+              <td>{dayMonth(item.dueDate)}</td>
+              <td>
+                <ItemName item={item} />
+              </td>
+              <td>
+                <CategoryOrTarget
+                  category={item.category}
+                  toAccount={item.toAccount}
+                  index={index}
+                />
+              </td>
+              <td>{INTERVAL_LABEL[item.interval]}</td>
+              <td>
+                <StatusCell item={item} />
+              </td>
+              <td className="num">
+                <ItemAmount item={item} />
+              </td>
+              <td>
+                <OccurrenceButton
+                  orderId={item.standingOrderId}
+                  name={item.name}
+                  dueDate={item.dueDate}
+                  status={item.status}
+                  {...report}
+                />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Below 900px: stacked rows; a tap opens the sheet with the actions (design "Mobile"). */
+function ItemRows({
+  items,
+  onSelect,
+}: {
+  items: readonly OverviewItem[];
+  onSelect: (item: OverviewItem) => void;
+}) {
+  return (
+    <ul className="ff-rows app-only-narrow app-rows">
+      {items.map((item) => {
+        const meta = [
+          dayMonth(item.dueDate),
+          item.toAccount ? `→ ${item.toAccount.name}` : INTERVAL_LABEL[item.interval],
+          STATUS_LABEL[item.status],
+          item.nextAmountChange &&
+            `ab ${dayMonth(item.nextAmountChange.validFrom)}: ${formatAmount(cents(item.nextAmountChange.amount), "transfer")}`,
+          item.recommendedAmount !== undefined &&
+            `Empfehlung ${formatAmount(cents(item.recommendedAmount), "transfer")}`,
+          item.bookingError && "Fehler beim Buchen",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        return (
+          <li key={`${item.standingOrderId}-${item.dueDate}`}>
+            <button type="button" className="ff-row app-row-tap" onClick={() => onSelect(item)}>
+              <span className={`ff-row__main${item.status === "skipped" ? " ff-muted" : ""}`}>
+                {item.name}
+              </span>
+              <ItemAmount item={item} />
+              <span className={`ff-row__meta${item.bookingError ? " app-so-danger" : ""}`}>
+                {meta}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function ItemSheet({ item, report }: { item: OverviewItem; report: Report }) {
+  return (
+    <div className="app-form">
+      <p className="app-hint">
+        {formatDate(item.dueDate)} · {STATUS_LABEL[item.status]} ·{" "}
+        <Amount value={cents(item.amount)} kind={item.kind} />
+      </p>
+      {item.bookingError && (
+        <div className="app-alert" role="alert">
+          {item.bookingError}
+        </div>
+      )}
+      {item.status === "not_booked" && (
+        <p className="text-small ff-muted app-hint">
+          Liegt vor dem Anlegen des Auftrags und wird nicht gebucht.
+        </p>
+      )}
+      <OccurrenceButton
+        orderId={item.standingOrderId}
+        name={item.name}
+        dueDate={item.dueDate}
+        status={item.status}
+        look="block"
+        skipLabel="Diesen Monat aussetzen"
+        {...report}
+      />
+      <ButtonLink variant="ghost" block to={`${ROUTES.standingOrders}/${item.standingOrderId}`}>
+        Dauerauftrag öffnen
+      </ButtonLink>
+    </div>
+  );
+}
+
+/** Side card per account that pays expense orders and gets a transfer: actual vs. recommended (display only). */
+function RecommendationCard({
+  recommendation,
+  balance,
+}: {
+  recommendation: TransferRecommendation;
+  balance?: number;
+}) {
+  return (
+    <Card
+      title={recommendation.account.name}
+      meta={balance !== undefined && `Saldo ${formatAmount(cents(balance), "neutral")}`}
+      className="app-so-reco-card"
+    >
+      <dl className="app-split-list app-so-reco-card__figures">
+        <dt>Übertrag pro Monat</dt>
+        <dd>
+          <Amount value={cents(recommendation.actualMonthly)} className="app-so-strong" />
+        </dd>
+        <dt className="ff-muted">Empfehlung (Summe ÷ 12)</dt>
+        <dd>
+          <span className="app-so-reco">
+            <Amount value={cents(recommendation.recommendedMonthly)} />
+          </span>
+        </dd>
+      </dl>
+      <h3 className="text-label ff-muted app-so-reco-card__label">Zahlt daraus</h3>
+      <ul className="ff-subaccounts app-so-reco-card__list">
+        {recommendation.paidFrom.map((item) => (
+          <li key={item.standingOrderId}>
+            <span>{paidFromLabel(item)}</span>
+            <span className="ff-amount">
+              {item.interval === "yearly"
+                ? formatAmount(cents(item.amount), "transfer")
+                : `${perYear(item.interval)} × ${formatAmount(cents(item.amount), "transfer")}`}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div className="app-so-reco-card__total">
+        <span>Summe pro Jahr</span>
+        <Amount value={cents(recommendation.yearlyTotal)} />
+      </div>
+      <p className="text-small ff-muted app-hint">
+        Die Empfehlung ist nur ein Hinweis und zählt in keiner Summe.
+      </p>
+    </Card>
+  );
+}
+
+function PlannedChanges({
+  overview,
+  orders,
+}: {
+  overview: StandingOrderOverview;
+  orders: readonly StandingOrderSummary[];
+}) {
+  const kinds = new Map(orders.map((order) => [order.id, order.kind]));
+  return (
+    <Card title="Geplante Änderungen">
+      <ul className="app-so-changes">
+        {overview.plannedChanges.map((change) => (
+          <li key={`${change.standingOrderId}-${change.validFrom}`}>
+            <OrderName id={change.standingOrderId} name={change.name} />
+            <Amount value={cents(change.amount)} kind={kinds.get(change.standingOrderId)} />
+            <span className="text-small ff-muted">
+              ab {formatDate(change.validFrom)}, bisher{" "}
+              {formatAmount(cents(change.previousAmount), "transfer")}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+// --- all orders ------------------------------------------------------------------------------------------------------
+
+function OrderTable({
+  orders,
+  accountId,
+  index,
+  ended,
+}: {
+  orders: readonly StandingOrderSummary[];
+  accountId: number;
+  index: ReadonlyMap<number, CategoryInfo>;
+  ended?: boolean;
+}) {
+  return (
+    <div className="ff-table-wrap app-only-wide">
+      <table className="ff-table">
+        <thead>
+          <tr>
+            <th>Bezeichnung</th>
+            <th>Art</th>
+            <th>Kategorie / Ziel</th>
+            <th>Intervall</th>
+            <th>Seit</th>
+            <th>Ende</th>
+            <th className="num">{ended ? "Letzter Betrag" : "Betrag aktuell"}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {orders.map((order) => (
+            <tr key={order.id} className={ended ? "app-so-ended" : undefined}>
+              <td>
+                <div className="app-so-name">
+                  <OrderName id={order.id} name={order.name} muted={ended} />
+                  {order.bookingError && (
+                    <div className="app-so-row-error">
+                      <span className="ff-tag app-so-error-tag">Fehler</span>
+                      <span className="text-small">{order.bookingError}</span>
+                    </div>
+                  )}
+                </div>
+              </td>
+              <td>
+                <KindBadge kind={order.kind} />
+              </td>
+              <td>
+                <CategoryOrTarget
+                  category={order.category}
+                  toAccount={order.toAccount}
+                  from={order.toAccount?.id === accountId ? order.account : undefined}
+                  index={index}
+                />
+              </td>
+              <td>{scheduleText(order.interval, order.anchorDate)}</td>
+              <td>{monthYear(order.anchorDate)}</td>
+              <td className={order.endDate ? undefined : "ff-muted"}>
+                {order.endDate ? formatDate(order.endDate) : "unbefristet"}
+              </td>
+              <td className="num">
+                <Amount value={cents(order.currentAmount)} kind={order.kind} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function OrderRows({
+  orders,
+  accountId,
+}: {
+  orders: readonly StandingOrderSummary[];
+  accountId: number;
+}) {
+  return (
+    <ul className="ff-rows app-only-narrow app-rows">
+      {orders.map((order) => {
+        const target =
+          order.toAccount?.id === accountId
+            ? `← ${order.account.name}`
+            : order.toAccount
+              ? `→ ${order.toAccount.name}`
+              : order.category?.subcategory
+                ? `${order.category.main} › ${order.category.subcategory}`
+                : order.category?.main;
+        const meta = [
+          scheduleText(order.interval, order.anchorDate),
+          target,
+          order.endDate ? `bis ${formatDate(order.endDate)}` : "unbefristet",
+          order.bookingError && "Fehler beim Buchen",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        return (
+          <li key={order.id}>
+            <Link
+              to={`${ROUTES.standingOrders}/${order.id}`}
+              className="ff-row app-row-tap app-so-link-row"
+            >
+              <span className="ff-row__main">{order.name}</span>
+              <Amount value={cents(order.currentAmount)} kind={order.kind} />
+              <span className={`ff-row__meta${order.bookingError ? " app-so-danger" : ""}`}>
+                {meta}
+              </span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function AllOrders({
+  orders,
+  accountId,
+  index,
+}: {
+  orders: readonly StandingOrderSummary[];
+  accountId: number;
+  index: ReadonlyMap<number, CategoryInfo>;
+}) {
+  const { active, ended } = splitOrders(orders);
+  return (
+    <>
+      {active.length === 0 ? (
+        <EmptyState title="Keine laufenden Daueraufträge.">
+          Die beendeten stehen darunter.
+        </EmptyState>
+      ) : (
+        <>
+          <OrderTable orders={active} accountId={accountId} index={index} />
+          <OrderRows orders={active} accountId={accountId} />
+        </>
+      )}
+      {ended.length > 0 && (
+        <details className="ff-card app-closed">
+          <summary className="text-heading app-closed__summary">Beendet ({ended.length})</summary>
+          <div className="app-so-ended-list">
+            <OrderTable orders={ended} accountId={accountId} index={index} ended />
+            <OrderRows orders={ended} accountId={accountId} />
+          </div>
+        </details>
+      )}
+    </>
+  );
+}
