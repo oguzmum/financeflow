@@ -2149,3 +2149,142 @@
 .app-so-section .ff-table td:not(:nth-child(2)) {
   white-space: nowrap;
 }
+
+/* ---------- Projection (WP-41) ---------- */
+.app-prj-view {
+  width: 220px;
+}
+.app-prj-horizon {
+  min-width: 220px;
+}
+.ff-amount.app-prj-negative,
+.app-prj-negative {
+  color: var(--danger);
+}
+.app-prj-strong {
+  font-weight: 600;
+}
+.app-prj-summary {
+  padding: var(--space-5);
+}
+.app-prj-variable {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding-left: var(--space-4);
+  border-left: 1px solid var(--line);
+}
+.app-prj-variable__switch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  cursor: pointer;
+}
+.app-prj-variable__switch input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.app-prj-variable__amount {
+  font-weight: 600;
+}
+.app-prj-empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.app-prj-layout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+  align-items: flex-start;
+}
+.app-prj-chart {
+  flex: 999 1 520px;
+  min-width: 0;
+}
+.app-prj-chart .ff-card__head {
+  flex-wrap: wrap;
+}
+.app-prj-accounts {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.app-prj-accounts__list {
+  border-top: 0;
+  margin-top: 0;
+  padding-top: 0;
+}
+.app-prj-accounts__list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+}
+.app-prj-accounts__list li a {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-prj-months {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.app-prj-months .ff-table td {
+  white-space: nowrap;
+}
+.app-prj-rows {
+  padding: 0;
+  overflow: hidden;
+}
+.ff-chart .app-prj-negative-zone {
+  fill: var(--danger-soft);
+}
+.ff-chart .app-prj-zero {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+.ff-chart .app-prj-low {
+  fill: none;
+  stroke: var(--ink-muted);
+  stroke-width: 1.75;
+  stroke-dasharray: 5 4;
+  stroke-linejoin: round;
+}
+.ff-chart .app-prj-negative-dot {
+  fill: var(--danger);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.ff-chart .app-prj-lowest {
+  fill: var(--ink);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.ff-chart .app-prj-area-liquid {
+  fill: var(--accent);
+  fill-opacity: 0.45;
+}
+.ff-chart .app-prj-area-brokerage {
+  fill: var(--transfer);
+  fill-opacity: 0.35;
+}
+@media (max-width: 599px) {
+  .app-prj-view,
+  .app-prj-horizon {
+    width: auto;
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+  .app-prj-variable {
+    border-left: 0;
+    padding-left: 0;
+  }
+  .app-prj-summary {
+    padding: var(--space-4);
+  }
+}
