@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App";
 import type { Account } from "../../api/types";
 import { ACCOUNTS, TREES, booking, fakeApi, requestsTo } from "../../test/fakeApi";
-import { EXPENSES, INCOME, emptyReport } from "./fixtures";
+import { EXPENSES, INCOME, emptyReport, withPlanned } from "./fixtures";
 
 /** Renders the current path and query, read back with `location()`. */
 function LocationProbe() {
@@ -298,5 +298,141 @@ describe("expenses on a phone", () => {
     ).toBeInTheDocument();
     expect(location()).toBe("/einnahmen?jahr=2026&bereich=privat");
     vi.useRealTimers();
+  });
+});
+
+describe("planned wishlist line (WP-48)", () => {
+  /** Expenses with the planned line in March 2026 unless the request turns it off. */
+  function plannedApi(extra: Parameters<typeof fakeApi>[0] = {}) {
+    return reportApi({
+      "GET /reports/expense/2026": (_, url) =>
+        Response.json(
+          url.searchParams.get("includePlanned") === "false" ? EXPENSES : withPlanned(3),
+        ),
+      ...extra,
+    });
+  }
+
+  function inMarch() {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 2, 15));
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("shows the marked row and totals in the matrix and switches them off", async () => {
+    inMarch();
+    wide();
+    const user = userEvent.setup();
+    const api = plannedApi();
+    renderAt("/ausgaben?jahr=2026");
+
+    const matrix = await screen.findByRole("table", { name: /Ausgaben 2026 nach Monat/ });
+    const row = within(matrix).getByRole("row", { name: /Wunschliste \(geplant\)/ });
+    const cell = within(row).getByRole("button", {
+      name: "Wunschliste (geplant), März: −420,00\u00a0€, inkl. geplanter Wunschliste",
+    });
+    expect(cell).toHaveClass("app-planned");
+    const total = within(matrix).getByRole("button", {
+      name: /^Alle Ausgaben, März: −1\.235,00\u00a0€, inkl\. geplanter Wunschliste$/,
+    });
+    expect(total).toHaveClass("app-planned");
+    // Other months and categories without the planned amount stay unmarked
+    expect(
+      within(matrix).getByRole("button", { name: "Alle Ausgaben, Februar: −1.060,00\u00a0€" }),
+    ).not.toHaveClass("app-planned");
+    expect(
+      within(matrix).getByRole("button", { name: "Fixkosten, März: −800,00\u00a0€" }),
+    ).not.toHaveClass("app-planned");
+    expect(screen.getByText(/davon/)).toHaveTextContent("davon 420,00 € Wunschliste geplant");
+    expect(screen.getByText(/kursiv und gestrichelt/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("checkbox", { name: "Wunschliste einrechnen" }));
+    await waitFor(() =>
+      expect(within(matrix).queryByRole("row", { name: /Wunschliste/ })).not.toBeInTheDocument(),
+    );
+    expect(location()).toBe("/ausgaben?jahr=2026&wunschliste=aus");
+    const last = requestsTo(api, "GET", "/reports/expense/2026").at(-1)!;
+    expect(new URL(last.url).searchParams.get("includePlanned")).toBe("false");
+    expect(screen.getByRole("checkbox", { name: "Wunschliste einrechnen" })).not.toBeChecked();
+  });
+
+  it("drills into the planned cell and a total that includes it", async () => {
+    inMarch();
+    wide();
+    const user = userEvent.setup();
+    plannedApi({
+      "GET /reports/expense/2026/bookings": () =>
+        Response.json([booking({ id: 1, date: "2026-03-02", amount: 1500 })]),
+    });
+    renderAt("/ausgaben?jahr=2026");
+    const matrix = await screen.findByRole("table", { name: /Ausgaben 2026 nach Monat/ });
+
+    await user.click(
+      within(matrix).getByRole("button", { name: /^Wunschliste \(geplant\), März/ }),
+    );
+    const panel = await screen.findByRole("dialog", { name: "Wunschliste (geplant)" });
+    expect(within(panel).getByText("2 offene Wünsche")).toBeInTheDocument();
+    expect(within(panel).getByText("Fahrradhelm")).toBeInTheDocument();
+    expect(within(panel).getByText("Kaffeemühle")).toBeInTheDocument();
+    expect(within(panel).getByRole("link", { name: "Zur Wunschliste" })).toHaveAttribute(
+      "href",
+      "/wunschliste",
+    );
+
+    await user.click(within(panel).getByRole("button", { name: "Schließen" }));
+    await user.click(within(matrix).getByRole("button", { name: /^Lebensmittel, März/ }));
+    const main = await screen.findByRole("dialog", { name: "Lebensmittel" });
+    expect(await within(main).findByText("1 Buchung + Wunschliste (geplant)")).toBeInTheDocument();
+    expect(within(main).getByRole("link", { name: /Wunschliste \(geplant\)/ })).toBeInTheDocument();
+    // 15,00 € booked + 420,00 € planned
+    expect(within(main).getAllByText("−435,00 €").length).toBeGreaterThan(0);
+  });
+
+  it("hatches the planned part of the month bar on the overview", async () => {
+    inMarch();
+    plannedApi();
+    renderAt("/?jahr=2026");
+
+    await screen.findByText("Einnahmen 2026");
+    expect(screen.getByTestId("planned-bar-3")).toBeInTheDocument();
+    expect(screen.queryByTestId("planned-bar-2")).not.toBeInTheDocument();
+    expect(screen.getByText("Wunschliste geplant")).toBeInTheDocument();
+    expect(screen.getByText(/davon/, { selector: ".app-planned-share" })).toHaveTextContent(
+      "davon 420,00 € Wunschliste geplant",
+    );
+    const table = screen.getByRole("table", { name: /pro Monat 2026/ });
+    const march = within(table).getByRole("row", { name: /März/ });
+    expect(within(march).getByText("−1.235,00 €")).toHaveClass("app-planned");
+    expect(screen.getByRole("checkbox", { name: "Wunschliste einrechnen" })).toBeChecked();
+  });
+
+  it("has no toggle for other years or the business scope", async () => {
+    inMarch();
+    wide();
+    plannedApi();
+    renderAt("/ausgaben?jahr=2026&bereich=geschaeftlich");
+    await screen.findByRole("heading", { level: 1, name: /Ausgaben/ });
+    expect(screen.queryByRole("checkbox", { name: "Wunschliste einrechnen" })).toBeNull();
+  });
+
+  it("marks the row in the phone month view", async () => {
+    inMarch();
+    const user = userEvent.setup();
+    plannedApi();
+    renderAt("/ausgaben?jahr=2026");
+
+    expect(await screen.findByRole("heading", { name: "März 2026" })).toBeInTheDocument();
+    const list = screen.getByRole("list", { name: "Ausgaben März 2026 nach Kategorie" });
+    expect(screen.getByRole("checkbox", { name: "Wunschliste einrechnen" })).toBeChecked();
+    await user.click(within(list).getByRole("button", { name: /Lebensmittel/ }));
+    const planned = within(list).getByRole("button", { name: /Wunschliste \(geplant\)/ });
+    expect(within(planned).getByText("420,00 €")).toHaveClass("app-planned");
+    await user.click(planned);
+    expect(
+      await screen.findByRole("dialog", { name: "Wunschliste (geplant)" }),
+    ).toBeInTheDocument();
   });
 });

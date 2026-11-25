@@ -24,14 +24,26 @@ export function useReportYears(scope: Scope) {
   });
 }
 
-export function useYearReport(kind: ReportKind, year: number | undefined, scope: Scope) {
+/**
+ * One year report. `includePlanned` (default on) adds the planned wishlist line where it applies (WP-48: expenses,
+ * current year, private); off, every value is a sum of bookings.
+ */
+export function useYearReport(
+  kind: ReportKind,
+  year: number | undefined,
+  scope: Scope,
+  includePlanned = true,
+) {
   return useQuery({
-    queryKey: [...KEYS.reports, "year", kind, year, scope],
+    queryKey: [...KEYS.reports, "year", kind, year, scope, includePlanned],
     enabled: year !== undefined,
     queryFn: () =>
       call<YearReport>(() =>
         api.GET("/reports/{reportKind}/{year}", {
-          params: { path: { reportKind: kind, year: year! }, query: { scope } },
+          params: {
+            path: { reportKind: kind, year: year! },
+            query: { scope, includePlanned: includePlanned ? undefined : false },
+          },
         }),
       ),
   });
@@ -54,10 +66,15 @@ export function useCellBookings(kind: ReportKind, year: number, scope: Scope, ce
 const SCOPE_KEY = "ff.reports.scope";
 const YEAR_KEY = "ff.reports.year";
 
+/** URL switch of the planned wishlist line (WP-48): on by default, `?wunschliste=aus` turns it off. */
+export const PLANNED_PARAM = "wunschliste";
+const PLANNED_OFF = "aus";
+
 /**
  * Year and scope of the report pages. They live in the URL (`?jahr=2025&bereich=geschaeftlich`) so a view can be
  * bookmarked; without them the last choice on this device is used, so switching between overview, expenses and
- * income keeps it. `year` is undefined until the years with data are known.
+ * income keeps it. `year` is undefined until the years with data are known. `planned` is the "Wunschliste
+ * einrechnen" toggle (WP-48), also in the URL.
  */
 export function useReportParams() {
   const [params, setParams] = useSearchParams();
@@ -65,8 +82,9 @@ export function useReportParams() {
   const years = useReportYears(scope);
   const requested = parseYear(params.get("jahr")) ?? parseYear(readLocal(YEAR_KEY));
   const year = years.data ? pickYear(years.data, requested, new Date().getFullYear()) : undefined;
+  const planned = params.get(PLANNED_PARAM) !== PLANNED_OFF;
 
-  const update = (patch: { year?: number; scope?: Scope }) => {
+  const update = (patch: { year?: number; scope?: Scope; planned?: boolean }) => {
     const next = new URLSearchParams(params);
     if (patch.scope) {
       next.set("bereich", SCOPE_PARAM[patch.scope]);
@@ -76,11 +94,21 @@ export function useReportParams() {
       next.set("jahr", String(patch.year));
       writeLocal(YEAR_KEY, String(patch.year));
     }
+    if (patch.planned === true) next.delete(PLANNED_PARAM);
+    if (patch.planned === false) next.set(PLANNED_PARAM, PLANNED_OFF);
     setParams(next, { replace: true });
   };
 
   /** The current choice as a query string for links between the report pages. */
-  const search = year === undefined ? "" : `?jahr=${year}&bereich=${SCOPE_PARAM[scope]}`;
+  const search =
+    year === undefined
+      ? ""
+      : `?jahr=${year}&bereich=${SCOPE_PARAM[scope]}${planned ? "" : `&${PLANNED_PARAM}=${PLANNED_OFF}`}`;
 
-  return { scope, year, years, update, search };
+  return { scope, year, years, planned, update, search };
+}
+
+/** True where the planned wishlist line can appear, so the toggle is worth showing (WP-48). */
+export function plannedApplies(kind: ReportKind, year: number, scope: Scope): boolean {
+  return kind === "expense" && scope === "private" && year === new Date().getFullYear();
 }

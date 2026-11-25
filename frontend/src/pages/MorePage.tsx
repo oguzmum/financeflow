@@ -1,12 +1,19 @@
 import { Link } from "react-router";
 import { VersionInfo } from "../app/AppShell";
 import { BackupDetails } from "../app/backup";
-import { type NavItem, PLANNING, ROUTES, SIDEBAR_ADMIN } from "../app/navigation";
+import { type NavItem, ROUTES, SIDEBAR_ADMIN } from "../app/navigation";
 import { Icon, PageHeader } from "../components";
 
 const EVALUATION: readonly NavItem[] = [
   { to: ROUTES.expenses, label: "Ausgaben", icon: "expenses" },
   { to: ROUTES.income, label: "Einnahmen", icon: "income" },
+  { to: ROUTES.statistics, label: "Statistik", icon: "statistics" },
+];
+
+const PLANNING: readonly NavItem[] = [
+  { to: ROUTES.standingOrders, label: "Daueraufträge", icon: "standingOrders" },
+  { to: ROUTES.savingsPlan, label: "Sparplan", icon: "savings" },
+  { to: ROUTES.wishlist, label: "Wunschliste", icon: "wishlist" },
 ];
 
 function LinkList({ title, items }: { title: string; items: readonly NavItem[] }) {

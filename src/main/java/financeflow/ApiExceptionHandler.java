@@ -4,6 +4,7 @@ import financeflow.ledger.domain.LedgerRuleViolation;
 import financeflow.ledger.domain.LedgerRuleViolation.Rule;
 import financeflow.planning.domain.SavingsPlanViolation;
 import financeflow.planning.domain.StandingOrderRuleViolation;
+import financeflow.planning.domain.WishlistRuleViolation;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +32,9 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * <ul>
  *   <li>{@link LedgerRuleViolation}: {@code 404} for unknown IDs, {@code 409} for conflicts with existing data,
  *       {@code 422} for every other rule; {@code code} is the rule's name, {@code detail} its German message.
- *   <li>{@link StandingOrderRuleViolation}: the same for the planning module's rules.
+ *   <li>{@link SavingsPlanViolation}: {@code 400} with the field in {@code errors[]}.
+ *   <li>{@link StandingOrderRuleViolation} and {@link WishlistRuleViolation}: the same for the planning module's
+ *       rules.
  *   <li>Spring's own exceptions (malformed JSON, failed bean validation, wrong parameter type, unknown path): the base
  *       class builds the problem, {@link #handleExceptionInternal} adds type, code and German text.
  *   <li>Modules throw {@code ErrorResponseException}s with their own {@code code} (e.g. the import batch state); those
@@ -66,6 +69,17 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         problem.setProperty("code", "VALIDATION");
         problem.setProperty("errors", List.of(Map.of("field", e.field(), "message", e.getMessage())));
         return handleExceptionInternal(e, problem, new HttpHeaders(), HttpStatus.BAD_REQUEST, request);
+    }
+
+    /** Wishlist rules (WP-48): {@code 404} for an unknown wish, {@code 422} for every other rule. */
+    @ExceptionHandler(WishlistRuleViolation.class)
+    ResponseEntity<Object> wishlistViolation(WishlistRuleViolation e, WebRequest request) {
+        HttpStatus status = e.rule() == WishlistRuleViolation.Rule.WISH_NOT_FOUND
+                ? HttpStatus.NOT_FOUND
+                : HttpStatus.UNPROCESSABLE_CONTENT;
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, e.getMessage());
+        problem.setProperty("code", e.rule().name());
+        return handleExceptionInternal(e, problem, new HttpHeaders(), status, request);
     }
 
     /** Parameter constraints of the generated {@code @Validated} interfaces (e.g. {@code limit=0}). */

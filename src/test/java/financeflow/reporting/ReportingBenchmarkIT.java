@@ -44,6 +44,9 @@ class ReportingBenchmarkIT {
     private IncomeExpenseReport report;
 
     @Autowired
+    private StatisticsReport statistics;
+
+    @Autowired
     private DSLContext dsl;
 
     @Test
@@ -87,6 +90,47 @@ class ReportingBenchmarkIT {
                 failures,
                 "cell(main, March 2025)",
                 () -> report.cell(Cell.main(ReportKind.EXPENSE, Scope.PRIVATE, 2025, 3, mainId)));
+        // WP-44 statistics
+        int thisYear = statistics.today().getYear();
+        measure(
+                out,
+                failures,
+                "statistics.year(EXPENSE, current)",
+                () -> statistics.year(ReportKind.EXPENSE, Scope.PRIVATE, thisYear));
+        measure(
+                out,
+                failures,
+                "statistics.year(INCOME, 2025)",
+                () -> statistics.year(ReportKind.INCOME, Scope.PRIVATE, 2025));
+        measure(
+                out,
+                failures,
+                "statistics.trend(all expenses, ALL)",
+                () -> statistics.trend(ReportKind.EXPENSE, Scope.PRIVATE, null, TrendRange.ALL));
+        measure(
+                out,
+                failures,
+                "statistics.trend(main, 5 years)",
+                () -> statistics.trend(ReportKind.EXPENSE, Scope.PRIVATE, mainId, TrendRange.LAST_5_YEARS));
+        measure(out, failures, "statistics.savingsRates(PRIVATE)", () -> statistics.savingsRates(Scope.PRIVATE));
+
+        out.append("\nEXPLAIN (ANALYZE, BUFFERS) statistics comparison (EXPENSE, PRIVATE, current year):\n");
+        String comparison = dsl.renderInlined(
+                statistics.comparisonQuery(ReportKind.EXPENSE, Scope.PRIVATE, thisYear, statistics.today()));
+        dsl.fetch("EXPLAIN (ANALYZE, BUFFERS) " + comparison)
+                .forEach(r -> out.append("  ").append(r.get(0)).append('\n'));
+        out.append("\nEXPLAIN (ANALYZE, BUFFERS) statistics trend (all expenses, ALL):\n");
+        var c = financeflow.ledger.schema.Tables.CATEGORY.as("c");
+        java.time.LocalDate today = statistics.today();
+        int end = today.getYear() * 12 + today.getMonthValue() - 1;
+        String trend = dsl.renderInlined(statistics.trendQuery(
+                ReportFilter.base(ReportKind.EXPENSE, Scope.PRIVATE, null, today.plusDays(1), c),
+                c,
+                2011 * 12,
+                end,
+                2011 * 12));
+        dsl.fetch("EXPLAIN (ANALYZE, BUFFERS) " + trend)
+                .forEach(r -> out.append("  ").append(r.get(0)).append('\n'));
 
         out.append("\nEXPLAIN (ANALYZE, BUFFERS) year(EXPENSE, PRIVATE, 2025):\n");
         String sql = dsl.renderInlined(report.sumsQuery(ReportKind.EXPENSE, Scope.PRIVATE, 2025));
@@ -126,7 +170,7 @@ class ReportingBenchmarkIT {
     /** ~10× today's volume: 15 accounts (3 business), ~100 categories, 150k bookings over 16 years. */
     private void seed() {
         dsl.execute(
-                "TRUNCATE standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, booking, category, account RESTART IDENTITY");
+                "TRUNCATE savings_plan_etf, standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, booking, wish_item, wishlist_settings, category, account RESTART IDENTITY");
         dsl.execute("SELECT setseed(0.25)");
         dsl.execute("""
                 INSERT INTO account (name, kind, scope, is_top_level)

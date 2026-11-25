@@ -12,6 +12,7 @@ type Schemas = components["schemas"];
 export type YearReport = Schemas["YearReport"];
 export type ReportKind = Schemas["ReportKind"];
 export type Amounts = Schemas["Amounts"];
+export type ReportPlanned = Schemas["ReportPlanned"];
 
 export const REPORT_TITLE: Record<ReportKind, string> = {
   expense: "Ausgaben",
@@ -30,6 +31,12 @@ export const COST_TYPE_COLOR: Record<CostType, string> = {
 
 /** Label of the row that holds bookings on a main category itself. */
 export const NO_SUBCATEGORY = "(ohne Unterkategorie)";
+
+/** Label of the planned wishlist row (WP-48); the API sends the same name. */
+export const PLANNED_LABEL = "Wunschliste (geplant)";
+
+/** Legend under every view that marks values including the planned wishlist line. */
+export const PLANNED_LEGEND = "inkl. geplanter Wunschliste";
 
 // --- year and scope ---------------------------------------------------------------------------------------------------
 
@@ -78,9 +85,13 @@ export type CellRef = {
   label: string;
   /** The cost type group the row belongs to (expenses only), for the context line. */
   group?: CostType;
+  /** Only bookings up to this day (a statistics value of the running year, WP-44). */
+  until?: string;
+  /** The planned wishlist row (WP-48): its drill-down lists the counted wishes instead of bookings. */
+  planned?: boolean;
 };
 
-export type LineType = "group" | "main" | "sub" | "total";
+export type LineType = "group" | "main" | "sub" | "planned" | "total";
 
 export type MatrixLine = {
   key: string;
@@ -93,6 +104,8 @@ export type MatrixLine = {
   /** Main rows only: `true`/`false` when it has subcategory rows to fold, absent when there is nothing to fold. */
   open?: boolean;
   costType?: CostType;
+  /** The month (1–12) whose value, like the year value, includes the planned wishlist line (WP-48). */
+  plannedMonth?: number;
 };
 
 /**
@@ -103,8 +116,26 @@ export function hasSubRows(main: YearReport["groups"][number]["mains"][number]):
   return main.rows.some((row) => row.name !== undefined);
 }
 
-function subLabel(row: { name?: string }): string {
+function subLabel(row: { name?: string; planned?: boolean }): string {
+  if (row.planned) return PLANNED_LABEL;
   return row.name ?? NO_SUBCATEGORY;
+}
+
+/**
+ * True when the value of a cell includes the planned wishlist line: the planned row itself, its main category, its
+ * cost type and the total, in the planned month and the year column (WP-48).
+ */
+export function includesPlanned(
+  planned: ReportPlanned | undefined,
+  cell: Pick<CellRef, "month" | "costType" | "mainCategoryId" | "categoryId" | "planned">,
+): boolean {
+  if (!planned) return false;
+  if (cell.month !== undefined && cell.month !== planned.month) return false;
+  if (cell.planned) return true;
+  if (cell.categoryId !== undefined) return false;
+  if (cell.mainCategoryId !== undefined) return cell.mainCategoryId === planned.mainCategoryId;
+  if (cell.costType !== undefined) return cell.costType === planned.costType;
+  return true;
 }
 
 /**
@@ -114,6 +145,7 @@ function subLabel(row: { name?: string }): string {
  */
 export function matrixLines(report: YearReport, collapsed: ReadonlySet<number>): MatrixLine[] {
   const lines: MatrixLine[] = [];
+  const planned = report.planned;
   for (const group of report.groups) {
     const costType = group.costType;
     if (costType) {
@@ -124,6 +156,7 @@ export function matrixLines(report: YearReport, collapsed: ReadonlySet<number>):
         amounts: group.subtotal,
         cell: { costType, label: COST_TYPE_LABEL[costType], group: costType },
         costType,
+        plannedMonth: planned && planned.costType === costType ? planned.month : undefined,
       });
     }
     for (const main of group.mains) {
@@ -138,21 +171,24 @@ export function matrixLines(report: YearReport, collapsed: ReadonlySet<number>):
         archived: main.archived,
         open: foldable ? open : undefined,
         costType,
+        plannedMonth: planned && planned.mainCategoryId === main.id ? planned.month : undefined,
       });
       if (!open) continue;
       for (const row of main.rows) {
         lines.push({
-          key: `r-${row.categoryId}`,
-          type: "sub",
+          key: row.planned ? `p-${row.categoryId}` : `r-${row.categoryId}`,
+          type: row.planned ? "planned" : "sub",
           label: subLabel(row),
           amounts: row.amounts,
           cell: {
             categoryId: row.categoryId,
-            label: `${main.name} › ${subLabel(row)}`,
+            label: row.planned ? PLANNED_LABEL : `${main.name} › ${subLabel(row)}`,
             group: costType,
+            planned: row.planned || undefined,
           },
           archived: row.archived,
           costType,
+          plannedMonth: row.planned ? planned?.month : undefined,
         });
       }
     }
@@ -164,6 +200,7 @@ export function matrixLines(report: YearReport, collapsed: ReadonlySet<number>):
     label: `Summe ${title}`,
     amounts: report.total,
     cell: { label: `Alle ${title}` },
+    plannedMonth: planned?.month,
   });
   return lines;
 }
@@ -180,18 +217,22 @@ export function cellQuery(cell: CellRef) {
     costType: cell.costType,
     mainCategoryId: cell.mainCategoryId,
     categoryId: cell.categoryId,
+    until: cell.until,
   };
 }
 
 /** Stable key of a cell (selection highlight, query key). */
 export function cellKey(cell: CellRef | undefined): string {
   if (!cell) return "";
-  return [
+  const key = [
     cell.month ?? "y",
     cell.costType ?? "",
     cell.mainCategoryId ?? "",
     cell.categoryId ?? "",
+    ...(cell.until ? [cell.until] : []),
   ].join(":");
+  // The planned row shares its category ID with the category's own row
+  return cell.planned ? `p:${key}` : key;
 }
 
 /** The value of a period: a month (1–12) or the year. */
@@ -213,14 +254,28 @@ export function formatMatrix(value: number): string {
 
 // --- overview ---------------------------------------------------------------------------------------------------------
 
-export type MonthResult = { month: number; income: Cents; expense: Cents; result: Cents };
+/** `planned`: the part of `expense` that is the planned wishlist line (WP-48), 0 in other months. */
+export type MonthResult = {
+  month: number;
+  income: Cents;
+  expense: Cents;
+  result: Cents;
+  planned: Cents;
+};
 
 /** Income, expenses and result per month (FR-IE-1/2 monthly totals, FR-ACC-6 for the business scope). */
 export function monthResults(income: YearReport, expense: YearReport): MonthResult[] {
   return Array.from({ length: 12 }, (_, index) => {
     const inc = income.total.months[index] ?? 0;
     const exp = expense.total.months[index] ?? 0;
-    return { month: index + 1, income: cents(inc), expense: cents(exp), result: cents(inc - exp) };
+    const planned = expense.planned?.month === index + 1 ? expense.planned.amount : 0;
+    return {
+      month: index + 1,
+      income: cents(inc),
+      expense: cents(exp),
+      result: cents(inc - exp),
+      planned: cents(planned),
+    };
   });
 }
 

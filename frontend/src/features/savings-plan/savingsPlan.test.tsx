@@ -154,9 +154,9 @@ describe("savings plan page", () => {
     expect(screen.getByRole("link", { name: "Sparplan" })).toHaveAttribute("aria-current", "page");
   });
 
-  it("keeps rate, return and compared rates in the URL", async () => {
+  it("keeps rate and return in the URL", async () => {
     const user = userEvent.setup();
-    const api = planApi(PLAN);
+    planApi(PLAN);
     renderAt("/sparplan");
 
     const rate = await screen.findByLabelText("Monatliche Sparrate");
@@ -174,8 +174,14 @@ describe("savings plan page", () => {
     await user.type(ret, "9"); // "5,59": two decimals
     expect(screen.getByText(/−10,0 bis 20,0 % mit/)).toBeInTheDocument();
     expect(search().get("rendite")).toBe("55");
+  });
 
-    // add a rate, then remove it again
+  it("adds and removes compared rates in the URL", async () => {
+    const user = userEvent.setup();
+    const api = planApi(PLAN);
+    renderAt("/sparplan");
+
+    await screen.findByLabelText("Monatliche Sparrate");
     expect(screen.queryByRole("button", { name: /entfernen/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Rate hinzufügen" }));
     await user.type(screen.getByLabelText("Neue Rate"), "750");

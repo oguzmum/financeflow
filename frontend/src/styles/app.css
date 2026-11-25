@@ -1352,6 +1352,804 @@
   align-self: flex-start;
 }
 
+/* ---------- Planned wishlist line (WP-48) ---------- */
+/* Values that include the planned wishlist: italic with a dashed underline (legend "inkl. geplanter Wunschliste") */
+.app-planned {
+  font-style: italic;
+  text-decoration: underline dashed;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.app-planned-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.app-planned-toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+.app-planned-share {
+  display: block;
+  margin-top: var(--space-1);
+  font-weight: 400;
+}
+.app-planned-legend {
+  margin: var(--space-2) 0 0;
+}
+.app-mx__planned th[scope="row"] {
+  padding-left: 36px;
+  font-style: italic;
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+.app-mx__planned td {
+  background: var(--surface-sunken);
+}
+.app-mrow--planned .app-mrow__label {
+  font-style: italic;
+}
+.ff-chart .bar-planned {
+  stroke: var(--expense);
+  stroke-width: 1;
+}
+.ff-chart .hatch-bg {
+  fill: var(--surface);
+}
+.ff-chart .hatch-line {
+  stroke: var(--expense);
+  stroke-width: 3;
+}
+.ff-legend i.ff-legend__hatched {
+  border: 1px solid currentColor;
+  background: repeating-linear-gradient(45deg, currentColor 0 2px, transparent 2px 4px);
+}
+
+/* ---------- Wishlist (WP-48) ---------- */
+.app-wishlist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.app-wish-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.app-wish-summary__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.app-wish-summary__hint {
+  color: var(--correction);
+}
+.app-wish-summary__prio {
+  display: flex;
+  gap: var(--space-4);
+  margin: 0;
+}
+.app-wish-summary__prio dd {
+  margin: 0;
+  font-weight: 600;
+}
+.app-link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.app-wishlist__tabs {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.app-wish-years {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-wish-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.app-wish-filters .ff-input {
+  width: auto;
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.app-wish-filters input[type="search"] {
+  flex: 2 1 220px;
+}
+.app-wish__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.app-wish__link {
+  display: inline-flex;
+  color: var(--accent);
+}
+.app-wish__link svg,
+.app-wish__counted svg,
+.app-wish__excluded svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.app-wish__reason {
+  display: block;
+  font-weight: 400;
+  white-space: normal;
+}
+.app-wish__since {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.app-wish__counted {
+  color: var(--income);
+}
+.app-wish__excluded {
+  color: var(--ink-muted);
+}
+.app-wish__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+.app-wish__actions .ff-btn {
+  min-height: 32px;
+  padding: 0 var(--space-2);
+}
+.app-wish__paid {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 4px;
+}
+.app-diff--less {
+  color: var(--income);
+}
+.app-diff--more {
+  color: var(--expense);
+}
+.app-tag--warn {
+  border-color: var(--correction);
+  background: var(--correction-soft);
+  color: var(--correction);
+}
+.app-prio {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  line-height: 18px;
+  font-weight: 600;
+  background: var(--surface-sunken);
+  color: var(--ink-muted);
+}
+.app-prio--high {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.app-wish-table td {
+  vertical-align: top;
+}
+.app-wish-table th[scope="row"] {
+  white-space: normal;
+}
+.app-wish-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-wish-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.app-wish-card__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.app-wish-card__title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.app-wish-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.app-wish-card__actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+.app-menu {
+  position: relative;
+}
+.app-menu__list {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  z-index: 5;
+  min-width: 160px;
+  margin: 0 0 var(--space-1);
+  padding: var(--space-1) 0;
+  list-style: none;
+  box-shadow: var(--shadow-overlay);
+}
+.app-menu__list button {
+  display: block;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.app-menu__list button:hover {
+  background: var(--accent-soft);
+}
+.app-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+.app-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+.app-form__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-3);
+}
+
+/* ---------- Statistics (WP-44) ---------- */
+.app-stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.app-stat-card .ff-card__head {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.app-stat-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-4);
+}
+.app-stat-figures--small {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+.app-stat-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.app-stat-figure .ff-balance .ff-amount,
+.app-stat-figure .text-heading .ff-amount {
+  font-weight: inherit;
+}
+.app-stat-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+.app-stat-cell {
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.app-stat-cell:hover {
+  background: var(--accent-soft);
+}
+.app-stat-table .app-stat-row--main th,
+.app-stat-table .app-stat-row--main td,
+.app-stat-table .app-stat-row--total th,
+.app-stat-table .app-stat-row--total td {
+  font-weight: 600;
+}
+.app-stat-table .app-stat-row--sub th {
+  padding-left: 36px;
+  color: var(--ink-muted);
+}
+.app-stat-table tr:not(.app-stat-row--costType) + .app-stat-row--costType th,
+.app-stat-table tr:not(.app-stat-row--costType) + .app-stat-row--costType td,
+.app-stat-table tr:not(.app-stat-row--costType) + .app-stat-row--total th,
+.app-stat-table tr:not(.app-stat-row--costType) + .app-stat-row--total td {
+  border-top: 2px solid var(--line-strong);
+}
+.app-stat-mrow {
+  grid-template-columns: minmax(0, 1fr) auto auto 16px;
+}
+.app-stat-mrow .app-mrow__label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.app-stat-mrow--sub {
+  min-height: 44px;
+  padding-left: 36px;
+}
+.app-stat-mrow--sub .app-mrow__label {
+  color: var(--ink-muted);
+}
+.app-stat-mrow--costType,
+.app-stat-mrow--total {
+  background: var(--surface-sunken);
+}
+.app-stat-mrow--main .app-mrow__label,
+.app-stat-mrow--total .app-mrow__label {
+  font-weight: 600;
+}
+.app-line-current {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.25;
+  stroke-linejoin: round;
+}
+.app-line-previous {
+  fill: none;
+  stroke: var(--ink-muted);
+  stroke-width: 1.75;
+  stroke-dasharray: 5 3;
+  stroke-linejoin: round;
+}
+.app-line-end {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.app-line-moving {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.app-trend-bar {
+  cursor: pointer;
+}
+.app-trend-bar rect:not(.app-trend-bar__hit) {
+  fill-opacity: 0.55;
+}
+.app-trend-bar:hover rect:not(.app-trend-bar__hit),
+.app-trend-bar:focus-visible rect:not(.app-trend-bar__hit) {
+  fill-opacity: 0.9;
+}
+.app-trend-bar:focus-visible {
+  outline: none;
+}
+.app-trend-bar:focus-visible .app-trend-bar__hit {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.app-trend-bar__hit {
+  fill: transparent;
+}
+.ff-chart .app-trend-bar rect.app-trend-bar--current {
+  fill-opacity: 0.12;
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+}
+.ff-chart .bar-expense.app-trend-bar--current {
+  stroke: var(--expense);
+}
+.ff-chart .bar-income.app-trend-bar--current {
+  stroke: var(--income);
+}
+.app-stat-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+.app-stat-category {
+  flex: 1 1 220px;
+  max-width: 320px;
+}
+.app-stat-years {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+}
+.app-shares {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-share__button {
+  display: grid;
+  grid-template-columns: minmax(90px, 160px) minmax(0, 1fr) 64px;
+  gap: var(--space-3);
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.app-share__button:hover {
+  background: var(--accent-soft);
+}
+.app-share__button > .ff-amount {
+  text-align: right;
+}
+.app-share__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-share__label svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.15s;
+}
+.app-share__label svg.is-open {
+  transform: rotate(90deg);
+}
+.app-share--rest .app-share__label {
+  padding-left: 18px;
+  color: var(--ink-muted);
+}
+.app-share__bar {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--surface-sunken);
+  overflow: hidden;
+}
+.app-share__bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+}
+@media (max-width: 599px) {
+  .app-share__button {
+    grid-template-columns: minmax(0, 110px) minmax(0, 1fr) 56px;
+    gap: var(--space-2);
+  }
+}
+
+/* ---------- Standing orders (WP-40) ---------- */
+.app-so,
+.app-so-sections {
+  gap: var(--space-5);
+}
+.app-so-account {
+  width: 200px;
+}
+.app-so-view {
+  width: 160px;
+}
+.app-so-month {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 40px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.app-so-month__step {
+  min-width: 40px;
+  min-height: 38px;
+  padding: 0;
+  font-size: 18px;
+}
+.app-so-month__title {
+  min-width: 124px;
+  text-align: center;
+  white-space: nowrap;
+}
+.app-so-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: 20px var(--space-5);
+}
+.app-so-summary__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+}
+.app-so-summary__grid dd {
+  margin: 0;
+}
+.app-so-summary__grid .ff-balance .ff-amount {
+  font-weight: inherit;
+}
+.app-so-summary__result {
+  border-left: 1px solid var(--line);
+  padding-left: var(--space-4);
+}
+.app-so-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.app-so-section__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+.app-so-col-day {
+  width: 64px;
+}
+.app-so-col-action {
+  width: 132px;
+}
+.ff-btn.app-so-action {
+  min-height: 30px;
+  padding: 0 var(--space-2);
+}
+.app-so-name {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.app-so-order-link {
+  color: var(--ink);
+  text-decoration: none;
+}
+.app-so-order-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.ff-amount.app-so-struck {
+  color: var(--ink-muted);
+  text-decoration: line-through;
+}
+/* Recommendation: dashed and muted, never looks like an amount that counts (ADR-0009 §5) */
+.app-so-reco {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 6px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-muted);
+}
+.app-so-reco .ff-amount {
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+.app-so-row-error {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
+  color: var(--danger);
+}
+.ff-tag.app-so-error-tag {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.app-so-danger {
+  color: var(--danger);
+}
+.app-so-error {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.app-so-error__list {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+.app-so-info {
+  margin: 0;
+  padding: 10px var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+}
+.app-so-reco-card__figures {
+  margin-top: var(--space-2);
+}
+.app-so-strong {
+  font-weight: 600;
+}
+.app-so-reco-card__label {
+  margin: var(--space-4) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+.ff-subaccounts.app-so-reco-card__list {
+  margin-top: var(--space-1);
+  padding-top: 0;
+  border-top: 0;
+}
+.app-so-reco-card__total {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: var(--space-2) 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+.app-so-changes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.app-so-changes li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--space-3);
+}
+.app-so-changes li > .text-small {
+  grid-column: 1 / -1;
+}
+.app-so-ended td {
+  color: var(--ink-muted);
+}
+.app-so-ended-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.app-so-link-row {
+  text-decoration: none;
+}
+.app-so-back {
+  align-self: flex-start;
+  margin-bottom: calc(-1 * var(--space-3));
+  text-decoration: none;
+}
+.app-so-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+@media (min-width: 1100px) {
+  .app-so-detail {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.app-so-detail__col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+.app-so-fixed {
+  margin: 0;
+}
+.app-so-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+.app-so-amount-form {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+.app-so-card-foot {
+  margin-top: var(--space-3);
+}
+
+/* Origin of a booking produced by a standing order */
+.ff-tag.app-origin-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+.app-origin-tag svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.app-origin {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 10px var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+@media (max-width: 599px) {
+  .app-so-account,
+  .app-so-view {
+    width: auto;
+    flex: 1 1 140px;
+  }
+  .app-so-summary__result {
+    border-left: 0;
+    padding-left: 0;
+  }
+}
+.app-so-section .ff-table td:not(:nth-child(2)) {
+  white-space: nowrap;
+}
+
 /* ---------- Savings plan (WP-46) ---------- */
 .app-sp {
   display: flex;
