@@ -4,6 +4,8 @@ import financeflow.export.DataExport.AccountRow;
 import financeflow.export.DataExport.BookingRow;
 import financeflow.export.DataExport.CategoryRow;
 import financeflow.export.DataExport.Snapshot;
+import financeflow.export.DataExport.WishItemRow;
+import financeflow.export.DataExport.WishlistSettingsRow;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -27,6 +29,8 @@ public final class CsvExport {
     static final String ACCOUNTS = "accounts.csv";
     static final String CATEGORIES = "categories.csv";
     static final String BOOKINGS = "bookings.csv";
+    static final String WISH_ITEMS = "wish_items.csv";
+    static final String WISHLIST_SETTINGS = "wishlist_settings.csv";
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.uuuu");
     private static final byte[] BOM = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
@@ -67,15 +71,41 @@ public final class CsvExport {
             new Column<>("createdAt", b -> timestamp(b.createdAt())),
             new Column<>("updatedAt", b -> timestamp(b.updatedAt())));
 
+    private static final List<Column<WishItemRow>> WISH_ITEM_COLUMNS = List.of(
+            new Column<>("id", w -> String.valueOf(w.id())),
+            new Column<>("name", WishItemRow::name),
+            new Column<>("price", w -> euros(w.price())),
+            new Column<>("expectedPrice", w -> w.expectedPrice() == null ? "" : euros(w.expectedPrice())),
+            new Column<>("addedOn", w -> date(w.addedOn())),
+            new Column<>("reason", w -> text(w.reason())),
+            new Column<>("priority", WishItemRow::priority),
+            new Column<>("url", w -> text(w.url())),
+            new Column<>("note", w -> text(w.note())),
+            new Column<>("excludeFromExpenses", w -> String.valueOf(w.excludeFromExpenses())),
+            new Column<>("status", WishItemRow::status),
+            new Column<>("closedOn", w -> date(w.closedOn())),
+            new Column<>("paidPrice", w -> w.paidPrice() == null ? "" : euros(w.paidPrice())),
+            new Column<>("dropReason", w -> text(w.dropReason())),
+            new Column<>("createdAt", w -> timestamp(w.createdAt())),
+            new Column<>("updatedAt", w -> timestamp(w.updatedAt())));
+
+    private static final List<Column<WishlistSettingsRow>> WISHLIST_SETTINGS_COLUMNS = List.of(
+            new Column<>("noticeDays", s -> String.valueOf(s.noticeDays())),
+            new Column<>("longDays", s -> String.valueOf(s.longDays())),
+            new Column<>("plannedCategoryId", s -> number(s.plannedCategoryId())),
+            new Column<>("updatedAt", s -> timestamp(s.updatedAt())));
+
     private CsvExport() {}
 
-    /** The three files in one ZIP. */
+    /** The five files in one ZIP. */
     public static byte[] zip(Snapshot snapshot) {
         var bytes = new ByteArrayOutputStream();
         try (var zip = new ZipOutputStream(bytes, StandardCharsets.UTF_8)) {
             entry(zip, ACCOUNTS, table(ACCOUNT_COLUMNS, snapshot.accounts()));
             entry(zip, CATEGORIES, table(CATEGORY_COLUMNS, snapshot.categories()));
             entry(zip, BOOKINGS, table(BOOKING_COLUMNS, snapshot.bookings()));
+            entry(zip, WISH_ITEMS, table(WISH_ITEM_COLUMNS, snapshot.wishItems()));
+            entry(zip, WISHLIST_SETTINGS, table(WISHLIST_SETTINGS_COLUMNS, List.of(snapshot.wishlistSettings())));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -110,7 +140,7 @@ public final class CsvExport {
         return quote ? '"' + value.replace("\"", "\"\"") + '"' : value;
     }
 
-    /** {@code 123456} → {@code 1234,56}; booking amounts are positive (B1). */
+    /** {@code 123456} → {@code 1234,56}; booking amounts are positive (B1), wish prices never negative. */
     static String euros(long cents) {
         return BigDecimal.valueOf(cents, 2).toPlainString().replace('.', ',');
     }
@@ -137,6 +167,8 @@ public final class CsvExport {
             case ACCOUNTS -> ACCOUNT_COLUMNS;
             case CATEGORIES -> CATEGORY_COLUMNS;
             case BOOKINGS -> BOOKING_COLUMNS;
+            case WISH_ITEMS -> WISH_ITEM_COLUMNS;
+            case WISHLIST_SETTINGS -> WISHLIST_SETTINGS_COLUMNS;
             default -> throw new IllegalArgumentException(file);
         };
         return columns.stream().map(Column::name).toList();

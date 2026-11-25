@@ -13,6 +13,7 @@ export const ROUTES = {
   categories: "/kategorien",
   migration: "/migration",
   export: "/export",
+  wishlist: "/wunschliste",
   more: "/mehr",
 } as const;
 
@@ -23,6 +24,7 @@ export const SIDEBAR_MAIN: readonly NavItem[] = [
   { to: ROUTES.expenses, label: "Ausgaben", icon: "expenses" },
   { to: ROUTES.income, label: "Einnahmen", icon: "income" },
   { to: ROUTES.statistics, label: "Statistik", icon: "statistics" },
+  { to: ROUTES.wishlist, label: "Wunschliste", icon: "wishlist" },
 ];
 
 export const SIDEBAR_ADMIN: readonly NavItem[] = [
@@ -56,6 +58,7 @@ export const BOTTOM_TABS: readonly (NavItem & { activeFor: readonly string[] })[
       ROUTES.categories,
       ROUTES.migration,
       ROUTES.export,
+      ROUTES.wishlist,
     ],
   },
 ];

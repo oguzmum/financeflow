@@ -13,6 +13,7 @@ const BAR = 16;
  * numbers; each bar has a tooltip.
  */
 export function MonthChart({ months, label }: { months: readonly MonthResult[]; label: string }) {
+  const hasPlanned = months.some((m) => m.planned > 0);
   const ticks = axisTicks(Math.max(...months.flatMap((m) => [m.income, m.expense])));
   const max = ticks.at(-1)!;
   const y = (value: number) => BOTTOM - (Math.max(value, 0) / max) * (BOTTOM - TOP);
@@ -20,6 +21,20 @@ export function MonthChart({ months, label }: { months: readonly MonthResult[]; 
 
   return (
     <svg className="ff-chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={label}>
+      {hasPlanned && (
+        <defs>
+          <pattern
+            id="ff-planned-hatch"
+            width="6"
+            height="6"
+            patternUnits="userSpaceOnUse"
+            patternTransform="rotate(45)"
+          >
+            <rect width="6" height="6" className="hatch-bg" />
+            <line x1="0" y1="0" x2="0" y2="6" className="hatch-line" />
+          </pattern>
+        </defs>
+      )}
       {ticks.map((tick) => (
         <g key={tick}>
           <line className="grid" x1={LEFT} x2={WIDTH} y1={y(tick)} y2={y(tick)} />
@@ -52,6 +67,20 @@ export function MonthChart({ months, label }: { months: readonly MonthResult[]; 
             >
               <title>{`${monthName(m.month)}: Ausgaben ${formatAmount(m.expense, "expense")}`}</title>
             </rect>
+            {m.planned > 0 && (
+              // WP-48: the planned wishlist part sits on top of the bar, hatched
+              <rect
+                className="bar-planned"
+                data-testid={`planned-bar-${m.month}`}
+                x={center + 1}
+                y={y(m.expense)}
+                width={BAR}
+                height={y(m.expense - m.planned) - y(m.expense)}
+                fill="url(#ff-planned-hatch)"
+              >
+                <title>{`${monthName(m.month)}: davon Wunschliste geplant ${formatAmount(m.planned, "expense")}`}</title>
+              </rect>
+            )}
             <text className="axis" x={center} y={HEIGHT - 6} textAnchor="middle">
               {monthShort(m.month)}
             </text>

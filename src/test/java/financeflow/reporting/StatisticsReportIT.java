@@ -67,7 +67,8 @@ class StatisticsReportIT {
     }
 
     private void truncate() {
-        dsl.execute("TRUNCATE booking_history, import_source_row, booking, category, account RESTART IDENTITY");
+        dsl.execute(
+                "TRUNCATE standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, booking, wish_item, wishlist_settings, category, account RESTART IDENTITY");
     }
 
     /** Three years computed by hand: 2024 (from March), 2025 and 2026 up to 18 November. */

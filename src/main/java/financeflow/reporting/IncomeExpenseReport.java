@@ -5,8 +5,12 @@ import static financeflow.ledger.schema.Tables.BOOKING;
 import static financeflow.ledger.schema.Tables.CATEGORY;
 
 import financeflow.ledger.schema.tables.Category;
+import financeflow.planning.WishlistService;
+import financeflow.planning.domain.PlannedWishlist;
 import financeflow.reporting.YearReport.Group;
 import financeflow.reporting.YearReport.MainCategory;
+import financeflow.reporting.YearReport.Planned;
+import financeflow.reporting.YearReport.PlannedItem;
 import financeflow.reporting.YearReport.Row;
 import java.math.BigDecimal;
 import java.text.Collator;
@@ -44,10 +48,15 @@ public class IncomeExpenseReport {
     private static final Collator GERMAN = Collator.getInstance(Locale.GERMAN);
     private static final int YEAR = 12; // index of the year column in the long[13] sums
 
-    private final DSLContext dsl;
+    /** Label of the planned wishlist row (WP-48). */
+    public static final String PLANNED_LABEL = "Wunschliste (geplant)";
 
-    IncomeExpenseReport(DSLContext dsl) {
+    private final DSLContext dsl;
+    private final WishlistService wishlist;
+
+    IncomeExpenseReport(DSLContext dsl, WishlistService wishlist) {
         this.dsl = dsl;
+        this.wishlist = wishlist;
     }
 
     /** Every year with income or expenses in this scope, newest first (FR-IE-3). */
@@ -63,17 +72,33 @@ public class IncomeExpenseReport {
                 .fetch(year);
     }
 
+    /** The year matrix of bookings only (no planned wishlist line). */
+    public YearReport year(ReportKind kind, Scope scope, int year) {
+        return year(kind, scope, year, false);
+    }
+
     /**
      * The year matrix. Shows every active category of the kind (empty rows included, so the layout is stable) and
      * archived ones only if they have bookings that year.
+     *
+     * <p>With {@code includePlanned}, the expenses of the current year in the private scope get the planned wishlist
+     * line (WP-48) from {@code planning}'s public API: one row "Wunschliste (geplant)" as the last row of the chosen
+     * category's main category, valued in the current month only, and counted into that main category, its cost type
+     * and the totals. Only when a category is chosen and the sum is positive. Nothing else (drill-down, other years,
+     * the business scope, income) ever sees it.
      */
-    public YearReport year(ReportKind kind, Scope scope, int year) {
+    public YearReport year(ReportKind kind, Scope scope, int year, boolean includePlanned) {
         Sums sums = sums(kind, scope, year);
         List<CategoryRow> tree = dsl.select(
                         CATEGORY.ID, CATEGORY.NAME, CATEGORY.PARENT_ID, CATEGORY.COST_TYPE, CATEGORY.ARCHIVED)
                 .from(CATEGORY)
                 .where(CATEGORY.KIND.eq(kind.dbValue()))
                 .fetch(r -> new CategoryRow(r.value1(), r.value2(), r.value3(), r.value4(), r.value5()));
+        Planned planned =
+                includePlanned && kind == ReportKind.EXPENSE && scope == Scope.PRIVATE ? planned(tree, year) : null;
+        if (planned != null) {
+            sums.addPlanned(planned);
+        }
 
         Map<Long, List<CategoryRow>> subsByMain = new HashMap<>();
         tree.stream()
@@ -98,6 +123,9 @@ public class IncomeExpenseReport {
                             .filter(sub -> visible(sub.archived() || main.archived(), sums.hasCategory(sub.id())))
                             .forEach(sub -> rows.add(new Row(
                                     sub.id(), sub.name(), sub.archived() || main.archived(), sums.category(sub.id()))));
+                    if (planned != null && planned.mainCategoryId() == main.id()) {
+                        rows.add(plannedRow(planned));
+                    }
                     if (visible(main.archived(), sums.hasMain(main.id()))) {
                         mainsByCostType
                                 .computeIfAbsent(CostType.ofDb(main.costType()), k -> new ArrayList<>())
@@ -117,7 +145,44 @@ public class IncomeExpenseReport {
                 }
             }
         }
-        return new YearReport(year, kind, scope, groups, sums.total());
+        return new YearReport(year, kind, scope, groups, sums.total(), planned);
+    }
+
+    /** The planned wishlist line for this year, or {@code null} if it doesn't show (WP-48). */
+    private Planned planned(List<CategoryRow> tree, int year) {
+        PlannedWishlist plan = wishlist.plannedExpense();
+        if (!plan.shows() || plan.month().getYear() != year) {
+            return null;
+        }
+        CategoryRow category = tree.stream()
+                .filter(c -> c.id() == plan.categoryId())
+                .findFirst()
+                .orElse(null);
+        if (category == null) {
+            return null; // not an expense category: the settings check prevents that
+        }
+        CategoryRow main = category.parentId() == null
+                ? category
+                : tree.stream()
+                        .filter(c -> c.id() == category.parentId())
+                        .findFirst()
+                        .orElseThrow();
+        return new Planned(
+                category.id(),
+                main.id(),
+                CostType.ofDb(main.costType()),
+                plan.month().getMonthValue(),
+                plan.total(),
+                plan.items().stream()
+                        .map(i -> new PlannedItem(i.id(), i.name(), i.countedPrice()))
+                        .toList());
+    }
+
+    private static Row plannedRow(Planned planned) {
+        long[] cents = new long[13];
+        cents[planned.month() - 1] = planned.amount().cents();
+        cents[YEAR] = planned.amount().cents();
+        return new Row(planned.categoryId(), PLANNED_LABEL, false, Amounts.of(cents), true);
     }
 
     /** The bookings behind one cell, oldest first (FR-IE-4). */
@@ -260,6 +325,18 @@ public class IncomeExpenseReport {
 
         Amounts total() {
             return Amounts.of(total);
+        }
+
+        /** The planned line counts into its main category, cost type and the totals, in its month and the year. */
+        void addPlanned(Planned planned) {
+            long cents = planned.amount().cents();
+            for (long[] target : List.of(
+                    mains.computeIfAbsent(planned.mainCategoryId(), k -> new long[13]),
+                    costTypes.computeIfAbsent(planned.costType(), k -> new long[13]),
+                    total)) {
+                target[planned.month() - 1] = Math.addExact(target[planned.month() - 1], cents);
+                target[YEAR] = Math.addExact(target[YEAR], cents);
+            }
         }
 
         private static Amounts amounts(long[] cents) {
