@@ -4,6 +4,7 @@ import generated.financeflow.api.model.BookingKind;
 import generated.financeflow.api.model.CostType;
 import generated.financeflow.api.model.ReportKind;
 import generated.financeflow.api.model.Scope;
+import generated.financeflow.api.model.TrendRange;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.format.FormatterRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -22,5 +23,6 @@ class ApiWebConfig implements WebMvcConfigurer {
         registry.addConverter(String.class, ReportKind.class, ReportKind::fromValue);
         registry.addConverter(String.class, CostType.class, CostType::fromValue);
         registry.addConverter(String.class, BookingKind.class, BookingKind::fromValue);
+        registry.addConverter(String.class, TrendRange.class, TrendRange::fromValue);
     }
 }

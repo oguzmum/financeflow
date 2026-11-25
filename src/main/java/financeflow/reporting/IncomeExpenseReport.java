@@ -10,7 +10,6 @@ import financeflow.reporting.YearReport.MainCategory;
 import financeflow.reporting.YearReport.Row;
 import java.math.BigDecimal;
 import java.text.Collator;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -125,7 +124,7 @@ public class IncomeExpenseReport {
     public List<BookingLine> cell(Cell cell) {
         Category c = CATEGORY.as("c");
         Category m = CATEGORY.as("m");
-        Condition where = base(cell.kind(), cell.scope(), cell.year(), cell.month(), c);
+        Condition where = ReportFilter.period(cell.kind(), cell.scope(), cell.year(), cell.month(), cell.until(), c);
         if (cell.costType() != null) {
             where = where.and(m.COST_TYPE.eq(cell.costType().dbValue()));
         }
@@ -199,7 +198,7 @@ public class IncomeExpenseReport {
                 .on(c.ID.eq(BOOKING.CATEGORY_ID))
                 .join(m)
                 .on(m.ID.eq(DSL.coalesce(c.PARENT_ID, c.ID)))
-                .where(base(kind, scope, year, null, c))
+                .where(ReportFilter.period(kind, scope, year, null, null, c))
                 .groupBy(DSL.rollup(m.COST_TYPE, m.ID, c.ID), DSL.rollup(month));
     }
 
@@ -223,18 +222,6 @@ public class IncomeExpenseReport {
             target[r.value9() == 1 ? YEAR : r.value4() - 1] = r.value5().longValueExact();
         });
         return sums;
-    }
-
-    /** Filters shared by the aggregate and the drill-down, so both always see the same bookings. */
-    private static Condition base(ReportKind kind, Scope scope, int year, Integer month, Category c) {
-        LocalDate from = month == null ? LocalDate.of(year, 1, 1) : LocalDate.of(year, month, 1);
-        LocalDate to = month == null ? from.plusYears(1) : from.plusMonths(1);
-        return BOOKING.KIND
-                .eq(kind.dbValue())
-                .and(c.KIND.eq(kind.dbValue()))
-                .and(ACCOUNT.SCOPE.eq(scope.dbValue()))
-                .and(BOOKING.BOOKING_DATE.ge(from))
-                .and(BOOKING.BOOKING_DATE.lt(to));
     }
 
     /** Archived categories only appear in years where they were used (ADR-0004 rule 12). */

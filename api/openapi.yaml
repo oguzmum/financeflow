@@ -36,6 +36,8 @@ tags:
     description: Income, expenses, transfers and corrections; capture, edit, delete, list (FR-TX-*)
   - name: reports
     description: Income and expenses views with drill-down (FR-IE-*)
+  - name: statistics
+    description: Year comparison, shares, averages, savings rate and trends, computed from the bookings (FR-IE-6)
   - name: import
     description: One-time Money Manager migration as an import batch (ADR-0008, FR-IMP-*)
   - name: export
@@ -529,6 +531,12 @@ paths:
         - name: categoryId
           in: query
           schema: { type: integer, format: int64 }
+        - name: until
+          in: query
+          description: |
+            Only bookings up to and including this date. The statistics count the running year up to today
+            (`cutoff`); their drill-down passes it, so the bookings add up to the shown value.
+          schema: { type: string, format: date }
       responses:
         "200":
           description: OK
@@ -538,6 +546,99 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Booking"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  # --- statistics ------------------------------------------------------------------------------------------------------
+
+  /statistics/year:
+    get:
+      tags: [statistics]
+      operationId: getYearStatistics
+      summary: Year Y against Y−1, shares and averages of one kind (FR-IE-6)
+      description: |
+        Same base rules as the year matrix (only income and expense, scopes apart, current category tree), plus:
+        bookings dated after today (`Europe/Berlin`) don't count. If `year` is the current year it counts up to
+        today (`current`, `cutoff`) and is compared with the whole previous year, without extrapolation. The key
+        figures cover both kinds; comparison, monthly totals and shares the requested `kind`. `400` for a year
+        without data (see `/reports/years`).
+      parameters:
+        - name: kind
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/ReportKind"
+        - $ref: "#/components/parameters/Scope"
+        - name: year
+          in: query
+          required: true
+          schema: { type: integer, format: int32, minimum: 1900, maximum: 9999 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/YearStatistics"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /statistics/trend:
+    get:
+      tags: [statistics]
+      operationId: getTrendStatistics
+      summary: Monthly sums of one category or a whole kind with the moving 12-month average (FR-IE-6)
+      description: |
+        One row per month from the start of the range (never before the scope's first booking) to the current
+        month. `movingAverage` is the mean of the month and the 11 before it, also when those lie before the range;
+        absent while there are fewer than 12 months of history and for the running month. `400` for an unknown
+        category, a category of the other kind or an unknown range.
+      parameters:
+        - name: kind
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/ReportKind"
+        - $ref: "#/components/parameters/Scope"
+        - name: category
+          in: query
+          required: true
+          description: A main or subcategory ID of the kind, or `all`
+          schema: { type: string, example: all }
+        - name: range
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/TrendRange"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrendStatistics"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /statistics/savings-rate:
+    get:
+      tags: [statistics]
+      operationId: getSavingsRates
+      summary: Income, expenses, result and savings rate per year with data, newest first (FR-IE-6)
+      description: |
+        Rate = (income − expenses) ÷ income; absent when income is not positive. The current year counts up to
+        today and is marked `current`. For the business scope the same figure is the "Ergebnisquote".
+      parameters:
+        - $ref: "#/components/parameters/Scope"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SavingsRateYear"
         "400":
           $ref: "#/components/responses/BadRequest"
 
@@ -1157,6 +1258,291 @@ components:
         archived: { type: boolean }
         amounts:
           $ref: "#/components/schemas/Amounts"
+
+    # --- statistics ------------------------------------------------------------------------------------------------
+
+    Percent:
+      description: A percentage with one decimal, e.g. `-32.5`
+      type: number
+      format: double
+      example: -32.5
+    YearStatistics:
+      type: object
+      required: [year, kind, scope, current, cutoff, hasPrevious, keyFigures, comparison, monthly, shares]
+      properties:
+        year: { type: integer, format: int32 }
+        kind:
+          $ref: "#/components/schemas/ReportKind"
+        scope:
+          $ref: "#/components/schemas/Scope"
+        current:
+          description: "`year` is the current year: it counts up to `cutoff` only"
+          type: boolean
+        cutoff:
+          description: The last day that counts (today for the current year, else 31 December)
+          type: string
+          format: date
+        hasPrevious:
+          description: The previous year has income or expenses in this scope
+          type: boolean
+        keyFigures:
+          $ref: "#/components/schemas/KeyFigures"
+        comparison:
+          $ref: "#/components/schemas/YearComparison"
+        monthly:
+          $ref: "#/components/schemas/MonthlyComparison"
+        shares:
+          $ref: "#/components/schemas/Shares"
+    KeyFigures:
+      description: |
+        Both kinds, whatever `kind` was asked. Ø per month = sum ÷ `months`: 12 for a past year (fewer for the
+        scope's first year, counted from its first booking), the full months for the current year (the running month
+        is in the sums, not in the Ø). Averages are absent when there is no full month.
+      type: object
+      required: [months, previousMonths, income, expense, fixed, variable]
+      properties:
+        months: { type: integer, format: int32, example: 10 }
+        previousMonths: { type: integer, format: int32, example: 12 }
+        income:
+          $ref: "#/components/schemas/KeyFigure"
+        expense:
+          $ref: "#/components/schemas/KeyFigure"
+        fixed:
+          $ref: "#/components/schemas/KeyFigure"
+        variable:
+          $ref: "#/components/schemas/KeyFigure"
+        savingsRate:
+          $ref: "#/components/schemas/Percent"
+        previousSavingsRate:
+          $ref: "#/components/schemas/Percent"
+        savingsRateChange:
+          description: In percentage points
+          type: number
+          format: double
+    KeyFigure:
+      type: object
+      required: [sum, previousSum]
+      properties:
+        sum:
+          $ref: "#/components/schemas/Cents"
+        previousSum:
+          $ref: "#/components/schemas/Cents"
+        average:
+          $ref: "#/components/schemas/Cents"
+        previousAverage:
+          $ref: "#/components/schemas/Cents"
+        averageChange:
+          $ref: "#/components/schemas/Cents"
+    ComparisonValues:
+      type: object
+      required: [current, previous, change]
+      properties:
+        current:
+          $ref: "#/components/schemas/Cents"
+        previous:
+          $ref: "#/components/schemas/Cents"
+        change:
+          $ref: "#/components/schemas/Cents"
+        changePercent:
+          description: Change in percent of the previous year; absent when the previous year is 0 ("neu")
+          type: number
+          format: double
+    YearComparison:
+      type: object
+      required: [mains, costTypes, total]
+      properties:
+        mains:
+          description: Main categories with bookings in either year, largest absolute change first
+          type: array
+          items:
+            $ref: "#/components/schemas/ComparisonMain"
+        costTypes:
+          description: "Expenses: fixed and variable; empty for income"
+          type: array
+          items:
+            $ref: "#/components/schemas/ComparisonCostType"
+        total:
+          $ref: "#/components/schemas/ComparisonValues"
+    ComparisonMain:
+      type: object
+      required: [id, name, archived, values, rows]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        archived: { type: boolean }
+        costType:
+          $ref: "#/components/schemas/CostType"
+        values:
+          $ref: "#/components/schemas/ComparisonValues"
+        rows:
+          description: Subcategories and "(ohne Unterkategorie)" with bookings in either year, largest change first
+          type: array
+          items:
+            $ref: "#/components/schemas/ComparisonRow"
+    ComparisonRow:
+      type: object
+      required: [categoryId, archived, values]
+      properties:
+        categoryId:
+          description: The subcategory, or the main category for "(ohne Unterkategorie)"
+          type: integer
+          format: int64
+        name:
+          description: Absent for the "(ohne Unterkategorie)" row
+          type: string
+        archived: { type: boolean }
+        values:
+          $ref: "#/components/schemas/ComparisonValues"
+    ComparisonCostType:
+      type: object
+      required: [costType, values]
+      properties:
+        costType:
+          $ref: "#/components/schemas/CostType"
+        values:
+          $ref: "#/components/schemas/ComparisonValues"
+    MonthlyComparison:
+      type: object
+      required: [current, previous]
+      properties:
+        current:
+          description: Monthly totals of the year, January first; the current year stops at the current month
+          type: array
+          maxItems: 12
+          items:
+            $ref: "#/components/schemas/Cents"
+        previous:
+          description: Monthly totals of the previous year, January first
+          type: array
+          minItems: 12
+          maxItems: 12
+          items:
+            $ref: "#/components/schemas/Cents"
+    Shares:
+      type: object
+      required: [total, mains, costTypes]
+      properties:
+        total:
+          $ref: "#/components/schemas/Cents"
+        mains:
+          description: Main categories with a sum in the year, largest first; percent of the total's cents
+          type: array
+          items:
+            $ref: "#/components/schemas/MainShare"
+        costTypes:
+          description: "Expenses: fixed and variable; empty for income"
+          type: array
+          items:
+            $ref: "#/components/schemas/CostTypeShare"
+    MainShare:
+      type: object
+      required: [id, name, amount, percent]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        costType:
+          $ref: "#/components/schemas/CostType"
+        amount:
+          $ref: "#/components/schemas/Cents"
+        percent:
+          $ref: "#/components/schemas/Percent"
+    CostTypeShare:
+      type: object
+      required: [costType, amount, percent]
+      properties:
+        costType:
+          $ref: "#/components/schemas/CostType"
+        amount:
+          $ref: "#/components/schemas/Cents"
+        percent:
+          $ref: "#/components/schemas/Percent"
+    TrendRange:
+      description: "`12m` the last 12 months, `5y` the last 60 months, `all` since the first booking; each up to the current month"
+      type: string
+      enum: [12m, 5y, all]
+    TrendStatistics:
+      type: object
+      required: [kind, scope, range, cutoff, months, summary, years]
+      properties:
+        kind:
+          $ref: "#/components/schemas/ReportKind"
+        scope:
+          $ref: "#/components/schemas/Scope"
+        categoryId:
+          description: Absent for all categories of the kind
+          type: integer
+          format: int64
+        range:
+          $ref: "#/components/schemas/TrendRange"
+        cutoff:
+          description: Today; the running month counts up to here
+          type: string
+          format: date
+        months:
+          description: Oldest first; empty without any booking in the scope
+          type: array
+          items:
+            $ref: "#/components/schemas/TrendMonth"
+        summary:
+          $ref: "#/components/schemas/TrendSummary"
+        years:
+          description: Sums of the calendar years that lie in the range from their start, newest first
+          type: array
+          items:
+            $ref: "#/components/schemas/TrendYear"
+    TrendMonth:
+      type: object
+      required: [year, month, sum, current]
+      properties:
+        year: { type: integer, format: int32 }
+        month: { type: integer, format: int32, minimum: 1, maximum: 12 }
+        sum:
+          $ref: "#/components/schemas/Cents"
+        movingAverage:
+          description: Mean of this and the 11 previous months, rounded to cents
+          type: integer
+          format: int64
+        current:
+          description: The running month (counted up to `cutoff`)
+          type: boolean
+    TrendSummary:
+      description: Over the full months of the range (the running month left out); values absent without one
+      type: object
+      required: [fullMonths]
+      properties:
+        fullMonths: { type: integer, format: int32 }
+        average:
+          $ref: "#/components/schemas/Cents"
+        highest:
+          $ref: "#/components/schemas/TrendMonth"
+        lowest:
+          $ref: "#/components/schemas/TrendMonth"
+    TrendYear:
+      type: object
+      required: [year, sum, current]
+      properties:
+        year: { type: integer, format: int32 }
+        sum:
+          $ref: "#/components/schemas/Cents"
+        current:
+          type: boolean
+    SavingsRateYear:
+      type: object
+      required: [year, income, expense, result, current]
+      properties:
+        year: { type: integer, format: int32 }
+        income:
+          $ref: "#/components/schemas/Cents"
+        expense:
+          $ref: "#/components/schemas/Cents"
+        result:
+          $ref: "#/components/schemas/Cents"
+        rate:
+          description: (income − expense) ÷ income in percent; absent when income is not positive
+          type: number
+          format: double
+        current:
+          type: boolean
 
     # --- export ----------------------------------------------------------------------------------------------------
 

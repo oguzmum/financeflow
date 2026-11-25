@@ -10,6 +10,7 @@ import { ExportPage } from "./features/export/ExportPage";
 import { NotFoundPage } from "./pages/PlaceholderPage";
 import { OverviewPage } from "./features/reports/OverviewPage";
 import { ReportPage } from "./features/reports/ReportPage";
+import { StatisticsPage } from "./features/statistics/StatisticsPage";
 
 const route = (path: string) => path.slice(1);
 
@@ -24,6 +25,7 @@ export function App() {
           element={<ReportPage key="expense" kind="expense" />}
         />
         <Route path={route(ROUTES.income)} element={<ReportPage key="income" kind="income" />} />
+        <Route path={route(ROUTES.statistics)} element={<StatisticsPage />} />
         <Route path={route(ROUTES.accounts)} element={<AccountsPage />} />
         <Route path={route(ROUTES.categories)} element={<CategoriesPage />} />
         <Route path={route(ROUTES.migration)} element={<MigrationPage />} />
