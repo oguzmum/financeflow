@@ -85,6 +85,8 @@ export type CellRef = {
   label: string;
   /** The cost type group the row belongs to (expenses only), for the context line. */
   group?: CostType;
+  /** Only bookings up to this day (a statistics value of the running year, WP-44). */
+  until?: string;
   /** The planned wishlist row (WP-48): its drill-down lists the counted wishes instead of bookings. */
   planned?: boolean;
 };
@@ -215,6 +217,7 @@ export function cellQuery(cell: CellRef) {
     costType: cell.costType,
     mainCategoryId: cell.mainCategoryId,
     categoryId: cell.categoryId,
+    until: cell.until,
   };
 }
 
@@ -226,6 +229,7 @@ export function cellKey(cell: CellRef | undefined): string {
     cell.costType ?? "",
     cell.mainCategoryId ?? "",
     cell.categoryId ?? "",
+    ...(cell.until ? [cell.until] : []),
   ].join(":");
   // The planned row shares its category ID with the category's own row
   return cell.planned ? `p:${key}` : key;

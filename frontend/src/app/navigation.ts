@@ -8,6 +8,7 @@ export const ROUTES = {
   bookings: "/buchungen",
   expenses: "/ausgaben",
   income: "/einnahmen",
+  statistics: "/statistik",
   accounts: "/konten",
   categories: "/kategorien",
   migration: "/migration",
@@ -22,6 +23,7 @@ export const SIDEBAR_MAIN: readonly NavItem[] = [
   { to: ROUTES.bookings, label: "Buchungen", icon: "bookings" },
   { to: ROUTES.expenses, label: "Ausgaben", icon: "expenses" },
   { to: ROUTES.income, label: "Einnahmen", icon: "income" },
+  { to: ROUTES.statistics, label: "Statistik", icon: "statistics" },
   { to: ROUTES.wishlist, label: "Wunschliste", icon: "wishlist" },
 ];
 
@@ -51,6 +53,7 @@ export const BOTTOM_TABS: readonly (NavItem & { activeFor: readonly string[] })[
     icon: "more",
     activeFor: [
       ROUTES.more,
+      ROUTES.statistics,
       ROUTES.accounts,
       ROUTES.categories,
       ROUTES.migration,

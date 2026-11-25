@@ -7,6 +7,7 @@ import { Icon, PageHeader } from "../components";
 const EVALUATION: readonly NavItem[] = [
   { to: ROUTES.expenses, label: "Ausgaben", icon: "expenses" },
   { to: ROUTES.income, label: "Einnahmen", icon: "income" },
+  { to: ROUTES.statistics, label: "Statistik", icon: "statistics" },
 ];
 
 const PLANNING: readonly NavItem[] = [

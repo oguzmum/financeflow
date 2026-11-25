@@ -5,7 +5,7 @@ import { useAccounts, useCategories } from "../../api/queries";
 import type { Booking, Scope } from "../../api/types";
 import { ROUTES } from "../../app/navigation";
 import { Amount, Button, ButtonLink, ErrorState, LoadingState, Sheet } from "../../components";
-import { formatDayHeading, monthName } from "../../lib/format";
+import { formatDate, formatDayHeading, monthName } from "../../lib/format";
 import { cents } from "../../lib/money";
 import { SCOPE_LABEL } from "../accounts/model";
 import { EditBooking } from "../bookings/EditBooking";
@@ -63,7 +63,8 @@ export function Drilldown({ kind, year, scope, cell, planned, onClose }: Props) 
 }
 
 function contextLine(kind: ReportKind, year: number, scope: Scope, cell: CellRef): string {
-  const period = cell.month ? `${monthName(cell.month)} ${year}` : `Jahr ${year}`;
+  const whole = cell.month ? `${monthName(cell.month)} ${year}` : `Jahr ${year}`;
+  const period = cell.until ? `${whole} bis ${formatDate(cell.until)}` : whole;
   const group = cell.group && !cell.costType ? COST_TYPE_LABEL[cell.group] : REPORT_TITLE[kind];
   return [period, SCOPE_LABEL[scope], group].join(" · ");
 }

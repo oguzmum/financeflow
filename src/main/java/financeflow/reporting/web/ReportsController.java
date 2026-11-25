@@ -19,6 +19,7 @@ import generated.financeflow.api.model.ReportMainCategory;
 import generated.financeflow.api.model.ReportPlanned;
 import generated.financeflow.api.model.ReportPlannedItem;
 import generated.financeflow.api.model.ReportRow;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Stream;
@@ -68,7 +69,8 @@ class ReportsController implements ReportsApi {
             Integer month,
             generated.financeflow.api.model.CostType costType,
             Long mainCategoryId,
-            Long categoryId) {
+            Long categoryId,
+            LocalDate until) {
         if (Stream.of(costType, mainCategoryId, categoryId)
                         .filter(x -> x != null)
                         .count()
@@ -86,7 +88,8 @@ class ReportsController implements ReportsApi {
                 month,
                 costType == null ? null : CostType.valueOf(costType.name()),
                 mainCategoryId,
-                categoryId);
+                categoryId,
+                until);
         BookingKind bookingKind = BookingKind.fromValue(kind.getValue());
         return report.cell(cell).stream()
                 .map(line -> booking(line, bookingKind))
