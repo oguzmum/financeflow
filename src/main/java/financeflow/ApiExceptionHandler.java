@@ -2,9 +2,11 @@ package financeflow;
 
 import financeflow.ledger.domain.LedgerRuleViolation;
 import financeflow.ledger.domain.LedgerRuleViolation.Rule;
+import financeflow.planning.domain.SavingsPlanViolation;
 import financeflow.planning.domain.StandingOrderRuleViolation;
 import financeflow.planning.domain.WishlistRuleViolation;
 import java.net.URI;
+import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,6 +32,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * <ul>
  *   <li>{@link LedgerRuleViolation}: {@code 404} for unknown IDs, {@code 409} for conflicts with existing data,
  *       {@code 422} for every other rule; {@code code} is the rule's name, {@code detail} its German message.
+ *   <li>{@link SavingsPlanViolation}: {@code 400} with the field in {@code errors[]}.
  *   <li>{@link StandingOrderRuleViolation} and {@link WishlistRuleViolation}: the same for the planning module's
  *       rules.
  *   <li>Spring's own exceptions (malformed JSON, failed bean validation, wrong parameter type, unknown path): the base
@@ -57,6 +60,15 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, e.getMessage());
         problem.setProperty("code", e.rule().name());
         return handleExceptionInternal(e, problem, new HttpHeaders(), status, request);
+    }
+
+    /** Savings-plan input errors (WP-46): {@code 400} with the German message as detail and as the field's message. */
+    @ExceptionHandler(SavingsPlanViolation.class)
+    ResponseEntity<Object> savingsPlanViolation(SavingsPlanViolation e, WebRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+        problem.setProperty("code", "VALIDATION");
+        problem.setProperty("errors", List.of(Map.of("field", e.field(), "message", e.getMessage())));
+        return handleExceptionInternal(e, problem, new HttpHeaders(), HttpStatus.BAD_REQUEST, request);
     }
 
     /** Wishlist rules (WP-48): {@code 404} for an unknown wish, {@code 422} for every other rule. */
