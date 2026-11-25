@@ -3,20 +3,23 @@ import { type FormEvent, useState } from "react";
 import { api } from "../../api/client";
 import { ApiError, call, errorMessage } from "../../api/errors";
 import { invalidateAfterBookingChange } from "../../api/queries";
-import type { Account, Booking, BookingInput, CategoryTrees } from "../../api/types";
+import type { Account, Booking, BookingInput, BookingOrigin, CategoryTrees } from "../../api/types";
 import { Button } from "../../components";
 import { BookingFields } from "./BookingFields";
+import { OriginBox } from "./Origin";
 import { type FormErrors, formFromBooking, serverFieldErrors, validateForm } from "./model";
 
 type Props = {
   booking: Booking;
+  /** The standing order that produced it, if any (WP-40). */
+  origin?: BookingOrigin;
   accounts: readonly Account[];
   trees: CategoryTrees;
   onDone: () => void;
 };
 
 /** Edit and delete one booking (FR-TX-3). Mount it with `key={booking.id}` so the form resets per booking. */
-export function EditBooking({ booking, accounts, trees, onDone }: Props) {
+export function EditBooking({ booking, origin, accounts, trees, onDone }: Props) {
   const client = useQueryClient();
   const [form, setForm] = useState(() => formFromBooking(booking));
   const [errors, setErrors] = useState<FormErrors>({});
@@ -75,6 +78,7 @@ export function EditBooking({ booking, accounts, trees, onDone }: Props) {
 
   return (
     <form className="app-form" noValidate onSubmit={submit}>
+      {origin && <OriginBox origin={origin} />}
       <BookingFields
         variant="edit"
         form={form}

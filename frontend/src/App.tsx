@@ -10,6 +10,8 @@ import { ExportPage } from "./features/export/ExportPage";
 import { NotFoundPage } from "./pages/PlaceholderPage";
 import { OverviewPage } from "./features/reports/OverviewPage";
 import { ReportPage } from "./features/reports/ReportPage";
+import { StandingOrderDetailPage } from "./features/standing-orders/StandingOrderDetailPage";
+import { StandingOrdersPage } from "./features/standing-orders/StandingOrdersPage";
 
 const route = (path: string) => path.slice(1);
 
@@ -28,6 +30,8 @@ export function App() {
         <Route path={route(ROUTES.categories)} element={<CategoriesPage />} />
         <Route path={route(ROUTES.migration)} element={<MigrationPage />} />
         <Route path={route(ROUTES.export)} element={<ExportPage />} />
+        <Route path={route(ROUTES.standingOrders)} element={<StandingOrdersPage />} />
+        <Route path={`${route(ROUTES.standingOrders)}/:id`} element={<StandingOrderDetailPage />} />
         <Route path={route(ROUTES.more)} element={<MorePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

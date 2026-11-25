@@ -3,7 +3,7 @@ import { useState } from "react";
 import { api } from "../../api/client";
 import { call, errorMessage } from "../../api/errors";
 import { KEYS, useAccounts, useCategories } from "../../api/queries";
-import type { Account, Booking, BookingPage, CategoryTrees } from "../../api/types";
+import type { Account, Booking, BookingOrigin, BookingPage, CategoryTrees } from "../../api/types";
 import { useCapture } from "../../app/capture";
 import {
   Amount,
@@ -23,6 +23,8 @@ import { formatDayHeading, todayIso } from "../../lib/format";
 import { cents } from "../../lib/money";
 import { useDebounced } from "../../lib/useDebounced";
 import { useMediaQuery } from "../../lib/useMediaQuery";
+import { useOrigins } from "../standing-orders/api";
+import { OriginTag } from "./Origin";
 import { EditBooking } from "./EditBooking";
 import {
   PERIODS,
@@ -72,6 +74,8 @@ export function BookingsPage() {
   });
 
   const bookings = list.data?.pages.flatMap((page) => page.items) ?? [];
+  // Which bookings a standing order produced (badge); the ledger itself doesn't know
+  const origins = useOrigins(bookings.map((booking) => booking.id)).data;
   const filtered = JSON.stringify(filters) !== JSON.stringify(NO_FILTERS);
   const set = (patch: Partial<Filters>) => setFilters((current) => ({ ...current, ...patch }));
 
@@ -79,6 +83,7 @@ export function BookingsPage() {
     <EditBooking
       key={selected.id}
       booking={selected}
+      origin={origins?.get(selected.id)}
       accounts={accounts.data}
       trees={categories.data}
       onDone={() => setSelected(undefined)}
@@ -110,8 +115,13 @@ export function BookingsPage() {
                 {bookings.length} {bookings.length === 1 ? "Buchung" : "Buchungen"}
                 {list.hasNextPage ? " geladen, weitere vorhanden" : ""}
               </p>
-              <BookingTable bookings={bookings} selectedId={selected?.id} onSelect={setSelected} />
-              <BookingRows bookings={bookings} onSelect={setSelected} />
+              <BookingTable
+                bookings={bookings}
+                origins={origins}
+                selectedId={selected?.id}
+                onSelect={setSelected}
+              />
+              <BookingRows bookings={bookings} origins={origins} onSelect={setSelected} />
               <div className="app-more-button">
                 <Button
                   disabled={!list.hasNextPage || list.isFetchingNextPage}
@@ -272,12 +282,16 @@ function CategoryCell({ booking }: { booking: Booking }) {
 }
 
 /** Desktop: the WP-18 table with day group rows. Hidden on phones (CSS). */
+type Origins = ReadonlyMap<number, BookingOrigin> | undefined;
+
 function BookingTable({
   bookings,
+  origins,
   selectedId,
   onSelect,
 }: {
   bookings: readonly Booking[];
+  origins: Origins;
   selectedId?: number;
   onSelect: (booking: Booking) => void;
 }) {
@@ -321,7 +335,10 @@ function BookingTable({
                   <CategoryCell booking={booking} />
                 </td>
                 <td>{rowAccounts(booking)}</td>
-                <td className="ff-note">{booking.note}</td>
+                <td className="ff-note">
+                  <OriginTag origin={origins?.get(booking.id)} />
+                  {booking.note}
+                </td>
                 <td className="num">
                   <Amount value={cents(displayValue(booking))} kind={booking.kind} />
                 </td>
@@ -337,9 +354,11 @@ function BookingTable({
 /** Phones: the same data as stacked rows (design system `ff-rows`); a tap opens the edit sheet. */
 function BookingRows({
   bookings,
+  origins,
   onSelect,
 }: {
   bookings: readonly Booking[];
+  origins: Origins;
   onSelect: (booking: Booking) => void;
 }) {
   return (
@@ -354,6 +373,7 @@ function BookingRows({
               <span className="ff-row__main">{rowTitle(booking)}</span>
               <Amount value={cents(displayValue(booking))} kind={booking.kind} />
               <span className="ff-row__meta">
+                <OriginTag origin={origins?.get(booking.id)} />
                 {[rowAccounts(booking), booking.note].filter(Boolean).join(" · ")}
               </span>
             </button>
