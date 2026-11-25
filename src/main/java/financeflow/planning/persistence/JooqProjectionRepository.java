@@ -2,6 +2,7 @@ package financeflow.planning.persistence;
 
 import static financeflow.ledger.schema.Tables.ACCOUNT_MOVEMENT;
 import static financeflow.ledger.schema.Tables.BOOKING;
+import static financeflow.ledger.schema.Tables.FINANCING_OCCURRENCE;
 import static financeflow.ledger.schema.Tables.STANDING_ORDER_OCCURRENCE;
 
 import financeflow.planning.domain.Projection;
@@ -57,6 +58,10 @@ class JooqProjectionRepository implements ProjectionRepository {
                 .andNotExists(DSL.selectOne()
                         .from(STANDING_ORDER_OCCURRENCE)
                         .where(STANDING_ORDER_OCCURRENCE.BOOKING_ID.eq(BOOKING.ID)))
+                // financing payments are planned too (WP-42): counted when due, not as variable spending
+                .andNotExists(DSL.selectOne()
+                        .from(FINANCING_OCCURRENCE)
+                        .where(FINANCING_OCCURRENCE.BOOKING_ID.eq(BOOKING.ID)))
                 .groupBy(BOOKING.ACCOUNT_ID)
                 .forEach(r -> result.put(r.value1(), Money.ofCents(r.value2().longValueExact())));
         return result;

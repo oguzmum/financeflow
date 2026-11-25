@@ -4,6 +4,7 @@ import financeflow.ledger.AccountService;
 import financeflow.ledger.CategoryService;
 import financeflow.ledger.domain.AccountDetails;
 import financeflow.ledger.domain.CategoryDetails;
+import financeflow.planning.FinancingService;
 import financeflow.planning.PlanningClock;
 import financeflow.planning.StandingOrderService;
 import financeflow.planning.domain.AmountVersion;
@@ -11,6 +12,7 @@ import financeflow.planning.domain.Interval;
 import financeflow.planning.domain.MonthlyOverview;
 import financeflow.planning.domain.NewStandingOrder;
 import financeflow.planning.domain.Occurrence;
+import financeflow.planning.domain.PaymentKind;
 import financeflow.planning.domain.StandingOrder;
 import financeflow.planning.domain.StandingOrderKind;
 import financeflow.shared.Money;
@@ -33,6 +35,8 @@ import generated.financeflow.api.model.StandingOrderUpdate;
 import generated.financeflow.api.model.TransferRecommendation;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -55,13 +59,19 @@ class StandingOrdersController implements StandingOrdersApi {
     private static final int RECENT = 6;
 
     private final StandingOrderService orders;
+    private final FinancingService financings;
     private final AccountService accounts;
     private final CategoryService categories;
     private final PlanningClock clock;
 
     StandingOrdersController(
-            StandingOrderService orders, AccountService accounts, CategoryService categories, PlanningClock clock) {
+            StandingOrderService orders,
+            FinancingService financings,
+            AccountService accounts,
+            CategoryService categories,
+            PlanningClock clock) {
         this.orders = orders;
+        this.financings = financings;
         this.accounts = accounts;
         this.categories = categories;
         this.clock = clock;
@@ -147,7 +157,11 @@ class StandingOrdersController implements StandingOrdersApi {
         YearMonth current = YearMonth.from(clock.today());
         YearMonth selected =
                 YearMonth.of(year == null ? current.getYear() : year, month == null ? current.getMonthValue() : month);
-        MonthlyOverview overview = orders.overview(accountId, selected);
+        List<MonthlyOverview.FinancingItem> financed =
+                financings.payments(selected.atDay(1), selected.atEndOfMonth()).stream()
+                        .map(p -> new MonthlyOverview.FinancingItem(p.financing(), p.row()))
+                        .toList();
+        MonthlyOverview overview = orders.overview(accountId, selected, financed);
         Names names = names();
 
         StandingOrderOverview result = new StandingOrderOverview(
@@ -177,9 +191,20 @@ class StandingOrdersController implements StandingOrdersApi {
 
     @Override
     public List<BookingOrigin> getBookingOrigins(List<Long> bookingIds) {
-        return orders.origins(bookingIds).stream()
-                .map(o -> new BookingOrigin(o.bookingId(), o.standingOrderId(), o.standingOrderName(), o.dueDate()))
-                .toList();
+        List<BookingOrigin> result = new ArrayList<>();
+        orders.origins(bookingIds)
+                .forEach(o -> result.add(new BookingOrigin(o.bookingId(), o.dueDate())
+                        .standingOrderId(o.standingOrderId())
+                        .standingOrderName(o.standingOrderName())));
+        // Financing payments (WP-42): the booking list's badge reads "Finanzierung"
+        financings
+                .origins(bookingIds)
+                .forEach(o -> result.add(new BookingOrigin(o.bookingId(), o.dueDate())
+                        .financingId(o.financingId())
+                        .financingName(o.name())
+                        .paymentKind(FinancingsController.apiKind(o.kind()))));
+        result.sort(Comparator.comparing(BookingOrigin::getBookingId));
+        return result;
     }
 
     // --- mapping -----------------------------------------------------------------------------------------------------
@@ -242,22 +267,47 @@ class StandingOrdersController implements StandingOrdersApi {
     }
 
     private static OverviewSection section(MonthlyOverview.Section section, Names names) {
-        return new OverviewSection(
-                section.items().stream().map(i -> item(i, names)).toList(),
-                section.total().cents());
+        List<OverviewItem> items = new ArrayList<>(
+                section.items().stream().map(i -> item(i, names)).toList());
+        section.financings().forEach(f -> items.add(financingItem(f, names)));
+        // By due date, then name (standing orders and financing payments mixed)
+        items.sort(Comparator.comparing(OverviewItem::getDueDate)
+                .thenComparing(OverviewItem::getName, String.CASE_INSENSITIVE_ORDER));
+        return new OverviewSection(items, section.total().cents());
+    }
+
+    /** A financing payment under "Kosten" (WP-42): an expense, monthly, with a link to the financing. */
+    private static OverviewItem financingItem(MonthlyOverview.FinancingItem f, Names names) {
+        var row = f.row();
+        String name = row.kind() == PaymentKind.EXTRA
+                ? f.financing().name() + " · Sondertilgung"
+                : f.financing().name();
+        return new OverviewItem(
+                        name,
+                        generated.financeflow.api.model.StandingOrderKind.EXPENSE,
+                        StandingOrderInterval.MONTHLY,
+                        row.dueDate(),
+                        row.payment().cents(),
+                        OccurrenceStatus.fromValue(lower(row.status())))
+                .financingId(f.financing().id())
+                .paymentKind(FinancingsController.apiKind(row.kind()))
+                .balloon(row.balloon())
+                .bookingId(row.bookingId())
+                .bookingError(f.financing().bookingError())
+                .category(names.category(f.financing().categoryId()));
     }
 
     private static OverviewItem item(MonthlyOverview.Item i, Names names) {
         StandingOrder o = i.order();
         Occurrence occurrence = i.occurrence();
         OverviewItem item = new OverviewItem(
-                        o.id(),
                         o.name(),
                         kind(o.kind()),
                         interval(o.interval()),
                         occurrence.dueDate(),
                         occurrence.amount().cents(),
                         status(occurrence))
+                .standingOrderId(o.id())
                 .bookingId(occurrence.bookingId())
                 .bookingError(o.bookingError());
         if (o.toAccountId() != null) {

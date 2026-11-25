@@ -170,7 +170,7 @@ class ReportingBenchmarkIT {
     /** ~10× today's volume: 15 accounts (3 business), ~100 categories, 150k bookings over 16 years. */
     private void seed() {
         dsl.execute(
-                "TRUNCATE savings_plan_etf, standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, booking, wish_item, wishlist_settings, category, account RESTART IDENTITY");
+                "TRUNCATE financing_occurrence, financing_balance_check, financing_extra_payment, financing_terms, financing, savings_plan_etf, standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, booking, wish_item, wishlist_settings, category, account RESTART IDENTITY");
         dsl.execute("SELECT setseed(0.25)");
         dsl.execute("""
                 INSERT INTO account (name, kind, scope, is_top_level)

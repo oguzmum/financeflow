@@ -91,6 +91,9 @@ class ProjectionController implements ProjectionApi {
                     m.endBalance().cents(),
                     m.lowestBalance().cents(),
                     m.lowestDate());
+            if (report.assumedMonths().contains(m.month())) {
+                row.setAssumed(true); // a financing payment under assumed terms (WP-42); absent otherwise
+            }
             if (report.liquid() != null) {
                 row.setLiquid(report.liquid().months().get(i).endBalance().cents());
                 row.setBrokerage(report.brokerage().months().get(i).endBalance().cents());

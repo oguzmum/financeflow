@@ -2,8 +2,10 @@ package financeflow.planning.domain;
 
 import financeflow.ledger.domain.AccountDetails;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Everything the projection page shows (WP-41), computed on request.
@@ -19,6 +21,7 @@ import java.util.Map;
  * @param warnings due dates up to today of orders on the included accounts that aren't booked, oldest first
  * @param standingOrders orders with at least one counted occurrence on the included accounts within the horizon
  * @param futureBookings bookings dated within the horizon that touch the included accounts
+ * @param assumedMonths months with a financing payment on the included accounts under assumed terms (WP-42)
  */
 public record ProjectionReport(
         ProjectionGroup group,
@@ -33,4 +36,5 @@ public record ProjectionReport(
         boolean variableIncluded,
         List<UnbookedOccurrence> warnings,
         int standingOrders,
-        int futureBookings) {}
+        int futureBookings,
+        Set<YearMonth> assumedMonths) {}
