@@ -51,7 +51,8 @@ class RealReportCheckIT {
 
     @Test
     void writeYearReport() throws IOException {
-        dsl.execute("TRUNCATE booking_history, import_source_row, booking, category, account RESTART IDENTITY");
+        dsl.execute(
+                "TRUNCATE standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, booking, category, account RESTART IDENTITY");
         ImportBatch batch = migration.analyze(
                 Files.readAllBytes(Path.of(System.getenv("MM_EXPORT"))),
                 Files.readAllBytes(Path.of(System.getenv("MM_MIGRATION_FILE"))));

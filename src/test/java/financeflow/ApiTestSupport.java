@@ -37,7 +37,8 @@ public abstract class ApiTestSupport {
 
     @BeforeEach
     void emptyLedger() {
-        dsl.execute("TRUNCATE booking_history, import_source_row, booking, category, account RESTART IDENTITY");
+        dsl.execute(
+                "TRUNCATE standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, booking, category, account RESTART IDENTITY");
     }
 
     protected ResultActions get(String url) throws Exception {

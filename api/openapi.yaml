@@ -16,8 +16,9 @@ info:
     - **IDs** are integers (`int64`); the import batch ID is a UUID.
     - **Errors** are Problem Details (RFC 9457, `application/problem+json`, schema `Problem`). `detail` is German text
       for the user; `code` is stable for code and tests (the ledger's rule names, e.g. `CATEGORY_ARCHIVED`).
-    - **Idempotent capture** (QA-12): every create of a booking carries an `Idempotency-Key` header (a UUID, one per
-      capture form). Sending the same key with the same content again returns the existing booking; the same key with
+    - **Idempotent capture** (QA-12): every create of a booking, standing order or amount version carries an
+      `Idempotency-Key` header (a UUID, one per capture form). Sending the same key with the same content again returns
+      the existing booking; the same key with
       different content is `409 CAPTURE_KEY_REUSED`.
     - **Status codes:** `200` read/changed, `201` created, `204` deleted, `400` malformed or invalid input,
       `404` unknown ID, `409` conflicts with the current state (references, closed accounts, reused keys, import
@@ -36,6 +37,8 @@ tags:
     description: Income, expenses, transfers and corrections; capture, edit, delete, list (FR-TX-*)
   - name: reports
     description: Income and expenses views with drill-down (FR-IE-*)
+  - name: standing-orders
+    description: Standing orders and recurring income/expenses, monthly overview (ADR-0009, FR-OV-1, FR-OV-2)
   - name: import
     description: One-time Money Manager migration as an import batch (ADR-0008, FR-IMP-*)
   - name: export
@@ -681,6 +684,288 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  # --- standing orders -------------------------------------------------------------------------------------------------
+
+  /standing-orders:
+    get:
+      tags: [standing-orders]
+      operationId: listStandingOrders
+      summary: All standing orders, ended ones included
+      description: |
+        Sorted by name. With `accountId`, only the orders that book on that account (as source or, for transfers, as
+        target). Ended orders (`ended`) are included, so they can be found again.
+      parameters:
+        - name: accountId
+          in: query
+          schema: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StandingOrderSummary"
+    post:
+      tags: [standing-orders]
+      operationId: createStandingOrder
+      summary: Create a standing order or recurring income/expense (FR-OV-1, FR-OV-2)
+      description: |
+        Idempotent per `Idempotency-Key`. Checked against the same ledger rules as a booking (ADR-0009 §1): accounts and
+        category exist, kind matches, category not archived, no closed account. `bookFrom` is set to today
+        (ADR-0009 §4): due dates before today are shown but never booked. A due date of today is booked right away.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StandingOrderCreate"
+      responses:
+        "201":
+          description: Created, or the order already created with this key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StandingOrder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /standing-orders/overview:
+    get:
+      tags: [standing-orders]
+      operationId: getStandingOrderOverview
+      summary: Monthly overview of one account, computed on request (ADR-0009 §5)
+      description: |
+        Net income − costs − transfers = left, from the orders of `accountId` (income into it, expenses and transfers
+        from it). Each item appears in the month it is actually due, with the amount valid on its due date. Skipped
+        occurrences are listed but count in no sum. Recommendations are displayed only and never part of a sum.
+        Shows what the orders say, also for past months; the booked truth is in the reports.
+      parameters:
+        - name: accountId
+          in: query
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: year
+          in: query
+          description: Default the current year
+          schema: { type: integer, format: int32, minimum: 1900, maximum: 9999 }
+        - name: month
+          in: query
+          description: 1-12, default the current month
+          schema: { type: integer, format: int32, minimum: 1, maximum: 12 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StandingOrderOverview"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /standing-orders/origins:
+    get:
+      tags: [standing-orders]
+      operationId: getBookingOrigins
+      summary: Which standing order produced these bookings
+      description: |
+        For the "Dauerauftrag" badge in the booking list. Bookings not produced by a standing order are left out. The
+        ledger and `GET /bookings` stay unaware of standing orders.
+      parameters:
+        - name: bookingIds
+          in: query
+          required: true
+          style: form
+          explode: true
+          schema:
+            type: array
+            maxItems: 500
+            items: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/BookingOrigin"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /standing-orders/{standingOrderId}:
+    parameters:
+      - $ref: "#/components/parameters/StandingOrderId"
+    get:
+      tags: [standing-orders]
+      operationId: getStandingOrder
+      summary: One order with its amount versions and occurrences (next 3, last 6)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StandingOrder"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      tags: [standing-orders]
+      operationId: updateStandingOrder
+      summary: Replace the editable fields (end date, note)
+      description: |
+        Absent fields are removed (no end date, no note). Kind, accounts, category, interval and day can't be changed:
+        end the order and create a new one (ADR-0009 §1). Bookings already created stay as they are.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StandingOrderUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StandingOrder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+    delete:
+      tags: [standing-orders]
+      operationId: deleteStandingOrder
+      summary: Delete an order that has no bookings
+      description: |
+        An order whose bookings still exist can't be deleted; end it instead (`409 STANDING_ORDER_IN_USE`). Its skipped
+        occurrences and amount versions go with it.
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /standing-orders/{standingOrderId}/end:
+    parameters:
+      - $ref: "#/components/parameters/StandingOrderId"
+    post:
+      tags: [standing-orders]
+      operationId: endStandingOrder
+      summary: End an order on a date (default today)
+      description: The end date is inclusive. Due dates after it don't exist any more; bookings already created stay.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StandingOrderEnd"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StandingOrder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /standing-orders/{standingOrderId}/amounts:
+    parameters:
+      - $ref: "#/components/parameters/StandingOrderId"
+    post:
+      tags: [standing-orders]
+      operationId: addStandingOrderAmount
+      summary: Change the amount from a date on (amount version, ADR-0009 §1)
+      description: |
+        Idempotent per `Idempotency-Key`. Due dates from `validFrom` on use the new amount; bookings already created
+        stay as they are. A version with the same `validFrom` is replaced.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AmountVersion"
+      responses:
+        "201":
+          description: Added (or replaced)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StandingOrder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /standing-orders/{standingOrderId}/occurrences/{dueDate}/skip:
+    parameters:
+      - $ref: "#/components/parameters/StandingOrderId"
+      - name: dueDate
+        in: path
+        required: true
+        schema: { type: string, format: date }
+    put:
+      tags: [standing-orders]
+      operationId: skipOccurrence
+      summary: Mark an occurrence as not executed (ADR-0009 §3)
+      description: |
+        Past or upcoming. If it was already booked, its booking is deleted in the same transaction. It is never booked
+        again. Repeating the call is a no-op.
+      responses:
+        "200":
+          description: Skipped
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Occurrence"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+    delete:
+      tags: [standing-orders]
+      operationId: undoSkipOccurrence
+      summary: Undo a skip
+      description: |
+        A due date up to today is booked right away (amount valid on its due date); a later one is booked by the
+        generator when it is due. If the booking fails a ledger rule, nothing changes (`422`). No-op if not skipped.
+      responses:
+        "200":
+          description: Not skipped any more
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Occurrence"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
 components:
   parameters:
     AccountId:
@@ -695,6 +980,11 @@ components:
       schema: { type: integer, format: int64 }
     BookingId:
       name: bookingId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    StandingOrderId:
+      name: standingOrderId
       in: path
       required: true
       schema: { type: integer, format: int64 }
@@ -829,7 +1119,8 @@ components:
         code:
           description: |
             Stable for code and tests: `VALIDATION`, `NOT_FOUND`, `ACCOUNT_IN_USE`, `CATEGORY_IN_USE`,
-            `IMPORT_BATCH_STATE`, `IMPORT_IN_PROGRESS`, or a ledger rule (`LedgerRuleViolation.Rule`).
+            `IMPORT_BATCH_STATE`, `IMPORT_IN_PROGRESS`, a ledger rule (`LedgerRuleViolation.Rule`) or a planning
+            rule (`StandingOrderRuleViolation.Rule`, e.g. `STANDING_ORDER_IN_USE`).
           type: string
           example: CATEGORY_ARCHIVED
         errors:
@@ -1310,3 +1601,292 @@ components:
           type: integer
           format: int32
         message: { type: string }
+
+    # --- standing orders -------------------------------------------------------------------------------------------
+
+    StandingOrderKind:
+      type: string
+      enum: [income, expense, transfer]
+    StandingOrderInterval:
+      description: Due dates are computed from the anchor date; a missing day becomes the last day of the month
+      type: string
+      enum: [monthly, quarterly, half_yearly, yearly]
+    OccurrenceStatus:
+      description: |
+        `planned` not booked yet; `booked` the booking exists; `skipped` not executed (skipped, or its booking was
+        deleted), counts in no sum; `not_booked` before the order's `bookFrom`, shown but never booked (ADR-0009 §4)
+      type: string
+      enum: [planned, booked, skipped, not_booked]
+    AmountVersion:
+      type: object
+      required: [validFrom, amount]
+      properties:
+        validFrom: { type: string, format: date }
+        amount:
+          description: Positive
+          type: integer
+          format: int64
+          minimum: 1
+    Occurrence:
+      type: object
+      required: [dueDate, amount, status]
+      properties:
+        dueDate: { type: string, format: date }
+        amount:
+          description: Valid on the due date
+          $ref: "#/components/schemas/Cents"
+        status:
+          $ref: "#/components/schemas/OccurrenceStatus"
+        bookingId:
+          description: Set when booked
+          type: integer
+          format: int64
+    StandingOrderCreate:
+      description: |
+        income/expense → `categoryId`; transfer → `toAccountId` (another account). `anchorDate` is the first due date
+        and defines the day (and for yearly the month). `endDate` is inclusive.
+      type: object
+      required: [name, kind, accountId, interval, anchorDate, amount]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        kind:
+          $ref: "#/components/schemas/StandingOrderKind"
+        accountId: { type: integer, format: int64 }
+        toAccountId: { type: integer, format: int64 }
+        categoryId: { type: integer, format: int64 }
+        interval:
+          $ref: "#/components/schemas/StandingOrderInterval"
+        anchorDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        amount:
+          description: Positive; the first amount version, valid from `anchorDate`
+          type: integer
+          format: int64
+          minimum: 1
+        note: { type: string, maxLength: 200 }
+    StandingOrderUpdate:
+      type: object
+      properties:
+        endDate: { type: string, format: date }
+        note: { type: string, maxLength: 200 }
+    StandingOrderEnd:
+      type: object
+      properties:
+        endDate:
+          description: Last due date that still counts (inclusive), default today
+          type: string
+          format: date
+    StandingOrderSummary:
+      type: object
+      required: [id, name, kind, account, interval, anchorDate, ended, currentAmount]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string, example: Miete }
+        kind:
+          $ref: "#/components/schemas/StandingOrderKind"
+        account:
+          description: The account (the source for a transfer)
+          $ref: "#/components/schemas/AccountRef"
+        toAccount:
+          description: Transfers only
+          $ref: "#/components/schemas/AccountRef"
+        category:
+          description: Income and expenses only
+          $ref: "#/components/schemas/CategoryRef"
+        interval:
+          $ref: "#/components/schemas/StandingOrderInterval"
+        anchorDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        ended:
+          description: The end date is before today
+          type: boolean
+        currentAmount:
+          description: Valid today (before the start, the first amount)
+          $ref: "#/components/schemas/Cents"
+        bookingError:
+          description: |
+            German message of the last failed booking (a ledger rule, e.g. account closed, ADR-0009 §3). Absent once
+            booking works again; the generator retries on every run.
+          type: string
+    StandingOrder:
+      type: object
+      required: [id, name, kind, account, interval, anchorDate, bookFrom, ended, currentAmount, amounts, upcoming, recent]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string, example: Miete }
+        kind:
+          $ref: "#/components/schemas/StandingOrderKind"
+        account:
+          $ref: "#/components/schemas/AccountRef"
+        toAccount:
+          $ref: "#/components/schemas/AccountRef"
+        category:
+          $ref: "#/components/schemas/CategoryRef"
+        interval:
+          $ref: "#/components/schemas/StandingOrderInterval"
+        anchorDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        bookFrom:
+          description: Due dates before it are never booked (ADR-0009 §4)
+          type: string
+          format: date
+        note: { type: string, example: Wohnung Lindenstraße }
+        ended: { type: boolean }
+        currentAmount:
+          $ref: "#/components/schemas/Cents"
+        bookingError: { type: string }
+        amounts:
+          description: Amount versions, oldest first
+          type: array
+          items:
+            $ref: "#/components/schemas/AmountVersion"
+        upcoming:
+          description: The next 3 due dates after today, oldest first
+          type: array
+          items:
+            $ref: "#/components/schemas/Occurrence"
+        recent:
+          description: The last 6 due dates up to today, newest first
+          type: array
+          items:
+            $ref: "#/components/schemas/Occurrence"
+    StandingOrderOverview:
+      type: object
+      required: [accountId, year, month, income, costs, transfers, left, recommendations, plannedChanges, errors]
+      properties:
+        accountId: { type: integer, format: int64 }
+        year: { type: integer, format: int32 }
+        month: { type: integer, format: int32 }
+        income:
+          description: Net income into the account
+          $ref: "#/components/schemas/OverviewSection"
+        costs:
+          description: Expenses from the account
+          $ref: "#/components/schemas/OverviewSection"
+        transfers:
+          description: Transfers from the account to other accounts
+          $ref: "#/components/schemas/OverviewSection"
+        left:
+          description: Signed; income − costs − transfers
+          $ref: "#/components/schemas/Cents"
+        recommendations:
+          description: One per account that the account transfers to and that pays expense orders; display only
+          type: array
+          items:
+            $ref: "#/components/schemas/TransferRecommendation"
+        plannedChanges:
+          description: Amount versions with `validFrom` after today, of the account's orders that haven't ended by then
+          type: array
+          items:
+            $ref: "#/components/schemas/PlannedAmountChange"
+        errors:
+          description: The account's orders whose last booking failed
+          type: array
+          items:
+            $ref: "#/components/schemas/StandingOrderError"
+    OverviewSection:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          description: By due date, then name
+          type: array
+          items:
+            $ref: "#/components/schemas/OverviewItem"
+        total:
+          description: Sum of the items that aren't skipped
+          $ref: "#/components/schemas/Cents"
+    OverviewItem:
+      type: object
+      required: [standingOrderId, name, kind, interval, dueDate, amount, status]
+      properties:
+        standingOrderId: { type: integer, format: int64 }
+        name: { type: string }
+        kind:
+          $ref: "#/components/schemas/StandingOrderKind"
+        interval:
+          $ref: "#/components/schemas/StandingOrderInterval"
+        dueDate: { type: string, format: date }
+        amount:
+          description: Valid on the due date
+          $ref: "#/components/schemas/Cents"
+        status:
+          $ref: "#/components/schemas/OccurrenceStatus"
+        bookingId: { type: integer, format: int64 }
+        category:
+          $ref: "#/components/schemas/CategoryRef"
+        toAccount:
+          $ref: "#/components/schemas/AccountRef"
+        nextAmountChange:
+          description: The next amount version after the due date, as a hint
+          $ref: "#/components/schemas/AmountVersion"
+        recommendedAmount:
+          description: Transfers only, if the target account has a recommendation; display only, never summed
+          $ref: "#/components/schemas/Cents"
+        bookingError: { type: string }
+    TransferRecommendation:
+      description: |
+        Recommended monthly transfer into `account` = Σ over the expense orders paid from it of (amount × occurrences
+        per year) / 12, with the amounts valid today, rounded to the cent. Display only (ADR-0009 §5).
+      type: object
+      required: [account, recommendedMonthly, actualMonthly, yearlyTotal, paidFrom]
+      properties:
+        account:
+          $ref: "#/components/schemas/AccountRef"
+        recommendedMonthly:
+          $ref: "#/components/schemas/Cents"
+        actualMonthly:
+          description: What the transfer orders into it actually move per month (amount × occurrences per year / 12)
+          $ref: "#/components/schemas/Cents"
+        yearlyTotal:
+          description: Sum per year of the expense orders paid from it
+          $ref: "#/components/schemas/Cents"
+        paidFrom:
+          description: The expense orders paid from it, by name
+          type: array
+          items:
+            $ref: "#/components/schemas/PaidFromItem"
+    PaidFromItem:
+      type: object
+      required: [standingOrderId, name, interval, amount, yearlyAmount]
+      properties:
+        standingOrderId: { type: integer, format: int64 }
+        name: { type: string }
+        interval:
+          $ref: "#/components/schemas/StandingOrderInterval"
+        amount:
+          $ref: "#/components/schemas/Cents"
+        yearlyAmount:
+          $ref: "#/components/schemas/Cents"
+        nextDueDate:
+          description: Absent if there is none
+          type: string
+          format: date
+    PlannedAmountChange:
+      type: object
+      required: [standingOrderId, name, validFrom, amount, previousAmount]
+      properties:
+        standingOrderId: { type: integer, format: int64 }
+        name: { type: string }
+        validFrom: { type: string, format: date }
+        amount:
+          $ref: "#/components/schemas/Cents"
+        previousAmount:
+          $ref: "#/components/schemas/Cents"
+    StandingOrderError:
+      type: object
+      required: [standingOrderId, name, message]
+      properties:
+        standingOrderId: { type: integer, format: int64 }
+        name: { type: string }
+        message:
+          description: German, for the user
+          type: string
+    BookingOrigin:
+      type: object
+      required: [bookingId, standingOrderId, standingOrderName, dueDate]
+      properties:
+        bookingId: { type: integer, format: int64 }
+        standingOrderId: { type: integer, format: int64 }
+        standingOrderName: { type: string }
+        dueDate: { type: string, format: date }
