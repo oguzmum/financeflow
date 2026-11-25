@@ -1351,3 +1351,220 @@
 .app-export__button {
   align-self: flex-start;
 }
+
+/* ---------- Savings plan (WP-46) ---------- */
+.app-sp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.app-sp-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.app-sp-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+}
+.app-sp-rate {
+  max-width: 320px;
+}
+.app-sp-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.app-sp-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.app-sp-meter {
+  height: 24px;
+  border-radius: var(--radius-md);
+}
+.app-sp-meter > i + i {
+  border-left: 2px solid var(--surface);
+}
+.app-sp-zero td {
+  color: var(--ink-muted);
+}
+.app-sp-danger {
+  color: var(--danger);
+}
+.app-sp-sumrow {
+  background: var(--surface-sunken);
+}
+.app-sp-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.app-sp-edit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+.app-sp-edit-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 104px auto;
+  grid-template-areas:
+    "move name percent remove"
+    "move isin status status"
+    "move note note note";
+  gap: var(--space-2);
+  align-items: end;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+.app-sp-move {
+  grid-area: move;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+}
+.app-sp-move .ff-btn {
+  min-height: 32px;
+  padding: 0 var(--space-2);
+}
+.app-sp-remove {
+  min-height: 44px;
+  padding: 0 var(--space-2);
+}
+.app-sp-move svg,
+.app-sp-remove svg,
+.app-sp-chip__remove svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.app-sp-name {
+  grid-area: name;
+}
+.app-sp-isin {
+  grid-area: isin;
+}
+.app-sp-status {
+  grid-area: status;
+}
+.app-sp-percent {
+  grid-area: percent;
+}
+.app-sp-note {
+  grid-area: note;
+}
+.app-sp-remove {
+  grid-area: remove;
+}
+@media (min-width: 1100px) {
+  .app-sp-edit-row {
+    grid-template-columns: auto minmax(0, 2fr) minmax(0, 1.2fr) 130px 110px minmax(0, 1.5fr) auto;
+    grid-template-areas: "move name isin status percent note remove";
+  }
+}
+.app-sp-sum {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+.app-sp-sum--problem {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+.app-sp-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  align-items: flex-start;
+}
+.app-sp-start {
+  flex: 1 1 160px;
+  max-width: 240px;
+}
+.app-sp-return {
+  flex: 1 1 110px;
+  max-width: 160px;
+}
+.app-sp-rates {
+  flex: 1 1 260px;
+}
+.app-sp-chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 40px;
+}
+.app-sp-chip {
+  font-size: 13px;
+  padding: 4px 6px 4px 10px;
+  gap: 6px;
+}
+.app-sp-chip__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.app-sp-chip__remove:hover {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.app-sp-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: flex-end;
+  margin-top: var(--space-2);
+}
+.app-sp-end .ff-amount {
+  font-weight: 600;
+}
+.app-sp-gain.ff-amount--neutral {
+  color: var(--income);
+}
+.app-sp-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.app-sp-chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.app-sp-area-gain {
+  fill: var(--accent-soft);
+}
+.app-sp-area-paid {
+  fill: var(--surface-sunken);
+}

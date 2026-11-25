@@ -13,6 +13,7 @@ export const ROUTES = {
   migration: "/migration",
   export: "/export",
   more: "/mehr",
+  savingsPlan: "/sparplan",
 } as const;
 
 /** Desktop sidebar: daily screens on top, master data and migration under "Verwaltung" (WP-18). */
@@ -21,6 +22,12 @@ export const SIDEBAR_MAIN: readonly NavItem[] = [
   { to: ROUTES.bookings, label: "Buchungen", icon: "bookings" },
   { to: ROUTES.expenses, label: "Ausgaben", icon: "expenses" },
   { to: ROUTES.income, label: "Einnahmen", icon: "income" },
+  { to: ROUTES.savingsPlan, label: "Sparplan", icon: "savings" },
+];
+
+/** Planning screens; on phones reached through "Mehr" (WP-46). */
+export const PLANNING: readonly NavItem[] = [
+  { to: ROUTES.savingsPlan, label: "Sparplan", icon: "savings" },
 ];
 
 export const SIDEBAR_ADMIN: readonly NavItem[] = [
@@ -47,7 +54,14 @@ export const BOTTOM_TABS: readonly (NavItem & { activeFor: readonly string[] })[
     to: ROUTES.more,
     label: "Mehr",
     icon: "more",
-    activeFor: [ROUTES.more, ROUTES.accounts, ROUTES.categories, ROUTES.migration, ROUTES.export],
+    activeFor: [
+      ROUTES.more,
+      ROUTES.accounts,
+      ROUTES.categories,
+      ROUTES.migration,
+      ROUTES.export,
+      ROUTES.savingsPlan,
+    ],
   },
 ];
 

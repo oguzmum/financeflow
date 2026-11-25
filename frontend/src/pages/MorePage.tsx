@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import { VersionInfo } from "../app/AppShell";
 import { BackupDetails } from "../app/backup";
-import { type NavItem, ROUTES, SIDEBAR_ADMIN } from "../app/navigation";
+import { type NavItem, PLANNING, ROUTES, SIDEBAR_ADMIN } from "../app/navigation";
 import { Icon, PageHeader } from "../components";
 
 const EVALUATION: readonly NavItem[] = [
@@ -34,6 +34,7 @@ export function MorePage() {
     <>
       <PageHeader title="Mehr" />
       <LinkList title="Auswertung" items={EVALUATION} />
+      <LinkList title="Planung" items={PLANNING} />
       <LinkList title="Verwaltung" items={SIDEBAR_ADMIN} />
       <BackupDetails />
       <VersionInfo />

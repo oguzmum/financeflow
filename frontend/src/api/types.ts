@@ -25,6 +25,14 @@ export type ImportProblem = Schemas["ImportProblem"];
 export type ImportProblemType = ImportProblem["type"];
 export type Problem = Schemas["Problem"];
 export type Scope = Schemas["Scope"];
+export type EtfStatus = Schemas["EtfStatus"];
+export type SavingsPlan = Schemas["SavingsPlan"];
+export type SavingsPlanEtf = Schemas["SavingsPlanEtf"];
+export type SavingsPlanEtfInput = Schemas["SavingsPlanEtfInput"];
+export type SavingsPlanAllocation = Schemas["SavingsPlanAllocation"];
+export type CompoundInterest = Schemas["CompoundInterest"];
+export type CompoundResult = Schemas["CompoundResult"];
+export type CompoundValue = Schemas["CompoundValue"];
 
 /** The kinds the capture form offers; corrections are created on the account screen only (WP-18). */
 export type CaptureKind = Exclude<BookingKind, "correction">;
