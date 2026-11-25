@@ -12,6 +12,8 @@ import { OverviewPage } from "./features/reports/OverviewPage";
 import { ReportPage } from "./features/reports/ReportPage";
 import { StandingOrderDetailPage } from "./features/standing-orders/StandingOrderDetailPage";
 import { StandingOrdersPage } from "./features/standing-orders/StandingOrdersPage";
+import { StatisticsPage } from "./features/statistics/StatisticsPage";
+import { WishlistPage } from "./features/wishlist/WishlistPage";
 
 const route = (path: string) => path.slice(1);
 
@@ -26,12 +28,14 @@ export function App() {
           element={<ReportPage key="expense" kind="expense" />}
         />
         <Route path={route(ROUTES.income)} element={<ReportPage key="income" kind="income" />} />
+        <Route path={route(ROUTES.statistics)} element={<StatisticsPage />} />
         <Route path={route(ROUTES.accounts)} element={<AccountsPage />} />
         <Route path={route(ROUTES.categories)} element={<CategoriesPage />} />
         <Route path={route(ROUTES.migration)} element={<MigrationPage />} />
         <Route path={route(ROUTES.export)} element={<ExportPage />} />
         <Route path={route(ROUTES.standingOrders)} element={<StandingOrdersPage />} />
         <Route path={`${route(ROUTES.standingOrders)}/:id`} element={<StandingOrderDetailPage />} />
+        <Route path={route(ROUTES.wishlist)} element={<WishlistPage />} />
         <Route path={route(ROUTES.more)} element={<MorePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

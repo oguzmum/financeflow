@@ -21,7 +21,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * Base for the API integration tests (WP-27): the whole app with a real PostgreSQL, requests through MockMvc against
- * the contract ({@code api/openapi.yaml}). Every test starts with an empty ledger.
+ * the contract ({@code api/openapi.yaml}). Every test starts with an empty ledger and wishlist (default settings).
  */
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
@@ -38,7 +38,8 @@ public abstract class ApiTestSupport {
     @BeforeEach
     void emptyLedger() {
         dsl.execute(
-                "TRUNCATE standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, booking, category, account RESTART IDENTITY");
+                "TRUNCATE standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, booking, wish_item, wishlist_settings, category, account RESTART IDENTITY");
+        dsl.execute("INSERT INTO wishlist_settings DEFAULT VALUES"); // the one row the migration creates
     }
 
     protected ResultActions get(String url) throws Exception {

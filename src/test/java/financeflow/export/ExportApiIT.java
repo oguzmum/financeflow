@@ -65,13 +65,30 @@ class ExportApiIT extends ApiTestSupport {
         post("/api/accounts/" + giro + "/balance-corrections", UUID.randomUUID(), """
                 {"date": "2025-03-31", "realBalance": 100000, "note": "Kontoauszug"}""")
                 .andExpect(status().isOk());
+
+        // Wishlist (WP-48): every status, optional fields, the settings with a planned category
+        post("/api/wishlist/items", """
+                {"name": "Fahrrad", "price": 120000, "expectedPrice": 90000, "addedOn": "2025-06-01",
+                 "reason": "Pendeln", "priority": "high", "url": "https://example.org/rad",
+                 "note": %s}""".formatted(json.writeValueAsString(TRICKY_NOTE)))
+                .andExpect(status().isCreated());
+        long lampe = id(post("/api/wishlist/items", """
+                {"name": "Lampe", "price": 4999, "addedOn": "2025-01-10", "excludeFromExpenses": true}"""));
+        post("/api/wishlist/items/" + lampe + "/buy", """
+                {"paidPrice": 3999, "closedOn": "2025-02-01"}""").andExpect(status().isOk());
+        long tasse = id(post("/api/wishlist/items", """
+                {"name": "Tasse", "price": 1500, "addedOn": "2025-01-10", "priority": "low"}"""));
+        post("/api/wishlist/items/" + tasse + "/drop", """
+                {"closedOn": "2025-03-01", "dropReason": "brauche ich nicht"}""").andExpect(status().isOk());
+        put("/api/wishlist/settings", """
+                {"noticeDays": 30, "longDays": 200, "plannedCategoryId": %d}""".formatted(essen)).andExpect(status().isOk());
     }
 
     @Test
     void jsonHoldsEverythingParentsFirst() throws Exception {
         get("/api/export/json")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.formatVersion").value(1))
+                .andExpect(jsonPath("$.formatVersion").value(2))
                 .andExpect(jsonPath("$.exportedAt").isString())
                 .andExpect(jsonPath("$.accounts.length()").value(4))
                 .andExpect(jsonPath("$.accounts[3].name").value("Tagesgeld"))
@@ -92,7 +109,16 @@ class ExportApiIT extends ApiTestSupport {
                         .value("decrease"))
                 .andExpect(
                         jsonPath("$.bookings[?(@.kind == 'correction')].amount").value(18_267))
-                .andExpect(jsonPath("$.bookings[?(@.amount == 1234)].note").value(TRICKY_NOTE));
+                .andExpect(jsonPath("$.bookings[?(@.amount == 1234)].note").value(TRICKY_NOTE))
+                .andExpect(jsonPath("$.wishItems.length()").value(3))
+                .andExpect(jsonPath("$.wishItems[0].expectedPrice").value(90_000))
+                .andExpect(jsonPath("$.wishItems[0].note").value(TRICKY_NOTE))
+                .andExpect(jsonPath("$.wishItems[1].status").value("bought"))
+                .andExpect(jsonPath("$.wishItems[1].paidPrice").value(3_999))
+                .andExpect(jsonPath("$.wishItems[1].excludeFromExpenses").value(true))
+                .andExpect(jsonPath("$.wishItems[2].dropReason").value("brauche ich nicht"))
+                .andExpect(jsonPath("$.wishlistSettings.noticeDays").value(30))
+                .andExpect(jsonPath("$.wishlistSettings.plannedCategoryId").isNumber());
     }
 
     @Test
@@ -105,7 +131,13 @@ class ExportApiIT extends ApiTestSupport {
                 .getResponse()
                 .getContentAsByteArray();
         Map<String, byte[]> files = unzip(zip);
-        assertThat(files).containsOnlyKeys(CsvExport.ACCOUNTS, CsvExport.CATEGORIES, CsvExport.BOOKINGS);
+        assertThat(files)
+                .containsOnlyKeys(
+                        CsvExport.ACCOUNTS,
+                        CsvExport.CATEGORIES,
+                        CsvExport.BOOKINGS,
+                        CsvExport.WISH_ITEMS,
+                        CsvExport.WISHLIST_SETTINGS);
 
         byte[] bookings = files.get(CsvExport.BOOKINGS);
         assertThat(bookings).startsWith(0xEF, 0xBB, 0xBF);
@@ -119,11 +151,14 @@ class ExportApiIT extends ApiTestSupport {
         for (var file : List.of(
                 Map.entry(CsvExport.ACCOUNTS, "accounts"),
                 Map.entry(CsvExport.CATEGORIES, "categories"),
-                Map.entry(CsvExport.BOOKINGS, "bookings"))) {
+                Map.entry(CsvExport.BOOKINGS, "bookings"),
+                Map.entry(CsvExport.WISH_ITEMS, "wishItems"),
+                Map.entry(CsvExport.WISHLIST_SETTINGS, "wishlistSettings"))) {
             List<List<String>> rows = parse(new String(files.get(file.getKey()), StandardCharsets.UTF_8));
             List<String> header = rows.getFirst();
             assertThat(header).isEqualTo(CsvExport.header(file.getKey()));
-            JsonNode items = export.get(file.getValue());
+            JsonNode node = export.get(file.getValue());
+            JsonNode items = node.isArray() ? node : json.createArrayNode().add(node);
             assertThat(rows).hasSize(items.size() + 1);
             for (int i = 0; i < items.size(); i++) {
                 assertThat(fromCsv(header, rows.get(i + 1)))
@@ -140,7 +175,7 @@ class ExportApiIT extends ApiTestSupport {
         String reportBefore = body(get("/api/reports/expense/2025?scope=private"));
 
         dsl.execute(
-                "TRUNCATE standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, booking, category, account RESTART IDENTITY");
+                "TRUNCATE standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, booking, wish_item, wishlist_settings, category, account RESTART IDENTITY");
         rebuild(before);
 
         JsonNode after = exportJson();
@@ -216,7 +251,41 @@ class ExportApiIT extends ApiTestSupport {
                     OffsetDateTime.parse(b.get("createdAt").asString()),
                     OffsetDateTime.parse(b.get("updatedAt").asString()));
         }
-        for (String table : List.of("account", "category", "booking")) {
+        for (JsonNode w : export.get("wishItems")) {
+            dsl.execute(
+                    """
+                    INSERT INTO wish_item (id, name, price, expected_price, added_on, reason, priority, url, note,
+                                           exclude_from_expenses, status, closed_on, paid_price, drop_reason,
+                                           created_at, updated_at)
+                    OVERRIDING SYSTEM VALUE VALUES (?, ?, ?, ?, ?::date, ?, ?, ?, ?, ?, ?, ?::date, ?, ?,
+                                                    ?::timestamptz, ?::timestamptz)""",
+                    w.get("id").asLong(),
+                    w.get("name").asString(),
+                    w.get("price").asLong(),
+                    longOrNull(w, "expectedPrice"),
+                    LocalDate.parse(w.get("addedOn").asString()),
+                    textOrNull(w, "reason"),
+                    w.get("priority").asString(),
+                    textOrNull(w, "url"),
+                    textOrNull(w, "note"),
+                    w.get("excludeFromExpenses").asBoolean(),
+                    w.get("status").asString(),
+                    w.has("closedOn") ? LocalDate.parse(w.get("closedOn").asString()) : null,
+                    longOrNull(w, "paidPrice"),
+                    textOrNull(w, "dropReason"),
+                    OffsetDateTime.parse(w.get("createdAt").asString()),
+                    OffsetDateTime.parse(w.get("updatedAt").asString()));
+        }
+        JsonNode settings = export.get("wishlistSettings");
+        dsl.execute(
+                """
+                INSERT INTO wishlist_settings (id, notice_days, long_days, planned_category_id, updated_at)
+                VALUES (1, ?, ?, ?, ?::timestamptz)""",
+                settings.get("noticeDays").asInt(),
+                settings.get("longDays").asInt(),
+                longOrNull(settings, "plannedCategoryId"),
+                OffsetDateTime.parse(settings.get("updatedAt").asString()));
+        for (String table : List.of("account", "category", "booking", "wish_item")) {
             dsl.execute("SELECT setval(pg_get_serial_sequence('%1$s', 'id'), coalesce(max(id), 0) + 1, false) FROM %1$s"
                     .formatted(table));
         }
@@ -252,12 +321,12 @@ class ExportApiIT extends ApiTestSupport {
             values.put(
                     name,
                     switch (name) {
-                        case "amount" ->
+                        case "amount", "price", "expectedPrice", "paidPrice" ->
                             new BigDecimal(value.replace(',', '.'))
                                     .movePointRight(2)
                                     .toBigIntegerExact()
                                     .toString();
-                        case "date", "closedOn" ->
+                        case "date", "closedOn", "addedOn" ->
                             LocalDate.parse(value, GERMAN_DATE).toString();
                         case "createdAt", "updatedAt" ->
                             OffsetDateTime.parse(value).toInstant().toString();

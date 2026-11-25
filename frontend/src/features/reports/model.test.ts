@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EXPENSES, INCOME, amounts } from "./fixtures";
+import { EXPENSES, INCOME, amounts, withPlanned } from "./fixtures";
 import {
   axisTicks,
   biggestMain,
@@ -9,6 +9,7 @@ import {
   foldableMains,
   formatAxis,
   formatMatrix,
+  includesPlanned,
   initialMonth,
   matrixLines,
   monthResults,
@@ -105,8 +106,14 @@ describe("overview figures", () => {
   it("computes income, expenses and result per month", () => {
     const months = monthResults(INCOME, EXPENSES);
     expect(months).toHaveLength(12);
-    expect(months[0]).toEqual({ month: 1, income: 250000, expense: 112000, result: 138000 });
-    expect(months[11]).toEqual({ month: 12, income: 0, expense: 0, result: 0 });
+    expect(months[0]).toEqual({
+      month: 1,
+      income: 250000,
+      expense: 112000,
+      result: 138000,
+      planned: 0,
+    });
+    expect(months[11]).toEqual({ month: 12, income: 0, expense: 0, result: 0, planned: 0 });
   });
 
   it("splits fixed and variable for the year or a month", () => {
@@ -140,5 +147,49 @@ describe("chart axis", () => {
     expect(axisTicks(250000)).toEqual([0, 80000, 160000, 240000, 320000]);
     expect(axisTicks(0)).toEqual([0, 25000, 50000, 75000, 100000]);
     expect(formatAxis(300000)).toBe("3.000");
+  });
+});
+
+describe("planned wishlist line (WP-48)", () => {
+  const report = withPlanned(3);
+  const planned = report.planned!;
+
+  it("puts the planned row last in its main and marks the totals that include it", () => {
+    const lines = matrixLines(report, new Set());
+    expect(lines.map((line) => [line.type, line.label, line.plannedMonth])).toEqual([
+      ["group", "Fixkosten", undefined],
+      ["main", "Wohnen", undefined],
+      ["group", "Variable Ausgaben", 3],
+      ["main", "Lebensmittel", 3],
+      ["sub", "Supermarkt", undefined],
+      ["sub", "Bäckerei", undefined],
+      ["sub", "(ohne Unterkategorie)", undefined],
+      ["planned", "Wunschliste (geplant)", 3],
+      ["total", "Summe Ausgaben", 3],
+    ]);
+    const row = lines.find((line) => line.type === "planned")!;
+    expect(row.key).toBe("p-11");
+    expect(row.cell).toMatchObject({ categoryId: 11, planned: true });
+    expect(cellKey({ ...row.cell, month: 3 })).toBe("p:3:::11");
+  });
+
+  it("knows which cells include the planned amount", () => {
+    expect(includesPlanned(planned, { month: 3 })).toBe(true);
+    expect(includesPlanned(planned, {})).toBe(true);
+    expect(includesPlanned(planned, { month: 2 })).toBe(false);
+    expect(includesPlanned(planned, { costType: "variable" })).toBe(true);
+    expect(includesPlanned(planned, { costType: "fixed" })).toBe(false);
+    expect(includesPlanned(planned, { mainCategoryId: 10, month: 3 })).toBe(true);
+    expect(includesPlanned(planned, { mainCategoryId: 20 })).toBe(false);
+    // The category's own row is bookings only
+    expect(includesPlanned(planned, { categoryId: 11, month: 3 })).toBe(false);
+    expect(includesPlanned(planned, { categoryId: 11, month: 3, planned: true })).toBe(true);
+    expect(includesPlanned(undefined, {})).toBe(false);
+  });
+
+  it("reports the planned part of the month's expenses", () => {
+    const months = monthResults(INCOME, report);
+    expect(months[2]).toMatchObject({ expense: 81500 + 42000, planned: 42000 });
+    expect(months[1]!.planned).toBe(0);
   });
 });

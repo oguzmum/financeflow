@@ -98,3 +98,52 @@ export function emptyReport(
 ): YearReport {
   return { year, kind, scope, groups: [], total: amounts() };
 }
+
+/**
+ * WP-48: `EXPENSES` with the planned wishlist line (420,00 € in March under Lebensmittel › Supermarkt): one extra row
+ * flagged `planned` as the last row of Lebensmittel, counted into its main, the variable group and the total.
+ */
+export function withPlanned(month = 3): YearReport {
+  const plannedAmounts = amounts(
+    ...Array.from({ length: 12 }, (_, i) => (i + 1 === month ? 42000 : 0)),
+  );
+  const plannedGroceries = add(groceries, plannedAmounts);
+  return {
+    ...EXPENSES,
+    groups: [
+      EXPENSES.groups[0]!,
+      {
+        costType: "variable",
+        mains: [
+          {
+            ...EXPENSES.groups[1]!.mains[0]!,
+            rows: [
+              ...EXPENSES.groups[1]!.mains[0]!.rows,
+              {
+                categoryId: 11,
+                name: "Wunschliste (geplant)",
+                archived: false,
+                amounts: plannedAmounts,
+                planned: true,
+              },
+            ],
+            subtotal: plannedGroceries,
+          },
+        ],
+        subtotal: plannedGroceries,
+      },
+    ],
+    total: add(rent, plannedGroceries),
+    planned: {
+      categoryId: 11,
+      mainCategoryId: 10,
+      costType: "variable",
+      month,
+      amount: 42000,
+      items: [
+        { id: 1, name: "Fahrradhelm", countedPrice: 12000 },
+        { id: 2, name: "Kaffeemühle", countedPrice: 30000 },
+      ],
+    },
+  };
+}

@@ -37,12 +37,16 @@ tags:
     description: Income, expenses, transfers and corrections; capture, edit, delete, list (FR-TX-*)
   - name: reports
     description: Income and expenses views with drill-down (FR-IE-*)
+  - name: statistics
+    description: Year comparison, shares, averages, savings rate and trends, computed from the bookings (FR-IE-6)
   - name: standing-orders
     description: Standing orders and recurring income/expenses, monthly overview (ADR-0009, FR-OV-1, FR-OV-2)
   - name: import
     description: One-time Money Manager migration as an import batch (ADR-0008, FR-IMP-*)
   - name: export
     description: Full data export in open formats (FR-X-4); the format is described in docs/export/export-format.md
+  - name: wishlist
+    description: Wishlist with history and the planned wishlist expense (FR-WL-*, WP-48)
 
 paths:
   /system/info:
@@ -495,6 +499,19 @@ paths:
         Month × category with subtotals per main category and (expenses) per cost type, monthly totals and the year
         total. Transfers and corrections never count (FR-IE-5); private and business are separate (FR-ACC-5). A year
         without data returns the empty layout with zeros.
+
+        **Planned wishlist line (WP-48):** with `includePlanned` (default `true`), the expenses of the **current year,
+        private scope** get one extra row flagged `planned: true` ("Wunschliste (geplant)") as the last row of the
+        main category of the chosen wishlist category, with a value only in the current month: the counted prices of
+        the open wishes not excluded from expenses. It counts into the main category, cost type, monthly and year
+        totals, and `planned` describes it (for marking and the drill-down). Only when a category is chosen in the
+        wishlist settings and the sum is > 0; never for income, the business scope or other years. With
+        `includePlanned=false` every value is a sum of bookings.
+      parameters:
+        - name: includePlanned
+          in: query
+          description: Add the planned wishlist line (expenses, current year, private only)
+          schema: { type: boolean, default: true }
       responses:
         "200":
           description: OK
@@ -532,6 +549,12 @@ paths:
         - name: categoryId
           in: query
           schema: { type: integer, format: int64 }
+        - name: until
+          in: query
+          description: |
+            Only bookings up to and including this date. The statistics count the running year up to today
+            (`cutoff`); their drill-down passes it, so the bookings add up to the shown value.
+          schema: { type: string, format: date }
       responses:
         "200":
           description: OK
@@ -544,6 +567,99 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
 
+  # --- statistics ------------------------------------------------------------------------------------------------------
+
+  /statistics/year:
+    get:
+      tags: [statistics]
+      operationId: getYearStatistics
+      summary: Year Y against Y−1, shares and averages of one kind (FR-IE-6)
+      description: |
+        Same base rules as the year matrix (only income and expense, scopes apart, current category tree), plus:
+        bookings dated after today (`Europe/Berlin`) don't count. If `year` is the current year it counts up to
+        today (`current`, `cutoff`) and is compared with the whole previous year, without extrapolation. The key
+        figures cover both kinds; comparison, monthly totals and shares the requested `kind`. `400` for a year
+        without data (see `/reports/years`).
+      parameters:
+        - name: kind
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/ReportKind"
+        - $ref: "#/components/parameters/Scope"
+        - name: year
+          in: query
+          required: true
+          schema: { type: integer, format: int32, minimum: 1900, maximum: 9999 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/YearStatistics"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /statistics/trend:
+    get:
+      tags: [statistics]
+      operationId: getTrendStatistics
+      summary: Monthly sums of one category or a whole kind with the moving 12-month average (FR-IE-6)
+      description: |
+        One row per month from the start of the range (never before the scope's first booking) to the current
+        month. `movingAverage` is the mean of the month and the 11 before it, also when those lie before the range;
+        absent while there are fewer than 12 months of history and for the running month. `400` for an unknown
+        category, a category of the other kind or an unknown range.
+      parameters:
+        - name: kind
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/ReportKind"
+        - $ref: "#/components/parameters/Scope"
+        - name: category
+          in: query
+          required: true
+          description: A main or subcategory ID of the kind, or `all`
+          schema: { type: string, example: all }
+        - name: range
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/TrendRange"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrendStatistics"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /statistics/savings-rate:
+    get:
+      tags: [statistics]
+      operationId: getSavingsRates
+      summary: Income, expenses, result and savings rate per year with data, newest first (FR-IE-6)
+      description: |
+        Rate = (income − expenses) ÷ income; absent when income is not positive. The current year counts up to
+        today and is marked `current`. For the business scope the same figure is the "Ergebnisquote".
+      parameters:
+        - $ref: "#/components/parameters/Scope"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SavingsRateYear"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
   # --- export ----------------------------------------------------------------------------------------------------------
 
   /export/json:
@@ -552,9 +668,9 @@ paths:
       operationId: exportJson
       summary: Everything as one JSON document (FR-X-4)
       description: |
-        Accounts, categories and bookings as stored, read in one consistent snapshot. Enough to rebuild all data in an
-        empty instance (IDs, parents, closed and archived flags, cost types, every booking). Not a backup replacement:
-        no change history, no import lineage.
+        Accounts, categories, bookings, wishes and the wishlist settings as stored, read in one consistent snapshot.
+        Enough to rebuild all data in an empty instance (IDs, parents, closed and archived flags, cost types, every
+        booking, every wish of every status). Not a backup replacement: no change history, no import lineage.
       responses:
         "200":
           description: OK
@@ -569,7 +685,7 @@ paths:
       operationId: exportCsv
       summary: The same data as CSV files for German Excel, in one ZIP (FR-X-4)
       description: |
-        `accounts.csv`, `categories.csv`, `bookings.csv`: UTF-8 with BOM, `;` as separator, CRLF, amounts in euros with
+        `accounts.csv`, `categories.csv`, `bookings.csv`, `wish_items.csv`, `wishlist_settings.csv`: UTF-8 with BOM, `;` as separator, CRLF, amounts in euros with
         a decimal comma, dates `TT.MM.JJJJ`. Same snapshot and columns as the JSON export.
       responses:
         "200":
@@ -579,6 +695,209 @@ paths:
               schema:
                 type: string
                 format: binary
+
+  # --- wishlist --------------------------------------------------------------------------------------------------------
+
+  /wishlist/settings:
+    get:
+      tags: [wishlist]
+      operationId: getWishlistSettings
+      summary: Highlight thresholds and the category of the planned line
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WishlistSettings"
+    put:
+      tags: [wishlist]
+      operationId: updateWishlistSettings
+      summary: Replace the wishlist settings
+      description: |
+        `longDays` must be greater than `noticeDays`; `plannedCategoryId` must be an expense category (main or sub,
+        archived is fine), else `422 WISHLIST_SETTINGS_INVALID`. Deleting that category later clears it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WishlistSettings"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WishlistSettings"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /wishlist/items:
+    get:
+      tags: [wishlist]
+      operationId: listWishItems
+      summary: The wishes of one status with age, highlight and counted price, plus the summary (FR-WL-1, FR-WL-2)
+      parameters:
+        - name: status
+          in: query
+          description: Default `open`
+          schema:
+            $ref: "#/components/schemas/WishStatus"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WishList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+    post:
+      tags: [wishlist]
+      operationId: createWishItem
+      summary: Add an open wish
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WishItemInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WishItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /wishlist/items/{wishId}:
+    parameters:
+      - $ref: "#/components/parameters/WishId"
+    get:
+      tags: [wishlist]
+      operationId: getWishItem
+      summary: One wish
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WishItem"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      tags: [wishlist]
+      operationId: updateWishItem
+      summary: Replace a wish's content; the status stays
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WishItemInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WishItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+    delete:
+      tags: [wishlist]
+      operationId: deleteWishItem
+      summary: Delete a wish in any status; it leaves the history too
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /wishlist/items/{wishId}/buy:
+    parameters:
+      - $ref: "#/components/parameters/WishId"
+    post:
+      tags: [wishlist]
+      operationId: buyWishItem
+      summary: Mark an open wish as bought (FR-WL-3); no booking is created
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WishBuy"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WishItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /wishlist/items/{wishId}/drop:
+    parameters:
+      - $ref: "#/components/parameters/WishId"
+    post:
+      tags: [wishlist]
+      operationId: dropWishItem
+      summary: Drop an open wish (FR-WL-3)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WishDrop"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WishItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /wishlist/items/{wishId}/reopen:
+    parameters:
+      - $ref: "#/components/parameters/WishId"
+    post:
+      tags: [wishlist]
+      operationId: reopenWishItem
+      summary: Make a bought or dropped wish open again (clears date, paid price and reason)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WishItem"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
 
   # --- import ----------------------------------------------------------------------------------------------------------
 
@@ -985,6 +1304,11 @@ components:
       schema: { type: integer, format: int64 }
     StandingOrderId:
       name: standingOrderId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    WishId:
+      name: wishId
       in: path
       required: true
       schema: { type: integer, format: int64 }
@@ -1409,6 +1733,43 @@ components:
             $ref: "#/components/schemas/ReportGroup"
         total:
           $ref: "#/components/schemas/Amounts"
+        planned:
+          description: Present when the planned wishlist line is part of this report (WP-48)
+          $ref: "#/components/schemas/ReportPlanned"
+    ReportPlanned:
+      description: The planned wishlist line of a year report; its value is already in the row and the totals
+      type: object
+      required: [categoryId, mainCategoryId, month, amount, items]
+      properties:
+        categoryId:
+          description: The chosen category (main or sub); the planned row carries this ID
+          type: integer
+          format: int64
+        mainCategoryId:
+          description: The main category whose subtotal includes the line
+          type: integer
+          format: int64
+        costType:
+          $ref: "#/components/schemas/CostType"
+        month:
+          description: The current month (1–12), the only month with a value
+          type: integer
+          format: int32
+        amount:
+          $ref: "#/components/schemas/Cents"
+        items:
+          description: The wishes behind the line (drill-down), highest priority first, then oldest first
+          type: array
+          items:
+            $ref: "#/components/schemas/ReportPlannedItem"
+    ReportPlannedItem:
+      type: object
+      required: [id, name, countedPrice]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        countedPrice:
+          $ref: "#/components/schemas/Cents"
     ReportGroup:
       type: object
       required: [mains, subtotal]
@@ -1446,17 +1807,305 @@ components:
           description: Absent for the "(ohne Unterkategorie)" row
           type: string
         archived: { type: boolean }
+        planned:
+          description: "`true` for the planned wishlist row (WP-48); absent on rows of bookings"
+          type: boolean
         amounts:
           $ref: "#/components/schemas/Amounts"
+
+    # --- statistics ------------------------------------------------------------------------------------------------
+
+    Percent:
+      description: A percentage with one decimal, e.g. `-32.5`
+      type: number
+      format: double
+      example: -32.5
+    YearStatistics:
+      type: object
+      required: [year, kind, scope, current, cutoff, hasPrevious, keyFigures, comparison, monthly, shares]
+      properties:
+        year: { type: integer, format: int32 }
+        kind:
+          $ref: "#/components/schemas/ReportKind"
+        scope:
+          $ref: "#/components/schemas/Scope"
+        current:
+          description: "`year` is the current year: it counts up to `cutoff` only"
+          type: boolean
+        cutoff:
+          description: The last day that counts (today for the current year, else 31 December)
+          type: string
+          format: date
+        hasPrevious:
+          description: The previous year has income or expenses in this scope
+          type: boolean
+        keyFigures:
+          $ref: "#/components/schemas/KeyFigures"
+        comparison:
+          $ref: "#/components/schemas/YearComparison"
+        monthly:
+          $ref: "#/components/schemas/MonthlyComparison"
+        shares:
+          $ref: "#/components/schemas/Shares"
+    KeyFigures:
+      description: |
+        Both kinds, whatever `kind` was asked. Ø per month = sum ÷ `months`: 12 for a past year (fewer for the
+        scope's first year, counted from its first booking), the full months for the current year (the running month
+        is in the sums, not in the Ø). Averages are absent when there is no full month.
+      type: object
+      required: [months, previousMonths, income, expense, fixed, variable]
+      properties:
+        months: { type: integer, format: int32, example: 10 }
+        previousMonths: { type: integer, format: int32, example: 12 }
+        income:
+          $ref: "#/components/schemas/KeyFigure"
+        expense:
+          $ref: "#/components/schemas/KeyFigure"
+        fixed:
+          $ref: "#/components/schemas/KeyFigure"
+        variable:
+          $ref: "#/components/schemas/KeyFigure"
+        savingsRate:
+          $ref: "#/components/schemas/Percent"
+        previousSavingsRate:
+          $ref: "#/components/schemas/Percent"
+        savingsRateChange:
+          description: In percentage points
+          type: number
+          format: double
+    KeyFigure:
+      type: object
+      required: [sum, previousSum]
+      properties:
+        sum:
+          $ref: "#/components/schemas/Cents"
+        previousSum:
+          $ref: "#/components/schemas/Cents"
+        average:
+          $ref: "#/components/schemas/Cents"
+        previousAverage:
+          $ref: "#/components/schemas/Cents"
+        averageChange:
+          $ref: "#/components/schemas/Cents"
+    ComparisonValues:
+      type: object
+      required: [current, previous, change]
+      properties:
+        current:
+          $ref: "#/components/schemas/Cents"
+        previous:
+          $ref: "#/components/schemas/Cents"
+        change:
+          $ref: "#/components/schemas/Cents"
+        changePercent:
+          description: Change in percent of the previous year; absent when the previous year is 0 ("neu")
+          type: number
+          format: double
+    YearComparison:
+      type: object
+      required: [mains, costTypes, total]
+      properties:
+        mains:
+          description: Main categories with bookings in either year, largest absolute change first
+          type: array
+          items:
+            $ref: "#/components/schemas/ComparisonMain"
+        costTypes:
+          description: "Expenses: fixed and variable; empty for income"
+          type: array
+          items:
+            $ref: "#/components/schemas/ComparisonCostType"
+        total:
+          $ref: "#/components/schemas/ComparisonValues"
+    ComparisonMain:
+      type: object
+      required: [id, name, archived, values, rows]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        archived: { type: boolean }
+        costType:
+          $ref: "#/components/schemas/CostType"
+        values:
+          $ref: "#/components/schemas/ComparisonValues"
+        rows:
+          description: Subcategories and "(ohne Unterkategorie)" with bookings in either year, largest change first
+          type: array
+          items:
+            $ref: "#/components/schemas/ComparisonRow"
+    ComparisonRow:
+      type: object
+      required: [categoryId, archived, values]
+      properties:
+        categoryId:
+          description: The subcategory, or the main category for "(ohne Unterkategorie)"
+          type: integer
+          format: int64
+        name:
+          description: Absent for the "(ohne Unterkategorie)" row
+          type: string
+        archived: { type: boolean }
+        values:
+          $ref: "#/components/schemas/ComparisonValues"
+    ComparisonCostType:
+      type: object
+      required: [costType, values]
+      properties:
+        costType:
+          $ref: "#/components/schemas/CostType"
+        values:
+          $ref: "#/components/schemas/ComparisonValues"
+    MonthlyComparison:
+      type: object
+      required: [current, previous]
+      properties:
+        current:
+          description: Monthly totals of the year, January first; the current year stops at the current month
+          type: array
+          maxItems: 12
+          items:
+            $ref: "#/components/schemas/Cents"
+        previous:
+          description: Monthly totals of the previous year, January first
+          type: array
+          minItems: 12
+          maxItems: 12
+          items:
+            $ref: "#/components/schemas/Cents"
+    Shares:
+      type: object
+      required: [total, mains, costTypes]
+      properties:
+        total:
+          $ref: "#/components/schemas/Cents"
+        mains:
+          description: Main categories with a sum in the year, largest first; percent of the total's cents
+          type: array
+          items:
+            $ref: "#/components/schemas/MainShare"
+        costTypes:
+          description: "Expenses: fixed and variable; empty for income"
+          type: array
+          items:
+            $ref: "#/components/schemas/CostTypeShare"
+    MainShare:
+      type: object
+      required: [id, name, amount, percent]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        costType:
+          $ref: "#/components/schemas/CostType"
+        amount:
+          $ref: "#/components/schemas/Cents"
+        percent:
+          $ref: "#/components/schemas/Percent"
+    CostTypeShare:
+      type: object
+      required: [costType, amount, percent]
+      properties:
+        costType:
+          $ref: "#/components/schemas/CostType"
+        amount:
+          $ref: "#/components/schemas/Cents"
+        percent:
+          $ref: "#/components/schemas/Percent"
+    TrendRange:
+      description: "`12m` the last 12 months, `5y` the last 60 months, `all` since the first booking; each up to the current month"
+      type: string
+      enum: [12m, 5y, all]
+    TrendStatistics:
+      type: object
+      required: [kind, scope, range, cutoff, months, summary, years]
+      properties:
+        kind:
+          $ref: "#/components/schemas/ReportKind"
+        scope:
+          $ref: "#/components/schemas/Scope"
+        categoryId:
+          description: Absent for all categories of the kind
+          type: integer
+          format: int64
+        range:
+          $ref: "#/components/schemas/TrendRange"
+        cutoff:
+          description: Today; the running month counts up to here
+          type: string
+          format: date
+        months:
+          description: Oldest first; empty without any booking in the scope
+          type: array
+          items:
+            $ref: "#/components/schemas/TrendMonth"
+        summary:
+          $ref: "#/components/schemas/TrendSummary"
+        years:
+          description: Sums of the calendar years that lie in the range from their start, newest first
+          type: array
+          items:
+            $ref: "#/components/schemas/TrendYear"
+    TrendMonth:
+      type: object
+      required: [year, month, sum, current]
+      properties:
+        year: { type: integer, format: int32 }
+        month: { type: integer, format: int32, minimum: 1, maximum: 12 }
+        sum:
+          $ref: "#/components/schemas/Cents"
+        movingAverage:
+          description: Mean of this and the 11 previous months, rounded to cents
+          type: integer
+          format: int64
+        current:
+          description: The running month (counted up to `cutoff`)
+          type: boolean
+    TrendSummary:
+      description: Over the full months of the range (the running month left out); values absent without one
+      type: object
+      required: [fullMonths]
+      properties:
+        fullMonths: { type: integer, format: int32 }
+        average:
+          $ref: "#/components/schemas/Cents"
+        highest:
+          $ref: "#/components/schemas/TrendMonth"
+        lowest:
+          $ref: "#/components/schemas/TrendMonth"
+    TrendYear:
+      type: object
+      required: [year, sum, current]
+      properties:
+        year: { type: integer, format: int32 }
+        sum:
+          $ref: "#/components/schemas/Cents"
+        current:
+          type: boolean
+    SavingsRateYear:
+      type: object
+      required: [year, income, expense, result, current]
+      properties:
+        year: { type: integer, format: int32 }
+        income:
+          $ref: "#/components/schemas/Cents"
+        expense:
+          $ref: "#/components/schemas/Cents"
+        result:
+          $ref: "#/components/schemas/Cents"
+        rate:
+          description: (income − expense) ÷ income in percent; absent when income is not positive
+          type: number
+          format: double
+        current:
+          type: boolean
 
     # --- export ----------------------------------------------------------------------------------------------------
 
     Export:
-      description: Full data export (FR-X-4), format version 1; see docs/export/export-format.md
+      description: Full data export (FR-X-4), format version 2; see docs/export/export-format.md
       type: object
-      required: [formatVersion, exportedAt, accounts, categories, bookings]
+      required: [formatVersion, exportedAt, accounts, categories, bookings, wishItems, wishlistSettings]
       properties:
-        formatVersion: { type: integer, format: int32, example: 1 }
+        formatVersion: { type: integer, format: int32, example: 2 }
         exportedAt: { type: string, format: date-time }
         accounts:
           description: Top-level accounts before their sub-accounts, then by ID
@@ -1473,6 +2122,13 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ExportBooking"
+        wishItems:
+          description: Every wish of every status (WP-48), by ID
+          type: array
+          items:
+            $ref: "#/components/schemas/ExportWishItem"
+        wishlistSettings:
+          $ref: "#/components/schemas/ExportWishlistSettings"
     ExportAccount:
       type: object
       required: [id, name, kind, scope, createdAt, updatedAt]
@@ -1526,6 +2182,256 @@ components:
         description: { type: string }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+
+    ExportWishItem:
+      type: object
+      required: [id, name, price, addedOn, priority, excludeFromExpenses, status, createdAt, updatedAt]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        price:
+          $ref: "#/components/schemas/Cents"
+        expectedPrice:
+          $ref: "#/components/schemas/Cents"
+        addedOn: { type: string, format: date }
+        reason: { type: string }
+        priority:
+          $ref: "#/components/schemas/WishPriority"
+        url: { type: string }
+        note: { type: string }
+        excludeFromExpenses: { type: boolean }
+        status:
+          $ref: "#/components/schemas/WishStatus"
+        closedOn: { type: string, format: date }
+        paidPrice:
+          $ref: "#/components/schemas/Cents"
+        dropReason: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ExportWishlistSettings:
+      type: object
+      required: [noticeDays, longDays, updatedAt]
+      properties:
+        noticeDays: { type: integer, format: int32 }
+        longDays: { type: integer, format: int32 }
+        plannedCategoryId: { type: integer, format: int64 }
+        updatedAt: { type: string, format: date-time }
+
+    # --- wishlist --------------------------------------------------------------------------------------------------
+
+    WishPriority:
+      type: string
+      enum: [high, medium, low]
+    WishStatus:
+      type: string
+      enum: [open, bought, dropped]
+    WishHighlight:
+      description: "`notice` = lange (age ≥ notice days), `long` = sehr lange (age ≥ long days); open wishes only"
+      type: string
+      enum: [none, notice, long]
+    WishItemInput:
+      description: |
+        The content of a wish. `paidPrice` and `boughtOn` change the purchase of a **bought** wish and are ignored
+        otherwise. Blank optional texts are stored as absent.
+      type: object
+      required: [name, price]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        price:
+          description: List price, positive
+          type: integer
+          format: int64
+          minimum: 1
+        expectedPrice:
+          description: What I'll probably pay (sale, used); counts instead of the list price
+          type: integer
+          format: int64
+          minimum: 0
+        addedOn:
+          description: Default today; not in the future
+          type: string
+          format: date
+        reason: { type: string, maxLength: 200 }
+        priority:
+          $ref: "#/components/schemas/WishPriority"
+        url:
+          description: http(s) only
+          type: string
+          maxLength: 2000
+          pattern: "^(https?://\\S+)?$"
+        note: { type: string, maxLength: 2000 }
+        excludeFromExpenses:
+          description: Don't count it into the planned wishlist expense
+          type: boolean
+        paidPrice:
+          type: integer
+          format: int64
+          minimum: 0
+        boughtOn: { type: string, format: date }
+    WishItem:
+      type: object
+      required:
+        - id
+        - name
+        - price
+        - countedPrice
+        - addedOn
+        - priority
+        - excludeFromExpenses
+        - status
+        - ageDays
+        - ageText
+        - highlight
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        price:
+          $ref: "#/components/schemas/Cents"
+        expectedPrice:
+          $ref: "#/components/schemas/Cents"
+        countedPrice:
+          description: "`expectedPrice` if set, else `price`"
+          $ref: "#/components/schemas/Cents"
+        addedOn: { type: string, format: date }
+        reason: { type: string }
+        priority:
+          $ref: "#/components/schemas/WishPriority"
+        url: { type: string }
+        note: { type: string }
+        excludeFromExpenses: { type: boolean }
+        status:
+          $ref: "#/components/schemas/WishStatus"
+        closedOn:
+          description: Bought or dropped on
+          type: string
+          format: date
+        paidPrice:
+          description: Bought only
+          $ref: "#/components/schemas/Cents"
+        dropReason: { type: string }
+        ageDays:
+          description: Days on the list (until today while open, until `closedOn` once closed)
+          type: integer
+          format: int64
+        ageText:
+          type: string
+          example: 5 Wochen
+        highlight:
+          $ref: "#/components/schemas/WishHighlight"
+    WishList:
+      type: object
+      required: [items, summary]
+      properties:
+        items:
+          description: The wishes of the requested status, by ID
+          type: array
+          items:
+            $ref: "#/components/schemas/WishItem"
+        summary:
+          $ref: "#/components/schemas/WishSummary"
+    WishSummary:
+      description: Figures over all wishes, independent of the status filter
+      type: object
+      required:
+        - openCount
+        - boughtCount
+        - droppedCount
+        - openListTotal
+        - openCountedTotal
+        - plannedExpense
+        - perPriority
+        - boughtYears
+        - droppedListTotal
+      properties:
+        openCount: { type: integer, format: int32 }
+        boughtCount: { type: integer, format: int32 }
+        droppedCount: { type: integer, format: int32 }
+        openListTotal:
+          description: Open wishes by list price
+          $ref: "#/components/schemas/Cents"
+        openCountedTotal:
+          description: Open wishes by counted price
+          $ref: "#/components/schemas/Cents"
+        plannedExpense:
+          description: Open wishes not excluded, by counted price (the planned line of the expenses view)
+          $ref: "#/components/schemas/Cents"
+        plannedCategoryId:
+          description: The category of the planned line; absent if none is chosen
+          type: integer
+          format: int64
+        perPriority:
+          $ref: "#/components/schemas/WishPriorityTotals"
+        boughtYears:
+          description: Newest year first
+          type: array
+          items:
+            $ref: "#/components/schemas/WishBoughtYear"
+        droppedListTotal:
+          description: Dropped wishes by list price ("nicht ausgegeben")
+          $ref: "#/components/schemas/Cents"
+    WishPriorityTotals:
+      description: Open wishes by list price, per priority
+      type: object
+      required: [high, medium, low]
+      properties:
+        high:
+          $ref: "#/components/schemas/Cents"
+        medium:
+          $ref: "#/components/schemas/Cents"
+        low:
+          $ref: "#/components/schemas/Cents"
+    WishBoughtYear:
+      type: object
+      required: [year, count, paidTotal, averageDays]
+      properties:
+        year: { type: integer, format: int32 }
+        count: { type: integer, format: int32 }
+        paidTotal:
+          $ref: "#/components/schemas/Cents"
+        averageDays:
+          description: Days on the list, on average, rounded
+          type: integer
+          format: int64
+    WishBuy:
+      type: object
+      properties:
+        paidPrice:
+          description: Default the counted price
+          type: integer
+          format: int64
+          minimum: 0
+        closedOn:
+          description: Default today; not in the future, not before `addedOn`
+          type: string
+          format: date
+    WishDrop:
+      type: object
+      properties:
+        closedOn:
+          description: Default today; not in the future, not before `addedOn`
+          type: string
+          format: date
+        dropReason: { type: string, maxLength: 200 }
+    WishlistSettings:
+      type: object
+      required: [noticeDays, longDays]
+      properties:
+        noticeDays:
+          description: From this age on an open wish is "lange"
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 3650
+        longDays:
+          description: From this age on it is "sehr lange"; greater than `noticeDays`
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 3650
+        plannedCategoryId:
+          description: Expense category (main or sub) of the planned line; absent = no planned line
+          type: integer
+          format: int64
 
     # --- import ----------------------------------------------------------------------------------------------------
 

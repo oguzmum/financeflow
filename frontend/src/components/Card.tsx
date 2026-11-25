@@ -41,13 +41,23 @@ export function Meter({ parts, label }: { parts: readonly MeterPart[]; label: st
   );
 }
 
-/** Chart legend (WP-17). `color` is a CSS value, normally a token like `var(--income)`. */
-export function Legend({ items }: { items: readonly { label: string; color: string }[] }) {
+/**
+ * Chart legend (WP-17). `color` is a CSS value, normally a token like `var(--income)`; `hatched` draws the swatch
+ * striped, for a planned part of a bar (WP-48).
+ */
+export function Legend({
+  items,
+}: {
+  items: readonly { label: string; color: string; hatched?: boolean }[];
+}) {
   return (
     <div className="ff-legend">
       {items.map((item) => (
         <span key={item.label}>
-          <i style={{ background: item.color }} />
+          <i
+            className={item.hatched ? "ff-legend__hatched" : undefined}
+            style={item.hatched ? { color: item.color } : { background: item.color }}
+          />
           {item.label}
         </span>
       ))}

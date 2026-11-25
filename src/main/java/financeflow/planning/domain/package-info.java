@@ -1,8 +1,11 @@
 /**
- * Standing-order domain model (ADR-0009): framework-free, checked by {@code ArchitectureRulesTest}. Due-date
- * arithmetic, amount versions, the monthly overview calculation and the port the persistence adapter implements.
+ * Planning domain model (ADR-0009): framework-free (no Spring, no jOOQ), checked by {@code ArchitectureRulesTest}.
+ * Standing orders: due-date arithmetic, amount versions, the monthly overview calculation. Wishlist (WP-48): counted
+ * price, planned expense, age and highlight, status transitions. Plus the ports the persistence adapters implement.
  *
- * <p>Named interface: {@code StandingOrderRuleViolation} is mapped to Problem Details by the app's exception handler.
+ * <p>Named interface: its types are the vocabulary of the planning API, so other modules may use them: the rule
+ * violations are mapped to Problem Details by the app's exception handler, {@code reporting} uses
+ * {@code PlannedWishlist}.
  */
 @NamedInterface("domain")
 package financeflow.planning.domain;

@@ -7,10 +7,12 @@ import { Icon, PageHeader } from "../components";
 const EVALUATION: readonly NavItem[] = [
   { to: ROUTES.expenses, label: "Ausgaben", icon: "expenses" },
   { to: ROUTES.income, label: "Einnahmen", icon: "income" },
+  { to: ROUTES.statistics, label: "Statistik", icon: "statistics" },
 ];
 
 const PLANNING: readonly NavItem[] = [
   { to: ROUTES.standingOrders, label: "Daueraufträge", icon: "standingOrders" },
+  { to: ROUTES.wishlist, label: "Wunschliste", icon: "wishlist" },
 ];
 
 function LinkList({ title, items }: { title: string; items: readonly NavItem[] }) {
