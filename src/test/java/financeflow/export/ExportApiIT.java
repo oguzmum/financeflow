@@ -175,7 +175,7 @@ class ExportApiIT extends ApiTestSupport {
         String reportBefore = body(get("/api/reports/expense/2025?scope=private"));
 
         dsl.execute(
-                "TRUNCATE booking_history, import_source_row, booking, wish_item, wishlist_settings, category, account RESTART IDENTITY");
+                "TRUNCATE standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, booking, wish_item, wishlist_settings, category, account RESTART IDENTITY");
         rebuild(before);
 
         JsonNode after = exportJson();

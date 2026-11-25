@@ -2,6 +2,7 @@ package financeflow;
 
 import financeflow.ledger.domain.LedgerRuleViolation;
 import financeflow.ledger.domain.LedgerRuleViolation.Rule;
+import financeflow.planning.domain.StandingOrderRuleViolation;
 import financeflow.planning.domain.WishlistRuleViolation;
 import java.net.URI;
 import java.util.Map;
@@ -29,6 +30,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * <ul>
  *   <li>{@link LedgerRuleViolation}: {@code 404} for unknown IDs, {@code 409} for conflicts with existing data,
  *       {@code 422} for every other rule; {@code code} is the rule's name, {@code detail} its German message.
+ *   <li>{@link StandingOrderRuleViolation} and {@link WishlistRuleViolation}: the same for the planning module's
+ *       rules.
  *   <li>Spring's own exceptions (malformed JSON, failed bean validation, wrong parameter type, unknown path): the base
  *       class builds the problem, {@link #handleExceptionInternal} adds type, code and German text.
  *   <li>Modules throw {@code ErrorResponseException}s with their own {@code code} (e.g. the import batch state); those
@@ -42,6 +45,14 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(LedgerRuleViolation.class)
     ResponseEntity<Object> ruleViolation(LedgerRuleViolation e, WebRequest request) {
+        HttpStatus status = statusOf(e.rule());
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, e.getMessage());
+        problem.setProperty("code", e.rule().name());
+        return handleExceptionInternal(e, problem, new HttpHeaders(), status, request);
+    }
+
+    @ExceptionHandler(StandingOrderRuleViolation.class)
+    ResponseEntity<Object> standingOrderRuleViolation(StandingOrderRuleViolation e, WebRequest request) {
         HttpStatus status = statusOf(e.rule());
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, e.getMessage());
         problem.setProperty("code", e.rule().name());
@@ -158,6 +169,14 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             case BOOKING_NOT_FOUND, ACCOUNT_NOT_FOUND, CATEGORY_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case CAPTURE_KEY_REUSED, ACCOUNT_IN_USE, CATEGORY_IN_USE -> HttpStatus.CONFLICT;
             default -> HttpStatus.UNPROCESSABLE_CONTENT;
+        };
+    }
+
+    static HttpStatus statusOf(StandingOrderRuleViolation.Rule rule) {
+        return switch (rule) {
+            case STANDING_ORDER_NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case STANDING_ORDER_IN_USE, CAPTURE_KEY_REUSED -> HttpStatus.CONFLICT;
+            case STANDING_ORDER_INVALID, OCCURRENCE_INVALID -> HttpStatus.UNPROCESSABLE_CONTENT;
         };
     }
 

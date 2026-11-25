@@ -79,6 +79,18 @@ public class BookingService {
         return id.get();
     }
 
+    /**
+     * Checks whether {@code booking} could be created now, without writing anything: accounts and category exist, the
+     * category's kind matches and it isn't archived, no account is closed on the booking's date. Used by templates
+     * that produce bookings later (standing orders, ADR-0009 §1), so they are rejected when saved, not only when booked.
+     *
+     * @throws LedgerRuleViolation with the same rule and message {@link #create} would throw
+     */
+    @Transactional(readOnly = true)
+    public void check(Booking booking) {
+        checkReferences(booking, null);
+    }
+
     /** Replaces a booking's content (FR-TX-3). Kind changes are allowed, e.g. an expense that was really a transfer. */
     public void edit(long id, Booking booking) {
         StoredBooking old = load(id);
