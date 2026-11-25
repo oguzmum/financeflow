@@ -15,6 +15,7 @@ const PATHS = {
   chevron: "M9 6l6 6-6 6",
   statistics: "M12 3v9h9M21 12a9 9 0 1 1-9-9",
   projection: "M3 17l6-6 4 4 8-8M15 7h6v6M3 21h18",
+  balances: "M3 3v18h18M7 15l3-4 4 2 5-7",
   wishlist: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z",
   link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
   check: "M5 12l5 5 9-10",
