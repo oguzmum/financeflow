@@ -1418,13 +1418,13 @@
 }
 .app-sp-edit-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) 104px auto;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
   grid-template-areas:
-    "move name percent remove"
-    "move isin status status"
-    "move note note note";
+    "move name name remove"
+    "move percent status status"
+    "move isin note note";
   gap: var(--space-2);
-  align-items: end;
+  align-items: start;
   padding: var(--space-3) 0;
   border-bottom: 1px solid var(--line);
 }
@@ -1440,6 +1440,7 @@
 }
 .app-sp-remove {
   min-height: 44px;
+  margin-top: 16px;
   padding: 0 var(--space-2);
 }
 .app-sp-move svg,
@@ -1567,4 +1568,7 @@
 }
 .app-sp-area-paid {
   fill: var(--surface-sunken);
+}
+.app-sp-cards .ff-row__meta {
+  white-space: normal;
 }
