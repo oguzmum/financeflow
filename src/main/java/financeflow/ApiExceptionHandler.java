@@ -2,8 +2,10 @@ package financeflow;
 
 import financeflow.ledger.domain.LedgerRuleViolation;
 import financeflow.ledger.domain.LedgerRuleViolation.Rule;
+import financeflow.planning.domain.SavingsPlanViolation;
 import financeflow.planning.domain.StandingOrderRuleViolation;
 import java.net.URI;
+import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,6 +57,15 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, e.getMessage());
         problem.setProperty("code", e.rule().name());
         return handleExceptionInternal(e, problem, new HttpHeaders(), status, request);
+    }
+
+    /** Savings-plan input errors (WP-46): {@code 400} with the German message as detail and as the field's message. */
+    @ExceptionHandler(SavingsPlanViolation.class)
+    ResponseEntity<Object> savingsPlanViolation(SavingsPlanViolation e, WebRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+        problem.setProperty("code", "VALIDATION");
+        problem.setProperty("errors", List.of(Map.of("field", e.field(), "message", e.getMessage())));
+        return handleExceptionInternal(e, problem, new HttpHeaders(), HttpStatus.BAD_REQUEST, request);
     }
 
     /** Parameter constraints of the generated {@code @Validated} interfaces (e.g. {@code limit=0}). */
