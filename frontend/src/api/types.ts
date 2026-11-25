@@ -52,5 +52,16 @@ export type StandingOrderSummary = Schemas["StandingOrderSummary"];
 export type StandingOrderUpdate = Schemas["StandingOrderUpdate"];
 export type TransferRecommendation = Schemas["TransferRecommendation"];
 
+// Financings (WP-42)
+export type Financing = Schemas["Financing"];
+export type FinancingBalanceCheck = Schemas["FinancingBalanceCheck"];
+export type FinancingCreate = Schemas["FinancingCreate"];
+export type FinancingExtraPayment = Schemas["FinancingExtraPayment"];
+export type FinancingPayment = Schemas["FinancingPayment"];
+export type FinancingPaymentKind = Schemas["FinancingPaymentKind"];
+export type FinancingPreview = Schemas["FinancingPreview"];
+export type FinancingSummary = Schemas["FinancingSummary"];
+export type FinancingTerms = Schemas["FinancingTerms"];
+
 /** The kinds the capture form offers; corrections are created on the account screen only (WP-18). */
 export type CaptureKind = Exclude<BookingKind, "correction">;
