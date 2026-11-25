@@ -66,7 +66,7 @@ WP-01/02 → WP-04 → WP-05/06/07/34 → WP-09 → WP-11/12 → WP-19 → WP-20
 | ----------------------------------- | ------------------------------- | ----- | ----- | ------------------- | ------ |
 | [WP-39](WP-39-standing-orders.md)   | Standing orders & recurring items | `claude` | 6  | WP-05, WP-21, WP-35 | done   |
 | [WP-40](WP-40-frontend-standing-orders.md) | Frontend: standing orders | `claude` | 7 | WP-39, WP-28, WP-37 | done |
-| [WP-41](WP-41-account-projection.md) | Account projection | `claude` | 7 | WP-39, WP-40, WP-28 | todo |
+| [WP-41](WP-41-account-projection.md) | Account projection | `claude` | 7 | WP-39, WP-40, WP-28 | done |
 | [WP-42](WP-42-financing.md) | Financing & installments | `claude` | 7 | WP-39, WP-40, WP-41, WP-21 | todo |
 | [WP-43](WP-43-balance-history.md) | Monthly account balances | `claude` | 7 | WP-25, WP-28, WP-41 | todo |
 | [WP-44](WP-44-statistics.md) | Dynamic statistics | `claude` | 7 | WP-25, WP-28, WP-31 | done |
