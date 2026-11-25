@@ -16,6 +16,8 @@ import generated.financeflow.api.model.BookingKind;
 import generated.financeflow.api.model.CategoryRef;
 import generated.financeflow.api.model.ReportGroup;
 import generated.financeflow.api.model.ReportMainCategory;
+import generated.financeflow.api.model.ReportPlanned;
+import generated.financeflow.api.model.ReportPlannedItem;
 import generated.financeflow.api.model.ReportRow;
 import java.util.List;
 import java.util.Locale;
@@ -45,14 +47,16 @@ class ReportsController implements ReportsApi {
     public generated.financeflow.api.model.YearReport getYearReport(
             generated.financeflow.api.model.ReportKind kind,
             Integer year,
-            generated.financeflow.api.model.Scope scope) {
-        YearReport y = report.year(kind(kind), scope(scope), year);
+            generated.financeflow.api.model.Scope scope,
+            Boolean includePlanned) {
+        YearReport y = report.year(kind(kind), scope(scope), year, !Boolean.FALSE.equals(includePlanned));
         return new generated.financeflow.api.model.YearReport(
-                y.year(),
-                kind,
-                scope,
-                y.groups().stream().map(ReportsController::group).toList(),
-                amounts(y.total()));
+                        y.year(),
+                        kind,
+                        scope,
+                        y.groups().stream().map(ReportsController::group).toList(),
+                        amounts(y.total()))
+                .planned(y.planned() == null ? null : planned(y.planned()));
     }
 
     /** At most one of cost type, main category and category picks the row; none means the total row. */
@@ -108,7 +112,26 @@ class ReportsController implements ReportsApi {
     }
 
     private static ReportRow row(YearReport.Row r) {
-        return new ReportRow(r.categoryId(), r.archived(), amounts(r.amounts())).name(r.name());
+        return new ReportRow(r.categoryId(), r.archived(), amounts(r.amounts()))
+                .name(r.name())
+                .planned(r.planned() ? Boolean.TRUE : null);
+    }
+
+    private static ReportPlanned planned(YearReport.Planned p) {
+        return new ReportPlanned(
+                        p.categoryId(),
+                        p.mainCategoryId(),
+                        p.month(),
+                        p.amount().cents(),
+                        p.items().stream()
+                                .map(i -> new ReportPlannedItem(
+                                        i.id(), i.name(), i.countedPrice().cents()))
+                                .toList())
+                .costType(
+                        p.costType() == null
+                                ? null
+                                : generated.financeflow.api.model.CostType.fromValue(
+                                        p.costType().name().toLowerCase(Locale.ROOT)));
     }
 
     private static generated.financeflow.api.model.Amounts amounts(Amounts a) {

@@ -3,6 +3,8 @@ package financeflow.export;
 import static financeflow.ledger.schema.Tables.ACCOUNT;
 import static financeflow.ledger.schema.Tables.BOOKING;
 import static financeflow.ledger.schema.Tables.CATEGORY;
+import static financeflow.ledger.schema.Tables.WISHLIST_SETTINGS;
+import static financeflow.ledger.schema.Tables.WISH_ITEM;
 
 import java.time.Clock;
 import java.time.LocalDate;
@@ -15,21 +17,24 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Full data export (FR-X-4): accounts, categories and bookings exactly as stored, read in one snapshot so the three
- * lists fit together. Format version 1, described in {@code docs/export/export-format.md}.
+ * Full data export (FR-X-4): accounts, categories, bookings, wishes and the wishlist settings exactly as stored, read in
+ * one snapshot so the lists fit together. Format version 2 (version 1 had no wishlist), described in
+ * {@code docs/export/export-format.md}.
  */
 @Service
 public class DataExport {
 
     /** Raised when a field is added, renamed or changes meaning. */
-    public static final int FORMAT_VERSION = 1;
+    public static final int FORMAT_VERSION = 2;
 
     public record Snapshot(
             int formatVersion,
             OffsetDateTime exportedAt,
             List<AccountRow> accounts,
             List<CategoryRow> categories,
-            List<BookingRow> bookings) {}
+            List<BookingRow> bookings,
+            List<WishItemRow> wishItems,
+            WishlistSettingsRow wishlistSettings) {}
 
     public record AccountRow(
             long id,
@@ -65,6 +70,28 @@ public class DataExport {
             String description,
             OffsetDateTime createdAt,
             OffsetDateTime updatedAt) {}
+
+    /** A wish of any status (WP-48); amounts in cents. */
+    public record WishItemRow(
+            long id,
+            String name,
+            long price,
+            Long expectedPrice,
+            LocalDate addedOn,
+            String reason,
+            String priority,
+            String url,
+            String note,
+            boolean excludeFromExpenses,
+            String status,
+            LocalDate closedOn,
+            Long paidPrice,
+            String dropReason,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt) {}
+
+    /** The one settings row of the wishlist (WP-48). */
+    public record WishlistSettingsRow(int noticeDays, int longDays, Long plannedCategoryId, OffsetDateTime updatedAt) {}
 
     private final DSLContext dsl;
     private final Clock clock;
@@ -151,6 +178,32 @@ public class DataExport {
                         r.value11(),
                         r.value12()));
 
-        return new Snapshot(FORMAT_VERSION, OffsetDateTime.now(clock), accounts, categories, bookings);
+        List<WishItemRow> wishItems = dsl.selectFrom(WISH_ITEM)
+                .orderBy(WISH_ITEM.ID)
+                .fetch(w -> new WishItemRow(
+                        w.getId(),
+                        w.getName(),
+                        w.getPrice(),
+                        w.getExpectedPrice(),
+                        w.getAddedOn(),
+                        w.getReason(),
+                        w.getPriority(),
+                        w.getUrl(),
+                        w.getNote(),
+                        w.getExcludeFromExpenses(),
+                        w.getStatus(),
+                        w.getClosedOn(),
+                        w.getPaidPrice(),
+                        w.getDropReason(),
+                        w.getCreatedAt(),
+                        w.getUpdatedAt()));
+
+        WishlistSettingsRow settings = dsl.selectFrom(WISHLIST_SETTINGS)
+                .fetchOptional(r -> new WishlistSettingsRow(
+                        r.getNoticeDays(), r.getLongDays(), r.getPlannedCategoryId(), r.getUpdatedAt()))
+                .orElseGet(() -> new WishlistSettingsRow(90, 365, null, OffsetDateTime.now(clock)));
+
+        return new Snapshot(
+                FORMAT_VERSION, OffsetDateTime.now(clock), accounts, categories, bookings, wishItems, settings);
     }
 }

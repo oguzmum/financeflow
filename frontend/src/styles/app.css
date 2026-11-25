@@ -1351,3 +1351,291 @@
 .app-export__button {
   align-self: flex-start;
 }
+
+/* ---------- Planned wishlist line (WP-48) ---------- */
+/* Values that include the planned wishlist: italic with a dashed underline (legend "inkl. geplanter Wunschliste") */
+.app-planned {
+  font-style: italic;
+  text-decoration: underline dashed;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.app-planned-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.app-planned-toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+.app-planned-share {
+  display: block;
+  margin-top: var(--space-1);
+  font-weight: 400;
+}
+.app-planned-legend {
+  margin: var(--space-2) 0 0;
+}
+.app-mx__planned th[scope="row"] {
+  padding-left: 36px;
+  font-style: italic;
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+.app-mx__planned td {
+  background: var(--surface-sunken);
+}
+.app-mrow--planned .app-mrow__label {
+  font-style: italic;
+}
+.ff-chart .bar-planned {
+  stroke: var(--expense);
+  stroke-width: 1;
+}
+.ff-chart .hatch-bg {
+  fill: var(--surface);
+}
+.ff-chart .hatch-line {
+  stroke: var(--expense);
+  stroke-width: 3;
+}
+.ff-legend i.ff-legend__hatched {
+  border: 1px solid currentColor;
+  background: repeating-linear-gradient(45deg, currentColor 0 2px, transparent 2px 4px);
+}
+
+/* ---------- Wishlist (WP-48) ---------- */
+.app-wishlist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.app-wish-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.app-wish-summary__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.app-wish-summary__hint {
+  color: var(--correction);
+}
+.app-wish-summary__prio {
+  display: flex;
+  gap: var(--space-4);
+  margin: 0;
+}
+.app-wish-summary__prio dd {
+  margin: 0;
+  font-weight: 600;
+}
+.app-link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.app-wishlist__tabs {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.app-wish-years {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-wish-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.app-wish-filters .ff-input {
+  width: auto;
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.app-wish-filters input[type="search"] {
+  flex: 2 1 220px;
+}
+.app-wish__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.app-wish__link {
+  display: inline-flex;
+  color: var(--accent);
+}
+.app-wish__link svg,
+.app-wish__counted svg,
+.app-wish__excluded svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.app-wish__reason {
+  display: block;
+  font-weight: 400;
+  white-space: normal;
+}
+.app-wish__since {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.app-wish__counted {
+  color: var(--income);
+}
+.app-wish__excluded {
+  color: var(--ink-muted);
+}
+.app-wish__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+.app-wish__actions .ff-btn {
+  min-height: 32px;
+  padding: 0 var(--space-2);
+}
+.app-wish__paid {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 4px;
+}
+.app-diff--less {
+  color: var(--income);
+}
+.app-diff--more {
+  color: var(--expense);
+}
+.app-tag--warn {
+  border-color: var(--correction);
+  background: var(--correction-soft);
+  color: var(--correction);
+}
+.app-prio {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  line-height: 18px;
+  font-weight: 600;
+  background: var(--surface-sunken);
+  color: var(--ink-muted);
+}
+.app-prio--high {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.app-wish-table td {
+  vertical-align: top;
+}
+.app-wish-table th[scope="row"] {
+  white-space: normal;
+}
+.app-wish-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-wish-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.app-wish-card__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.app-wish-card__title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.app-wish-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.app-wish-card__actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+.app-menu {
+  position: relative;
+}
+.app-menu__list {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  z-index: 5;
+  min-width: 160px;
+  margin: 0 0 var(--space-1);
+  padding: var(--space-1) 0;
+  list-style: none;
+  box-shadow: var(--shadow-overlay);
+}
+.app-menu__list button {
+  display: block;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.app-menu__list button:hover {
+  background: var(--accent-soft);
+}
+.app-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+.app-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+.app-form__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-3);
+}

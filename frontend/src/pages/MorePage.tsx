@@ -9,6 +9,10 @@ const EVALUATION: readonly NavItem[] = [
   { to: ROUTES.income, label: "Einnahmen", icon: "income" },
 ];
 
+const PLANNING: readonly NavItem[] = [
+  { to: ROUTES.wishlist, label: "Wunschliste", icon: "wishlist" },
+];
+
 function LinkList({ title, items }: { title: string; items: readonly NavItem[] }) {
   return (
     <section className="app-more">
@@ -34,6 +38,7 @@ export function MorePage() {
     <>
       <PageHeader title="Mehr" />
       <LinkList title="Auswertung" items={EVALUATION} />
+      <LinkList title="Planung" items={PLANNING} />
       <LinkList title="Verwaltung" items={SIDEBAR_ADMIN} />
       <BackupDetails />
       <VersionInfo />

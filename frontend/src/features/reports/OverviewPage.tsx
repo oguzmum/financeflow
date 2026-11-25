@@ -20,9 +20,10 @@ import { formatDate, monthName, todayIso } from "../../lib/format";
 import { cents } from "../../lib/money";
 import { SCOPE_LABEL, cardBalance, overview } from "../accounts/model";
 import { MonthChart } from "./MonthChart";
+import { PlannedLegend, PlannedShare, PlannedToggle } from "./Planned";
 import { ReportControls } from "./ReportControls";
-import { type YearReport, costTypeSplit, monthResults, percent } from "./model";
-import { useReportParams, useYearReport } from "./useReports";
+import { COST_TYPE_LABEL, type YearReport, costTypeSplit, monthResults, percent } from "./model";
+import { plannedApplies, useReportParams, useYearReport } from "./useReports";
 
 /**
  * Overview (WP-18, MVP version): income, expenses and result per month for the chosen year and scope, as cards, chart
@@ -30,9 +31,9 @@ import { useReportParams, useYearReport } from "./useReports";
  * view of FR-ACC-6.
  */
 export function OverviewPage() {
-  const { scope, year, years, update, search } = useReportParams();
+  const { scope, year, years, planned, update, search } = useReportParams();
   const income = useYearReport("income", year, scope);
-  const expense = useYearReport("expense", year, scope);
+  const expense = useYearReport("expense", year, scope, planned);
   const scopeLabel = SCOPE_LABEL[scope];
 
   const header = (
@@ -72,6 +73,9 @@ export function OverviewPage() {
       {years.data?.length === 0 && <NoData scope={scope} />}
       <div className="app-split">
         <div className="app-split__main">
+          {plannedApplies("expense", year, scope) && (
+            <PlannedToggle checked={planned} onChange={(value) => update({ planned: value })} />
+          )}
           <YearFigures year={year} income={income.data} expense={expense.data} />
           <Card
             title="Einnahmen und Ausgaben pro Monat"
@@ -81,6 +85,9 @@ export function OverviewPage() {
               items={[
                 { label: "Einnahmen", color: "var(--income)" },
                 { label: "Ausgaben", color: "var(--expense)" },
+                ...(expense.data.planned
+                  ? [{ label: "Wunschliste geplant", color: "var(--expense)", hatched: true }]
+                  : []),
               ]}
             />
             <MonthChart
@@ -89,6 +96,7 @@ export function OverviewPage() {
             />
           </Card>
           <MonthTable year={year} income={income.data} expense={expense.data} />
+          {expense.data.planned && <PlannedLegend />}
         </div>
         <aside className="app-split__aside" aria-label="Konten und Kostenarten">
           <AccountsCard scope={scope} />
@@ -130,16 +138,18 @@ function YearFigures({
   income: YearReport;
   expense: YearReport;
 }) {
+  const mark = expense.planned ? "app-planned" : undefined;
   return (
     <div className="app-figures">
       <Figure label={`Einnahmen ${year}`}>
         <Amount value={cents(income.total.year)} kind="income" />
       </Figure>
       <Figure label={`Ausgaben ${year}`}>
-        <Amount value={cents(expense.total.year)} kind="expense" />
+        <Amount value={cents(expense.total.year)} kind="expense" className={mark} />
+        {expense.planned && <PlannedShare planned={expense.planned} />}
       </Figure>
       <Figure label={`Ergebnis ${year}`}>
-        <Amount value={cents(income.total.year - expense.total.year)} plus />
+        <Amount value={cents(income.total.year - expense.total.year)} plus className={mark} />
       </Figure>
     </div>
   );
@@ -166,6 +176,7 @@ function MonthTable({
   expense: YearReport;
 }) {
   const months = monthResults(income, expense);
+  const mark = expense.planned ? "app-planned" : undefined;
   return (
     <div className="ff-table-wrap">
       <table className="ff-table">
@@ -187,8 +198,9 @@ function MonthTable({
           </tr>
         </thead>
         <tbody>
-          {months.map((m) =>
-            m.income === 0 && m.expense === 0 ? (
+          {months.map((m) => {
+            const monthMark = m.planned > 0 ? "app-planned" : undefined;
+            return m.income === 0 && m.expense === 0 ? (
               <tr key={m.month}>
                 <th scope="row" className="app-th-plain ff-muted">
                   {monthName(m.month)}
@@ -206,14 +218,14 @@ function MonthTable({
                   <Amount value={m.income} kind="income" />
                 </td>
                 <td className="num">
-                  <Amount value={m.expense} kind="expense" />
+                  <Amount value={m.expense} kind="expense" className={monthMark} />
                 </td>
                 <td className="num">
-                  <Amount value={m.result} plus />
+                  <Amount value={m.result} plus className={monthMark} />
                 </td>
               </tr>
-            ),
-          )}
+            );
+          })}
         </tbody>
         <tfoot>
           <tr>
@@ -224,10 +236,10 @@ function MonthTable({
               <Amount value={cents(income.total.year)} kind="income" />
             </td>
             <td className="num">
-              <Amount value={cents(expense.total.year)} kind="expense" />
+              <Amount value={cents(expense.total.year)} kind="expense" className={mark} />
             </td>
             <td className="num">
-              <Amount value={cents(income.total.year - expense.total.year)} plus />
+              <Amount value={cents(income.total.year - expense.total.year)} plus className={mark} />
             </td>
           </tr>
         </tfoot>
@@ -310,6 +322,12 @@ function CostTypeCard({
           <Amount value={split.variable} />
         </dd>
       </dl>
+      {expense.planned?.costType && (
+        <p className="text-small ff-muted app-card-text">
+          <span className="app-planned">{COST_TYPE_LABEL[expense.planned.costType]}</span> enthält
+          die geplante Wunschliste.
+        </p>
+      )}
       <ButtonLink variant="ghost" className="app-card-link" to={`${ROUTES.expenses}${search}`}>
         Zur Ausgaben-Matrix
       </ButtonLink>

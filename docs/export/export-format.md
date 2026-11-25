@@ -1,4 +1,4 @@
-# Export format (version 1)
+# Export format (version 2)
 
 Full data export of FinanceFlow (FR-X-4, WP-38). It holds everything needed to rebuild the ledger in an empty
 instance, in open formats, independent of the database backups (ADR-0007). Importing it back is not part of the MVP;
@@ -8,7 +8,7 @@ instance, in open formats, independent of the database backups (ADR-0007). Impor
 | --------------------- | ------------------------------------------------------- |
 | App: Verwaltung → Export | Buttons for both downloads                          |
 | `GET /api/export/json` | One JSON document (`application/json`)                 |
-| `GET /api/export/csv`  | ZIP with `accounts.csv`, `categories.csv`, `bookings.csv` |
+| `GET /api/export/csv`  | ZIP with `accounts.csv`, `categories.csv`, `bookings.csv`, `wish_items.csv`, `wishlist_settings.csv` |
 
 ```sh
 curl -o financeflow-export.json http://<host>/api/export/json
@@ -19,6 +19,8 @@ curl -o financeflow-export.zip  http://<host>/api/export/csv
 
 - **All** accounts (closed ones too), **all** categories (archived ones too), **all** bookings (income, expenses,
   transfers, balance corrections), each with its database ID, so references between them stay valid.
+- **All** wishes of the wishlist (open, bought and dropped, WP-48) and the wishlist settings (thresholds and the
+  category of the planned line). Age, highlight and the planned wishlist expense are derived, not exported.
 - Read in one consistent snapshot (`REPEATABLE READ`): a booking saved during the export is either fully in it or not.
 - **Not included:** the change history (`booking_history`, QA-13), the migration lineage (`import_source_row`), the
   capture keys (QA-12) and derived data. Balances and reports are not stored; they follow from the bookings
@@ -54,7 +56,15 @@ integers, dates `YYYY-MM-DD`, timestamps ISO 8601 with offset, enum values lower
       "createdAt": "…", "updatedAt": "…" },
     { "id": 3, "kind": "correction", "date": "2025-03-31", "amount": 1500, "accountId": 1,
       "direction": "decrease", "note": "Kontoauszug", "createdAt": "…", "updatedAt": "…" }
-  ]
+  ],
+  "wishItems": [
+    { "id": 1, "name": "Fahrrad", "price": 120000, "expectedPrice": 90000, "addedOn": "2025-06-01",
+      "priority": "high", "excludeFromExpenses": false, "status": "open", "createdAt": "…", "updatedAt": "…" },
+    { "id": 2, "name": "Lampe", "price": 4999, "addedOn": "2025-01-10", "priority": "medium",
+      "excludeFromExpenses": true, "status": "bought", "closedOn": "2025-02-01", "paidPrice": 3999,
+      "createdAt": "…", "updatedAt": "…" }
+  ],
+  "wishlistSettings": { "noticeDays": 90, "longDays": 365, "plannedCategoryId": 2, "updatedAt": "…" }
 }
 ```
 
@@ -65,6 +75,7 @@ integers, dates `YYYY-MM-DD`, timestamps ISO 8601 with offset, enum values lower
 - `accounts`: top-level accounts first, then sub-accounts; each by ID.
 - `categories`: main categories first, then subcategories; each by ID.
 - `bookings`: by date, then ID.
+- `wishItems`: by ID.
 
 Parents always come before their children, so each list can be inserted from top to bottom.
 
@@ -110,6 +121,35 @@ Parents always come before their children, so each list can be inserted from top
 | `description` | string?  | Up to 2000 characters                                                           |
 | `createdAt`, `updatedAt` | timestamp | As stored                                                        |
 
+**Wish** (`wishItems`, WP-48)
+
+| Field                 | Type     | Meaning                                                                         |
+| --------------------- | -------- | ------------------------------------------------------------------------------- |
+| `id`                  | integer  | Database ID                                                                     |
+| `name`                | string   | 1–80 characters; not unique                                                     |
+| `price`               | integer  | List price in cents, > 0                                                        |
+| `expectedPrice`       | integer? | What I'll probably pay, cents ≥ 0; counts instead of `price` if set             |
+| `addedOn`             | date     | On the list since                                                               |
+| `reason`              | string?  | Up to 200 characters                                                            |
+| `priority`            | enum     | `high`, `medium`, `low`                                                         |
+| `url`                 | string?  | Shop link, `http(s)://` only                                                    |
+| `note`                | string?  | Up to 2000 characters                                                           |
+| `excludeFromExpenses` | boolean  | Not counted into the planned wishlist expense                                   |
+| `status`              | enum     | `open`, `bought`, `dropped`                                                     |
+| `closedOn`            | date?    | Bought or dropped on (set exactly for `bought` and `dropped`), ≥ `addedOn`      |
+| `paidPrice`           | integer? | `bought` only (required there): cents ≥ 0                                       |
+| `dropReason`          | string?  | `dropped` only, up to 200 characters                                            |
+| `createdAt`, `updatedAt` | timestamp | As stored                                                                |
+
+**Wishlist settings** (`wishlistSettings`, one object)
+
+| Field               | Type     | Meaning                                                                      |
+| ------------------- | -------- | ---------------------------------------------------------------------------- |
+| `noticeDays`        | integer  | From this age on an open wish is "lange" (1–3650)                            |
+| `longDays`          | integer  | From this age on it is "sehr lange" (1–3650, > `noticeDays`)                 |
+| `plannedCategoryId` | integer? | Expense category of the planned wishlist line; absent = no planned line      |
+| `updatedAt`         | timestamp | As stored                                                                   |
+
 Effect on balances (ADR-0002 §4): income `+amount` on `accountId`; expense `−amount`; transfer `−amount` on
 `accountId` and `+amount` on `toAccountId`; correction `±amount` by `direction`.
 
@@ -119,7 +159,7 @@ The same three lists, same order, same column names as the JSON fields (one file
 
 - UTF-8 **with BOM** (Excel detects the encoding), separator `;`, line end CRLF, first line is the header.
 - Amounts in **euros** with a decimal comma and no thousands separator: `800,00`, `12,34`.
-- Booking dates and `closedOn` as `TT.MM.JJJJ`: `01.02.2025`.
+- Booking dates, `closedOn` and `addedOn` as `TT.MM.JJJJ`: `01.02.2025`. Wish prices in euros like amounts.
 - Timestamps (`createdAt`, `updatedAt`) ISO 8601 with offset, as in the JSON.
 - Booleans `true`/`false`; enum values as in the JSON; an empty field means "absent".
 - A field holding `;`, `"`, a line break or leading/trailing spaces is quoted, `"` doubled (RFC 4180). Notes can
@@ -132,6 +172,8 @@ The same three lists, same order, same column names as the JSON fields (one file
 | `accounts.csv`   | `id;name;kind;scope;parentId;closedOn;createdAt;updatedAt`                                                      |
 | `categories.csv` | `id;name;kind;parentId;costType;archived;createdAt;updatedAt`                                                   |
 | `bookings.csv`   | `id;kind;date;amount;accountId;toAccountId;categoryId;direction;note;description;createdAt;updatedAt`          |
+| `wish_items.csv` | `id;name;price;expectedPrice;addedOn;reason;priority;url;note;excludeFromExpenses;status;closedOn;paidPrice;dropReason;createdAt;updatedAt` |
+| `wishlist_settings.csv` | `noticeDays;longDays;plannedCategoryId;updatedAt` (one data line)                                        |
 
 ## Rebuilding an empty instance
 
@@ -142,14 +184,21 @@ migrations applied, no rows):
    (`INSERT … OVERRIDING SYSTEM VALUE`). The helper columns of the schema follow from the export:
    `account.is_top_level = parentId absent`, `account.parent_is_top = true` for sub-accounts (else `NULL`);
    the same for `category.is_main` and `category.parent_is_main`.
-2. Move the ID sequences past the imported IDs:
+2. Insert `wishItems` with their IDs (after the categories, nothing references them). Write `wishlistSettings` into
+   the one row of `wishlist_settings` (`id = 1`; the migration creates it, so update it, or insert it if it's missing).
+3. Move the ID sequences past the imported IDs:
    `SELECT setval(pg_get_serial_sequence('<table>', 'id'), max(id) + 1, false) FROM <table>` for `account`,
-   `category`, `booking`.
+   `category`, `booking`, `wish_item`.
 
 The test then exports again and compares: the second export equals the first (apart from `exportedAt`), and the
 balances and a year report are identical.
 
 ## Versioning
 
-`formatVersion` is `1`. It goes up when a field is added, renamed or changes meaning; readers should check it. The CSV
+`formatVersion` is `2`. It goes up when a field is added, renamed or changes meaning; readers should check it. The CSV
 has no version field; its header line is the format.
+
+| Version | Change |
+| ------- | ------ |
+| 1 | Accounts, categories, bookings (WP-38) |
+| 2 | Plus `wishItems` and `wishlistSettings`, CSV `wish_items.csv` and `wishlist_settings.csv` (WP-48) |
