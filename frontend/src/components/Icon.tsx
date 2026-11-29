@@ -28,6 +28,7 @@ const PATHS = {
   down: "M6 9l6 6 6-6",
   trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
   financing: "M4 4h16v16H4zM8 9h8M8 13h5M15 17h1",
+  car: "M5 17h14M5 17v2M19 17v2M3 13l2-6h14l2 6v4H3zM7 14h.01M17 14h.01",
   depot: "M4 8h16v11H4zM9 8V5h6v3M4 13h16",
 } as const;
 

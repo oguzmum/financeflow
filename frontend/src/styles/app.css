@@ -2969,3 +2969,364 @@ li.app-so-struck .ff-amount {
     padding: var(--space-4);
   }
 }
+
+/* ---------- Car costs (WP-47) ---------- */
+.app-cars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.app-car-params > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  cursor: pointer;
+}
+.app-car-params__body {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+}
+.app-car-params__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+.app-car-params__status {
+  min-height: 1.4em;
+  margin: 0;
+}
+.app-car-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.app-car-filters .ff-input {
+  width: auto;
+  min-width: 0;
+  flex: 1 1 150px;
+}
+.app-car-filters input[type="search"] {
+  flex: 2 1 240px;
+}
+.app-car-filters__range {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: 1 1 220px;
+}
+.app-car-filters--sheet {
+  flex-direction: column;
+  align-items: stretch;
+}
+.app-car-filters--sheet .ff-input,
+.app-car-filters--sheet .app-car-filters__range {
+  flex: none;
+  width: 100%;
+}
+.app-cars__phone-tools {
+  display: flex;
+  gap: var(--space-2);
+}
+.app-cars__phone-tools .ff-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.app-cars__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.app-cars__toolbar-end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+.app-car-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.app-car-sort:hover {
+  color: var(--accent);
+}
+.app-car-sort__mark {
+  min-width: 0.8em;
+  font-size: 10px;
+  color: var(--accent);
+}
+.app-car-table td,
+.app-car-table th {
+  vertical-align: top;
+}
+.app-car-row--cheapest > td,
+.app-car-row--cheapest > th {
+  background: var(--accent-soft);
+}
+.app-car-cheapest {
+  color: var(--accent);
+  font-weight: 600;
+}
+.app-car-select {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.ff-tag.app-car-tag--own {
+  background: var(--correction-soft);
+  color: var(--ink);
+}
+.app-car-bar {
+  min-width: 80px;
+}
+.app-car-note,
+.app-car-notes p {
+  margin: 0;
+}
+.app-car-notes {
+  display: grid;
+  gap: var(--space-1);
+}
+.app-car-hint {
+  margin: 0;
+  padding-left: var(--space-2);
+  border-left: 3px solid var(--correction);
+}
+.app-car-cards {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-car-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+.app-car-card__main,
+.app-car-card__cost {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.app-car-card__main .ff-tag {
+  align-self: flex-start;
+}
+.app-car-card__cost {
+  align-items: flex-end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.app-car-comparebar {
+  position: sticky;
+  bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+}
+.app-car-comparebar > :first-child {
+  margin-right: auto;
+}
+.app-car-actions {
+  display: grid;
+  gap: var(--space-2);
+}
+.app-car-columns__list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-car-columns__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 36px;
+}
+.app-car-fields__list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-car-fields__row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+.app-car-fields__buttons {
+  display: inline-flex;
+  gap: 2px;
+}
+.app-car-fields__used,
+.app-car-fields__error {
+  grid-column: 1 / -1;
+}
+.app-car-fields__error,
+.app-car-form__error {
+  color: var(--danger);
+  margin: 0;
+}
+@media (max-width: 599px) {
+  .app-car-fields__row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .app-car-fields__row > .ff-input:first-child {
+    grid-column: 1 / -1;
+  }
+}
+.app-split__panel.app-car-panel {
+  flex: 1 1 460px;
+  max-width: 520px;
+  max-height: calc(100dvh - 2 * var(--space-5));
+  overflow-y: auto;
+}
+.app-car-form__section {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 var(--space-3);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+.app-car-form__section > legend {
+  padding: 0 0 var(--space-2);
+}
+.app-car-form__note {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+}
+.app-car-form__computed {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-height: 36px;
+}
+.app-car-form__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 140px) auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+.app-car-form__add {
+  justify-self: start;
+}
+.app-car-preview {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+.app-car-preview__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+}
+.app-car-preview__grid dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.app-car-preview__pair {
+  display: contents;
+}
+.app-back {
+  color: var(--accent);
+  text-decoration: none;
+}
+.app-compare__settings {
+  margin: 0;
+}
+.app-compare td,
+.app-compare th {
+  vertical-align: top;
+}
+.app-compare__car {
+  min-width: 180px;
+}
+.app-compare__group th {
+  padding-top: var(--space-4);
+}
+.app-compare__sum th,
+.app-compare__sum td {
+  font-weight: 600;
+  border-top: 1px solid var(--line-strong);
+}
+.app-compare__best {
+  color: var(--accent);
+}
+.app-compare__oneoffs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-compare-cards {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-compare-card {
+  display: grid;
+  gap: var(--space-2);
+}
+.app-compare-card h2,
+.app-compare-card h3 {
+  margin: 0;
+}
+.app-compare-card__list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+.app-compare-card__list > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+.app-compare-card__list dd {
+  margin: 0;
+  text-align: right;
+  min-width: 0;
+}
+.app-compare-card__list .app-car-bar {
+  width: 160px;
+}
+.app-car-card__cost > span {
+  white-space: nowrap;
+}
+.app-compare-card > .ff-tag {
+  justify-self: start;
+}

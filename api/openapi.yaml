@@ -57,6 +57,8 @@ tags:
     description: ETF list with target shares, savings rate split and compound interest calculator (FR-ETF-1…3)
   - name: portfolio
     description: Depot positions, valuations by hand and the market value derived from them (FR-ACC-4, WP-49, ADR-0011)
+  - name: car-costs
+    description: Car cost calculator, candidate cars with full cost and comparison (FR-CAR-1…3, WP-47)
 
 paths:
   /system/info:
@@ -2140,6 +2142,232 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  # --- car costs -------------------------------------------------------------------------------------------------------
+
+  /car-costs/settings:
+    get:
+      tags: [car-costs]
+      operationId: getCarCostSettings
+      summary: The comparison parameters and the standard purchase (WP-47)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CarCostSettings"
+    put:
+      tags: [car-costs]
+      operationId: updateCarCostSettings
+      summary: Save the comparison parameters and the standard purchase
+      description: |
+        Every car without its own offer is calculated with the standard at request time, so a change recalculates all
+        of them. Rules (each a `400` with the field in `errors[]`): km per year 1.000-100.000, holding period 12-180
+        months, prices ≥ 0 with up to 3 decimals, Alternativzins 0-15 % with up to 2 decimals, down payment and resale
+        0-1000 ‰, rate 0-30 % with up to 3 decimals, term 6-120 months, balloon 0-900 ‰; for a standard financing the
+        balloon must be below 1000 ‰ − down payment.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CarCostSettings"
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CarCostSettings"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /car-costs/fields:
+    get:
+      tags: [car-costs]
+      operationId: getCarCustomFields
+      summary: The custom fields of the car list, in display order
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CarCustomFieldList"
+    put:
+      tags: [car-costs]
+      operationId: replaceCarCustomFields
+      summary: Replace the whole custom field list
+      description: |
+        Like the savings plan: fields with an `id` are updated, those without created, stored ones missing from the
+        list deleted together with their values. Up to 20 fields; name 1-30 characters, unique ignoring case; unit up
+        to 10 characters; the kind of a stored field can't change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CarCustomFieldsUpdate"
+      responses:
+        "200":
+          description: Saved; the new list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CarCustomFieldList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /car-costs/candidates:
+    get:
+      tags: [car-costs]
+      operationId: listCarCandidates
+      summary: Every car with its data, custom values and key figures (FR-CAR-1)
+      description: The client sorts and filters. All figures are computed with the current settings.
+      parameters:
+        - name: archived
+          in: query
+          description: "`false` (default) the active cars, `true` the archived ones"
+          schema: { type: boolean }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CarCandidate"
+    post:
+      tags: [car-costs]
+      operationId: createCarCandidate
+      summary: Add a car
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CarCandidateInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CarCandidate"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /car-costs/candidates/{carId}:
+    parameters:
+      - $ref: "#/components/parameters/CarId"
+    get:
+      tags: [car-costs]
+      operationId: getCarCandidate
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CarCandidate"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      tags: [car-costs]
+      operationId: updateCarCandidate
+      summary: Replace the car incl. extra lines and custom values
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CarCandidateInput"
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CarCandidate"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [car-costs]
+      operationId: deleteCarCandidate
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /car-costs/candidates/{carId}/duplicate:
+    parameters:
+      - $ref: "#/components/parameters/CarId"
+    post:
+      tags: [car-costs]
+      operationId: duplicateCarCandidate
+      summary: A copy of the car, variant + " (Kopie)", not archived
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CarCandidate"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /car-costs/comparison:
+    get:
+      tags: [car-costs]
+      operationId: compareCarCandidates
+      summary: 1-4 cars side by side with the breakdown by cost type (FR-CAR-2, FR-CAR-3)
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          description: 1 to 4 car ids, comma-separated, in display order; more or none is a `400`
+          style: form
+          explode: false
+          schema:
+            type: array
+            items: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CarComparison"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /car-costs/preview:
+    post:
+      tags: [car-costs]
+      operationId: previewCarCost
+      summary: Key figures and breakdown of an unsaved car (live preview in the form)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CarCandidateInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CarCostPreview"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
 components:
   parameters:
     AccountId:
@@ -2164,6 +2392,11 @@ components:
       schema: { type: integer, format: int64 }
     FinancingId:
       name: financingId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    CarId:
+      name: carId
       in: path
       required: true
       schema: { type: integer, format: int64 }
@@ -4862,3 +5095,345 @@ components:
         units:
           description: Up to 6 decimals, as a decimal string so no digit is lost (`"12.5"`)
           type: string
+
+    # --- car costs -------------------------------------------------------------------------------------------------
+
+    CarStandardAcquisition:
+      description: The standard purchase of the settings
+      type: string
+      enum: [cash, financing]
+    CarCostSettings:
+      type: object
+      required:
+        - kmPerYear
+        - holdingMonths
+        - fuelPrice
+        - electricityPrice
+        - opportunityRate
+        - defaultAcquisition
+        - defaultDownPaymentPermille
+        - defaultInterestRate
+        - defaultTermMonths
+        - defaultBalloonPermille
+        - defaultResalePermille
+      properties:
+        kmPerYear: { type: integer, format: int32 }
+        holdingMonths: { type: integer, format: int32 }
+        fuelPrice:
+          description: €/l, up to 3 decimals
+          type: number
+        electricityPrice:
+          description: €/kWh, up to 3 decimals
+          type: number
+        opportunityRate:
+          description: Alternativzins, % p.a., 0-15, up to 2 decimals
+          type: number
+        defaultAcquisition:
+          $ref: "#/components/schemas/CarStandardAcquisition"
+        defaultDownPaymentPermille:
+          description: Down payment in ‰ of the price (200 = 20,0 %)
+          type: integer
+          format: int32
+        defaultInterestRate:
+          description: "% p.a., up to 3 decimals"
+          type: number
+        defaultTermMonths: { type: integer, format: int32 }
+        defaultBalloonPermille:
+          description: Balloon in ‰ of the price
+          type: integer
+          format: int32
+        defaultResalePermille:
+          description: Estimated value after the holding period in ‰ of the price
+          type: integer
+          format: int32
+        standardTerms:
+          description: "Response only; the standard as text, e.g. `Standard: 20 % an, 3,99 %, 48 M, 35 % Schlussrate`"
+          type: string
+    CarCustomFieldKind:
+      type: string
+      enum: [number, text]
+    CarCustomField:
+      type: object
+      required: [id, name, kind, usedBy]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        kind:
+          $ref: "#/components/schemas/CarCustomFieldKind"
+        unit: { type: string }
+        usedBy:
+          description: Number of cars with a value for it (deleting the field deletes them)
+          type: integer
+          format: int32
+    CarCustomFieldInput:
+      description: Without `id` a new field
+      type: object
+      required: [name, kind]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        kind:
+          $ref: "#/components/schemas/CarCustomFieldKind"
+        unit: { type: string }
+    CarCustomFieldsUpdate:
+      type: object
+      required: [fields]
+      properties:
+        fields:
+          description: The complete new list, in display order
+          type: array
+          items:
+            $ref: "#/components/schemas/CarCustomFieldInput"
+    CarCustomFieldList:
+      type: object
+      required: [fields]
+      properties:
+        fields:
+          type: array
+          items:
+            $ref: "#/components/schemas/CarCustomField"
+    CarCondition:
+      type: string
+      enum: [new, used]
+    CarTransmission:
+      type: string
+      enum: [manual, automatic]
+    CarBody:
+      type: string
+      enum: [small, compact, sedan, estate, suv, van, coupe, convertible, other]
+    CarDrive:
+      type: string
+      enum: [combustion, electric, plugin_hybrid]
+    CarAcquisitionKind:
+      type: string
+      enum: [standard, cash, financing, leasing]
+    CarAcquisition:
+      description: |
+        The fields of the chosen kind; the others are ignored on input and absent in responses.
+        `standard`: optional `resaleValue` override. `cash`: optional `resaleValue`. `financing`: `downPayment`,
+        `interestRate`, `termMonths` (6-120), `balloon` (0 = none), optional `installmentOverride` and `resaleValue`.
+        `leasing`: `specialPayment`, `monthlyRate`, `termMonths` (6-60), `kmLimitPerYear`, `excessKmPrice`, `fees`.
+        An absent `resaleValue` means the standard resale % of the settings.
+      type: object
+      required: [kind]
+      properties:
+        kind:
+          $ref: "#/components/schemas/CarAcquisitionKind"
+        resaleValue: { $ref: "#/components/schemas/Cents" }
+        downPayment: { $ref: "#/components/schemas/Cents" }
+        interestRate:
+          description: "% p.a., up to 3 decimals"
+          type: number
+        termMonths: { type: integer, format: int32 }
+        balloon: { $ref: "#/components/schemas/Cents" }
+        installmentOverride:
+          description: The rate from the offer; absent = the computed annuity
+          $ref: "#/components/schemas/Cents"
+        specialPayment: { $ref: "#/components/schemas/Cents" }
+        monthlyRate: { $ref: "#/components/schemas/Cents" }
+        kmLimitPerYear: { type: integer, format: int32 }
+        excessKmPrice:
+          description: €/km above the limit, up to 3 decimals
+          type: number
+        fees:
+          description: Transfer, registration, return
+          $ref: "#/components/schemas/Cents"
+    CarCostItem:
+      type: object
+      required: [name, amountPerYear]
+      properties:
+        name: { type: string }
+        amountPerYear: { $ref: "#/components/schemas/Cents" }
+    CarCustomValue:
+      description: "`numberValue` for a number field, `textValue` (1-100) for a text field; empty = no value"
+      type: object
+      required: [fieldId]
+      properties:
+        fieldId: { type: integer, format: int64 }
+        numberValue: { type: number }
+        textValue: { type: string }
+    CarCandidateInput:
+      description: |
+        A car. Texts are stripped, blank optional text counts as absent. First registration and mileage are kept for
+        used cars only; tank for combustion and plug-in, battery for electric and plug-in. Rules (each a `400` with
+        the field): make 1-40, model 1-60, variant and dealer up to 60 characters, offer link http(s), price > 0,
+        consumption with one decimal (fuel for combustion and plug-in, electricity for electric and plug-in), electric
+        share 0-100 for plug-in, running costs ≥ 0, up to 10 extra lines (name 1-40), custom values of existing fields;
+        financing: down payment ≤ price, balloon < loan, the rate must cover the first month's interest.
+      type: object
+      required: [make, model, condition, price, drive, insurancePerYear, taxPerYear, maintenancePerYear, acquisition]
+      properties:
+        make: { type: string }
+        model: { type: string }
+        variant: { type: string }
+        dealer: { type: string }
+        offerUrl: { type: string }
+        condition: { $ref: "#/components/schemas/CarCondition" }
+        firstRegistration:
+          description: Year-month, used cars only
+          type: string
+          pattern: "^\\d{4}-(0[1-9]|1[0-2])$"
+          example: 2023-04
+        mileageKm: { type: integer, format: int32 }
+        archived: { type: boolean }
+        note: { type: string }
+        powerHp: { type: integer, format: int32 }
+        transmission: { $ref: "#/components/schemas/CarTransmission" }
+        body: { $ref: "#/components/schemas/CarBody" }
+        tankLiters: { type: integer, format: int32 }
+        batteryKwh:
+          description: Net, one decimal
+          type: number
+        bootLiters: { type: integer, format: int32 }
+        price:
+          description: Offer price incl. extras
+          $ref: "#/components/schemas/Cents"
+        drive: { $ref: "#/components/schemas/CarDrive" }
+        fuelConsumption:
+          description: l/100 km, one decimal
+          type: number
+        electricConsumption:
+          description: kWh/100 km, one decimal
+          type: number
+        electricSharePercent: { type: integer, format: int32 }
+        insurancePerYear: { $ref: "#/components/schemas/Cents" }
+        taxPerYear: { $ref: "#/components/schemas/Cents" }
+        maintenancePerYear:
+          description: Maintenance, tyres, inspection
+          $ref: "#/components/schemas/Cents"
+        acquisition: { $ref: "#/components/schemas/CarAcquisition" }
+        costItems:
+          type: array
+          items: { $ref: "#/components/schemas/CarCostItem" }
+        customValues:
+          type: array
+          items: { $ref: "#/components/schemas/CarCustomValue" }
+    CarCandidate:
+      description: A stored car as entered plus its key figures, computed with the current settings
+      type: object
+      required: [id, data, keyFigures]
+      properties:
+        id: { type: integer, format: int64 }
+        data:
+          description: As entered and normalized; `archived`, `costItems` and `customValues` are always present
+          $ref: "#/components/schemas/CarCandidateInput"
+        keyFigures: { $ref: "#/components/schemas/CarKeyFigures" }
+    CarKeyFigures:
+      type: object
+      required: [fullCostPerMonth, fromAccountPerMonth, costPerKm, months, acquisitionUsed, standard, hints]
+      properties:
+        fullCostPerMonth:
+          description: Loss in value or leasing + interest + opportunity interest over M months, plus running costs
+          $ref: "#/components/schemas/Cents"
+        fromAccountPerMonth:
+          description: What leaves the account per month while paying (installment or leasing rate + running costs)
+          $ref: "#/components/schemas/Cents"
+        costPerKm:
+          $ref: "#/components/schemas/Cents"
+        months:
+          description: M, the months the capital costs are spread over (holding period, for leasing its term)
+          type: integer
+          format: int32
+        acquisitionUsed:
+          description: "`cash`, `financing` or `leasing`: the kind actually calculated"
+          $ref: "#/components/schemas/CarAcquisitionKind"
+        standard:
+          description: The standard purchase of the settings was used
+          type: boolean
+        standardTerms:
+          description: The standard's terms as text, only for `standard`
+          type: string
+        rangeElectricKm:
+          description: Battery / electric consumption × 100; absent without the data
+          type: integer
+          format: int32
+        rangeFuelKm:
+          description: Tank / fuel consumption × 100; absent without the data
+          type: integer
+          format: int32
+        hints:
+          description: German notes on the calculation, e.g. "Laufzeit ≠ Haltedauer …"
+          type: array
+          items: { type: string }
+    CarBreakdownKind:
+      type: string
+      enum: [loss_in_value, leasing, interest, opportunity, insurance, tax, maintenance, energy, extra]
+    CarBreakdownLine:
+      type: object
+      required: [kind, label, amount]
+      properties:
+        kind: { $ref: "#/components/schemas/CarBreakdownKind" }
+        label:
+          description: German name (an extra line's own name)
+          type: string
+        amount:
+          description: Per month
+          $ref: "#/components/schemas/Cents"
+    CarOneOffKind:
+      type: string
+      enum: [purchase, down_payment, special_payment, fees, balloon, excess_km]
+    CarOneOff:
+      type: object
+      required: [kind, label, amount, month]
+      properties:
+        kind: { $ref: "#/components/schemas/CarOneOffKind" }
+        label: { type: string }
+        amount: { $ref: "#/components/schemas/Cents" }
+        month:
+          description: 0 = at the start, otherwise the month it is paid in (balloon, excess km at the end)
+          type: integer
+          format: int32
+    CarCostDetails:
+      type: object
+      required: [breakdown, oneOffs, energyPerMonth, fixedPerMonth, opportunityInterest]
+      properties:
+        breakdown:
+          description: |
+            Per month by cost type, always in this order: Wertverlust or Leasing, Zinsen (financing), Entgangene
+            Zinsen (only with an Alternativzins > 0), Versicherung, Steuer, Wartung & Reifen, Energie, the extra lines.
+            They add up to `fullCostPerMonth` exactly.
+          type: array
+          items: { $ref: "#/components/schemas/CarBreakdownLine" }
+        oneOffs:
+          type: array
+          items: { $ref: "#/components/schemas/CarOneOff" }
+        installment:
+          description: Financing only, the rate paid (from the offer or computed)
+          $ref: "#/components/schemas/Cents"
+        computedInstallment:
+          description: Financing only, the annuity computed from the figures
+          $ref: "#/components/schemas/Cents"
+        totalInterest:
+          description: Financing only, interest of the whole schedule (ADR-0010 §2)
+          $ref: "#/components/schemas/Cents"
+        lossInValue: { $ref: "#/components/schemas/Cents" }
+        leasingCost: { $ref: "#/components/schemas/Cents" }
+        resaleValue: { $ref: "#/components/schemas/Cents" }
+        opportunityInterest:
+          description: Total over M months
+          $ref: "#/components/schemas/Cents"
+        energyPerMonth: { $ref: "#/components/schemas/Cents" }
+        fixedPerMonth:
+          description: Insurance, tax, maintenance and extra lines per month
+          $ref: "#/components/schemas/Cents"
+    CarCostPreview:
+      type: object
+      required: [keyFigures, details]
+      properties:
+        keyFigures: { $ref: "#/components/schemas/CarKeyFigures" }
+        details: { $ref: "#/components/schemas/CarCostDetails" }
+    CarComparisonEntry:
+      type: object
+      required: [car, details]
+      properties:
+        car: { $ref: "#/components/schemas/CarCandidate" }
+        details: { $ref: "#/components/schemas/CarCostDetails" }
+    CarComparison:
+      type: object
+      required: [settings, cars]
+      properties:
+        settings: { $ref: "#/components/schemas/CarCostSettings" }
+        cars:
+          description: In the order of `ids`
+          type: array
+          items: { $ref: "#/components/schemas/CarComparisonEntry" }
