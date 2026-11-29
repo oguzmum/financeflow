@@ -14,7 +14,8 @@ import {
   Tag,
 } from "../../components";
 import { useMediaQuery } from "../../lib/useMediaQuery";
-import { CreateCategoryForm, EditCategoryForm } from "./CategoryForms";
+import { CreateCategoryForm, EditCategoryForm, type Restructure } from "./CategoryForms";
+import { MergePanel, MovePanel, ReassignPanel, SplitAssistant } from "./Restructure";
 import {
   CATEGORY_KIND_LABEL,
   COST_TYPE_LABEL,
@@ -23,7 +24,17 @@ import {
   subcategoryCount,
 } from "./model";
 
-type Panel = { type: "create"; parentId?: number } | { type: "edit"; id: number };
+type Panel =
+  | { type: "create"; parentId?: number }
+  | { type: "edit"; id: number }
+  | { type: Restructure; id: number; targetId?: number };
+
+const RESTRUCTURE_TITLE: Record<Restructure, (name: string) => string> = {
+  merge: (name) => `„${name}“ zusammenführen`,
+  split: (name) => `„${name}“ aufteilen`,
+  move: (name) => `„${name}“ verschieben`,
+  reassign: (name) => `Buchungen von „${name}“ umbuchen`,
+};
 
 const KINDS: readonly CategoryKind[] = ["expense", "income"];
 
@@ -42,7 +53,7 @@ export function CategoriesPage() {
   const trees = categories.data;
   const mains = trees ? (kind === "income" ? trees.income : trees.expense) : [];
   const located: Located | undefined =
-    trees && panel?.type === "edit" ? findCategory(trees, panel.id) : undefined;
+    trees && panel && panel.type !== "create" ? findCategory(trees, panel.id) : undefined;
   const parent =
     trees && panel?.type === "create" && panel.parentId !== undefined
       ? findCategory(trees, panel.parentId)?.category
@@ -68,7 +79,9 @@ export function CategoriesPage() {
       ? parent
         ? "Unterkategorie anlegen"
         : "Hauptkategorie anlegen"
-      : (located?.category.name ?? "");
+      : panel && panel.type !== "edit" && located
+        ? RESTRUCTURE_TITLE[panel.type](located.category.name)
+        : (located?.category.name ?? "");
   const context =
     panel?.type === "create"
       ? parent
@@ -91,12 +104,43 @@ export function CategoriesPage() {
         parent={parent}
         onDone={done}
       />
+    ) : located && trees && panel?.type === "merge" ? (
+      <MergePanel
+        key={`merge-${located.category.id}-${panel.targetId ?? ""}`}
+        located={located}
+        trees={trees}
+        initialTargetId={panel.targetId}
+        onDone={done}
+      />
+    ) : located && trees && panel?.type === "move" ? (
+      <MovePanel
+        key={`move-${located.category.id}`}
+        located={located}
+        trees={trees}
+        onDone={done}
+        onMergeInstead={(targetId) => open({ type: "merge", id: located.category.id, targetId })}
+      />
+    ) : located && trees && panel?.type === "split" ? (
+      <SplitAssistant
+        key={`split-${located.category.id}`}
+        located={located}
+        trees={trees}
+        onDone={done}
+      />
+    ) : located && trees && panel?.type === "reassign" ? (
+      <ReassignPanel
+        key={`reassign-${located.category.id}`}
+        source={located.category}
+        trees={trees}
+        onDone={done}
+      />
     ) : located ? (
       <EditCategoryForm
         key={located.category.id}
         category={located.category}
         main={located.main}
         onDone={done}
+        onRestructure={(type) => open({ type, id: located.category.id })}
       />
     ) : undefined;
 
@@ -158,7 +202,7 @@ export function CategoriesPage() {
               <CategoryTree
                 kind={kind}
                 mains={mains}
-                selectedId={panel?.type === "edit" ? panel.id : undefined}
+                selectedId={panel && panel.type !== "create" ? panel.id : undefined}
                 collapsed={collapsed}
                 onToggle={toggle}
                 onEdit={(id) => open({ type: "edit", id })}
@@ -174,7 +218,16 @@ export function CategoriesPage() {
         </div>
 
         {wide && content && (
-          <aside className="ff-card app-split__panel" aria-label={title}>
+          <aside
+            className={[
+              "ff-card",
+              "app-split__panel",
+              panel && panel.type !== "create" && panel.type !== "edit" && "app-split__panel--wide",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+            aria-label={title}
+          >
             {head(true)}
             {content}
           </aside>

@@ -11,9 +11,11 @@
  * {@code savings_plan_etf}) are generated into the ledger's schema
  * package like every table, but only this module touches them. The ledger knows nothing about planning.
  * {@code reporting} reads the planned wishlist expense through
- * {@link financeflow.planning.WishlistService#plannedExpense()} (read only). The projection's start value and the
- * savings plan's start capital and actual shares use the depots' market values from {@code portfolio} (WP-49,
- * ADR-0011 §3); {@code portfolio} only reads the ETF table, it doesn't depend on this module.
+ * {@link financeflow.planning.WishlistService#plannedExpense()} (read only). Planning implements the ledger's outbound
+ * port {@code CategoryReferences}, so a category merge re-points standing orders, financings and the planned wishlist
+ * category (WP-45). The projection's start value and the savings plan's start capital and actual shares use the
+ * depots' market values from {@code portfolio} (WP-49, ADR-0011 §3); {@code portfolio} only reads the ETF table, it
+ * doesn't depend on this module.
  */
 @ApplicationModule(
         displayName = "Planning",

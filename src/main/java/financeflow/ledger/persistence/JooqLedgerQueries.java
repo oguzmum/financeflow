@@ -105,7 +105,10 @@ class JooqLedgerQueries implements LedgerQueries {
             where.add(BOOKING.ACCOUNT_ID.eq(filter.accountId()).or(BOOKING.TO_ACCOUNT_ID.eq(filter.accountId())));
         }
         if (filter.categoryId() != null) {
-            where.add(C.ID.eq(filter.categoryId()).or(C.PARENT_ID.eq(filter.categoryId())));
+            where.add(
+                    filter.exactCategory()
+                            ? C.ID.eq(filter.categoryId())
+                            : C.ID.eq(filter.categoryId()).or(C.PARENT_ID.eq(filter.categoryId())));
         }
         if (filter.kind() != null) {
             where.add(BOOKING.KIND.eq(text(filter.kind())));

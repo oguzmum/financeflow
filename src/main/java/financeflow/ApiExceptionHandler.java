@@ -204,7 +204,7 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     static HttpStatus statusOf(Rule rule) {
         return switch (rule) {
             case BOOKING_NOT_FOUND, ACCOUNT_NOT_FOUND, CATEGORY_NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case CAPTURE_KEY_REUSED, ACCOUNT_IN_USE, CATEGORY_IN_USE -> HttpStatus.CONFLICT;
+            case CAPTURE_KEY_REUSED, ACCOUNT_IN_USE, CATEGORY_IN_USE, CATEGORY_CHANGED -> HttpStatus.CONFLICT;
             default -> HttpStatus.UNPROCESSABLE_CONTENT;
         };
     }

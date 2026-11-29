@@ -169,6 +169,15 @@ class JooqMasterDataRepository implements MasterDataRepository {
     }
 
     @Override
+    public void moveCategory(long id, long parentId, boolean archived) {
+        dsl.update(CATEGORY)
+                .set(CATEGORY.PARENT_ID, parentId)
+                .set(CATEGORY.ARCHIVED, archived)
+                .where(CATEGORY.ID.eq(id))
+                .execute();
+    }
+
+    @Override
     public boolean isLedgerEmpty() {
         return !dsl.fetchExists(ACCOUNT) && !dsl.fetchExists(CATEGORY) && !dsl.fetchExists(BOOKING);
     }

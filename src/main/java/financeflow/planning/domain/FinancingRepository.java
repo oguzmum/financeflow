@@ -59,6 +59,12 @@ public interface FinancingRepository {
     /** Origins of those bookings that a financing produced. */
     List<FinancingOrigin> origins(Collection<Long> bookingIds);
 
+    /** How many financings book on any of these categories (WP-45). */
+    int countByCategories(Collection<Long> categoryIds);
+
+    /** A category merge (WP-45): every financing of {@code fromId} now books on {@code toId}. */
+    void repointCategory(long fromId, long toId);
+
     /** Which financing (and payment) produced a booking. */
     record FinancingOrigin(long bookingId, long financingId, String name, LocalDate dueDate, PaymentKind kind) {}
 }

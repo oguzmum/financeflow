@@ -9,6 +9,7 @@ import financeflow.ledger.domain.AccountRef;
 import financeflow.ledger.domain.Booking;
 import financeflow.ledger.domain.BookingKind;
 import financeflow.ledger.domain.BookingRepository;
+import financeflow.ledger.domain.BookingStats;
 import financeflow.ledger.domain.CategoryKind;
 import financeflow.ledger.domain.CategoryRef;
 import financeflow.ledger.domain.CorrectionDirection;
@@ -17,7 +18,10 @@ import financeflow.ledger.schema.tables.records.BookingRecord;
 import financeflow.shared.Money;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.jooq.Condition;
@@ -110,6 +114,57 @@ class JooqBookingRepository implements BookingRepository {
     @Override
     public Money balance(long accountId) {
         return sumMovements(ACCOUNT_MOVEMENT.ACCOUNT_ID.eq(accountId));
+    }
+
+    @Override
+    public BookingStats statsByCategories(Collection<Long> categoryIds) {
+        return stats(BOOKING.CATEGORY_ID.in(categoryIds));
+    }
+
+    @Override
+    public BookingStats statsByIds(Collection<Long> bookingIds) {
+        return stats(BOOKING.ID.in(bookingIds));
+    }
+
+    private BookingStats stats(Condition condition) {
+        // SUM over the raw bigint column, as in sumMovements
+        Field<Long> cents = DSL.field(BOOKING.AMOUNT.getQualifiedName(), Long.class);
+        var r = dsl.select(
+                        DSL.count(),
+                        DSL.coalesce(DSL.sum(cents), BigDecimal.ZERO),
+                        DSL.min(BOOKING.BOOKING_DATE),
+                        DSL.max(BOOKING.BOOKING_DATE))
+                .from(BOOKING)
+                .where(condition)
+                .fetchSingle();
+        return new BookingStats(r.value1(), Money.ofCents(r.value2().longValueExact()), r.value3(), r.value4());
+    }
+
+    @Override
+    public Map<Long, Long> categoriesOf(Collection<Long> bookingIds) {
+        Map<Long, Long> categories = new HashMap<>();
+        dsl.select(BOOKING.ID, BOOKING.CATEGORY_ID)
+                .from(BOOKING)
+                .where(BOOKING.ID.in(bookingIds))
+                .forEach(r -> categories.put(r.value1(), r.value2() == null ? 0L : r.value2()));
+        return categories;
+    }
+
+    @Override
+    public int repointCategory(long fromCategoryId, long toCategoryId) {
+        return dsl.update(BOOKING)
+                .set(BOOKING.CATEGORY_ID, toCategoryId)
+                .where(BOOKING.CATEGORY_ID.eq(fromCategoryId))
+                .execute();
+    }
+
+    @Override
+    public int reassignCategory(Collection<Long> bookingIds, long fromCategoryId, long toCategoryId) {
+        return dsl.update(BOOKING)
+                .set(BOOKING.CATEGORY_ID, toCategoryId)
+                .where(BOOKING.ID.in(bookingIds))
+                .and(BOOKING.CATEGORY_ID.eq(fromCategoryId))
+                .execute();
     }
 
     private Money sumMovements(Condition condition) {

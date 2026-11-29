@@ -115,6 +115,19 @@ class JooqStandingOrderRepository implements StandingOrderRepository {
     }
 
     @Override
+    public int countByCategories(Collection<Long> categoryIds) {
+        return dsl.fetchCount(STANDING_ORDER, STANDING_ORDER.CATEGORY_ID.in(categoryIds));
+    }
+
+    @Override
+    public void repointCategory(long fromId, long toId) {
+        dsl.update(STANDING_ORDER)
+                .set(STANDING_ORDER.CATEGORY_ID, toId)
+                .where(STANDING_ORDER.CATEGORY_ID.eq(fromId))
+                .execute();
+    }
+
+    @Override
     public void upsertAmount(long id, AmountVersion version, UUID captureKey) {
         dsl.insertInto(STANDING_ORDER_AMOUNT)
                 .set(STANDING_ORDER_AMOUNT.STANDING_ORDER_ID, id)
