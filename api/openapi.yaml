@@ -4600,7 +4600,7 @@ components:
           $ref: "#/components/schemas/Cents"
     CarOneOffKind:
       type: string
-      enum: [down_payment, special_payment, fees, balloon, excess_km]
+      enum: [purchase, down_payment, special_payment, fees, balloon, excess_km]
     CarOneOff:
       type: object
       required: [kind, label, amount, month]

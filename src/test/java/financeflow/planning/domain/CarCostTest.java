@@ -105,7 +105,8 @@ class CarCostTest {
             assertThat(cost.fullCostPerMonth()).isEqualTo(euros("485.00"));
             assertThat(cost.fromAccountPerMonth()).isEqualTo(euros("235.00"));
             assertThat(cost.costPerKm()).isEqualTo(euros("0.39")); // 485 × 12 / 15.000 = 0,388
-            assertThat(cost.oneOffs()).isEmpty();
+            assertThat(cost.oneOffs())
+                    .containsExactly(new CarCost.OneOff(OneOffKind.PURCHASE, "Kaufpreis", euros("30000.00"), 0));
             assertThat(cost.breakdown())
                     .extracting(CarCost.Line::label)
                     .containsExactly("Wertverlust", "Versicherung", "Steuer", "Wartung & Reifen", "Energie");

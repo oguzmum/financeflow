@@ -47,7 +47,7 @@ import java.util.stream.IntStream;
  * @param resaleValue cash and financing
  * @param fixedPerMonth insurance, tax, maintenance and extra lines
  * @param breakdown per month, adding up to {@code fullCostPerMonth}
- * @param oneOffs amounts paid once (down payment, special payment, fees, balloon, excess km)
+ * @param oneOffs amounts paid once (price, down payment, special payment, fees, balloon, excess km)
  */
 public record CarCost(
         Kind acquisitionUsed,
@@ -89,6 +89,7 @@ public record CarCost(
     public record Line(LineKind kind, String label, Money amount) {}
 
     public enum OneOffKind {
+        PURCHASE,
         DOWN_PAYMENT,
         SPECIAL_PAYMENT,
         FEES,
@@ -154,6 +155,7 @@ public record CarCost(
                 lossInValue = price.minus(resale);
                 opportunity = simpleInterest(price, rate, months);
                 add(kinds, labels, exact, LineKind.LOSS_IN_VALUE, "Wertverlust", per(lossInValue, months));
+                oneOffs.add(new OneOff(OneOffKind.PURCHASE, "Kaufpreis", price, 0));
                 fromAccount = fixed.add(energy);
             }
             case Financed f -> {

@@ -20,6 +20,7 @@ export const ROUTES = {
   balances: "/kontostaende",
   financings: "/finanzierungen",
   savingsPlan: "/sparplan",
+  carCosts: "/autokosten",
 } as const;
 
 /** Desktop sidebar: daily screens on top, master data and migration under "Verwaltung" (WP-18). */
@@ -34,6 +35,7 @@ export const SIDEBAR_MAIN: readonly NavItem[] = [
   { to: ROUTES.projection, label: "Prognose", icon: "projection" },
   { to: ROUTES.financings, label: "Finanzierungen", icon: "financing" },
   { to: ROUTES.savingsPlan, label: "Sparplan", icon: "savings" },
+  { to: ROUTES.carCosts, label: "Autokosten", icon: "car" },
   { to: ROUTES.wishlist, label: "Wunschliste", icon: "wishlist" },
 ];
 
@@ -74,6 +76,7 @@ export const BOTTOM_TABS: readonly (NavItem & { activeFor: readonly string[] })[
       ROUTES.financings,
       ROUTES.wishlist,
       ROUTES.savingsPlan,
+      ROUTES.carCosts,
     ],
   },
 ];
