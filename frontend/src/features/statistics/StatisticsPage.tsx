@@ -36,6 +36,7 @@ import {
   type ReportKind,
 } from "../reports/model";
 import { useReportParams } from "../reports/useReports";
+import { existingChoice } from "../categories/restructuring";
 import { TrendBars, YearLines } from "./charts";
 import {
   COST_TYPE_SHORT,
@@ -629,9 +630,11 @@ function Trend({
   scope: Scope;
   onCell: (t: Target) => void;
 }) {
-  const [category, setCategory] = useState("all");
+  const [chosen, setCategory] = useState("all");
   const [range, setRange] = useState<TrendRange>("5y");
   const categories = useCategories();
+  // A category merged away or deleted meanwhile (WP-45) falls back to "all"
+  const category = existingChoice(categories.data, chosen, "all");
   const trend = useTrend(kind, scope, category, range);
   const choices = trendChoices(categories.data, kind);
   const target = trendTarget(categories.data, kind, category);

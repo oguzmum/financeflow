@@ -2707,6 +2707,269 @@ li.app-so-struck .ff-amount {
   stroke-width: 2;
 }
 
+/* ---------- Category merge, split & move (WP-45) ---------- */
+.app-split__panel.app-split__panel--wide {
+  flex-basis: 440px;
+  max-width: 520px;
+}
+.app-restructure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.app-restructure h3 {
+  margin: 0;
+  text-transform: uppercase;
+}
+.app-restructure__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.app-restructure__preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+.app-restructure__facts {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+.app-restructure__facts > div {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.app-restructure__facts dt {
+  color: var(--ink-muted);
+}
+.app-restructure__facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.app-restructure__subs {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+.app-restructure__warn {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--correction-soft);
+  color: var(--correction);
+  font-weight: 600;
+}
+.app-reassign__filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.app-reassign__q {
+  grid-column: 1 / -1;
+}
+.app-reassign__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.app-reassign__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.app-reassign__list li + li {
+  border-top: 1px solid var(--line);
+}
+.app-reassign__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "check meta amount"
+    "check note amount";
+  align-items: center;
+  gap: 2px var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+}
+.app-reassign__row input {
+  grid-area: check;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+.app-reassign__meta {
+  grid-area: meta;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-reassign__note {
+  grid-area: note;
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-reassign__row .ff-amount {
+  grid-area: amount;
+}
+.app-split-assistant__row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* ---------- Depot / brokerage holdings (WP-49) ---------- */
+.app-pf {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.app-pf-head {
+  padding: var(--space-5);
+}
+.app-pf .ff-btn > svg,
+.app-pf-form .ff-btn > svg,
+.ff-btn.app-pf-btn > svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.app-pf .ff-btn > svg:not(.app-btn-icon),
+.app-pf-form .ff-btn > svg:not(.app-btn-icon) {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2;
+}
+.app-pf-permille {
+  font-size: 0.85em;
+}
+.app-pf-notice {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+.app-pf-note {
+  margin-top: var(--space-4);
+}
+.app-pf-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+}
+.app-pf-share {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.app-pf-share__bar {
+  display: inline-block;
+  width: 72px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface-sunken);
+  overflow: hidden;
+}
+.app-pf-share__bar > i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.app-pf-row-tools {
+  display: inline-flex;
+  gap: var(--space-1);
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+.app-pf-row-tools .ff-btn {
+  padding-left: var(--space-2);
+  padding-right: var(--space-2);
+}
+.app-pf-valuations .ff-row {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.app-pf .ff-row__meta {
+  white-space: normal;
+}
+.app-pf-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.app-pf-line {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+.app-pf-position__tools {
+  display: flex;
+  gap: var(--space-1);
+}
+.app-pf-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13px;
+}
+.app-pf-total {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+.app-bal-carried {
+  display: block;
+}
+@media (min-width: 600px) {
+  .app-pf-line {
+    grid-template-columns: 2fr 1fr 1fr auto;
+    align-items: end;
+  }
+  .app-pf-line__name {
+    grid-column: 1 / -1;
+  }
+  .app-pf-position {
+    grid-template-columns: 2fr 1fr 1.5fr;
+  }
+}
+@media (max-width: 599px) {
+  .app-pf-head {
+    padding: var(--space-4);
+  }
+}
+
 /* ---------- Car costs (WP-47) ---------- */
 .app-cars {
   display: flex;
@@ -2996,11 +3259,6 @@ li.app-so-struck .ff-amount {
 }
 .app-car-preview__pair {
   display: contents;
-}
-.app-form__actions-end {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
 }
 .app-back {
   color: var(--accent);

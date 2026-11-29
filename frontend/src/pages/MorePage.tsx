@@ -15,6 +15,7 @@ const PLANNING: readonly NavItem[] = [
   { to: ROUTES.balances, label: "Kontostände", icon: "balances" },
   { to: ROUTES.projection, label: "Prognose", icon: "projection" },
   { to: ROUTES.financings, label: "Finanzierungen", icon: "financing" },
+  { to: ROUTES.depot, label: "Depot", icon: "depot" },
   { to: ROUTES.savingsPlan, label: "Sparplan", icon: "savings" },
   { to: ROUTES.carCosts, label: "Autokosten", icon: "car" },
   { to: ROUTES.wishlist, label: "Wunschliste", icon: "wishlist" },

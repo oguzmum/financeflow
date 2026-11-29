@@ -116,6 +116,7 @@ class ProjectionController implements ProjectionApi {
                 report.accounts().stream().map(a -> account(a, report)).toList(),
                 !report.accounts().isEmpty()
                         && report.accounts().stream().allMatch(a -> a.kind() == AccountKind.BROKERAGE));
+        body.setStartMarketValueAsOf(report.startMarketValueAsOf());
         if (report.group() == null) {
             AccountDetails only = report.accounts().getFirst();
             body.setAccount(new AccountRef(only.id(), only.name()));

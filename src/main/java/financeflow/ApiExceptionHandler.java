@@ -7,6 +7,7 @@ import financeflow.planning.domain.FinancingRuleViolation;
 import financeflow.planning.domain.SavingsPlanViolation;
 import financeflow.planning.domain.StandingOrderRuleViolation;
 import financeflow.planning.domain.WishlistRuleViolation;
+import financeflow.portfolio.domain.PortfolioViolation;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +36,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  *   <li>{@link LedgerRuleViolation}: {@code 404} for unknown IDs, {@code 409} for conflicts with existing data,
  *       {@code 422} for every other rule; {@code code} is the rule's name, {@code detail} its German message.
  *   <li>{@link SavingsPlanViolation}: {@code 400} with the field in {@code errors[]}.
+ *   <li>{@link PortfolioViolation}: {@code 400} with the field in {@code errors[]}, {@code 404} for an unknown depot or
+ *       valuation (WP-49).
  *   <li>{@link StandingOrderRuleViolation}, {@link FinancingRuleViolation} and {@link WishlistRuleViolation}: the
  *       same for the planning module's rules.
  *   <li>Spring's own exceptions (malformed JSON, failed bean validation, wrong parameter type, unknown path): the base
@@ -94,6 +97,18 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         problem.setProperty("code", "VALIDATION");
         problem.setProperty("errors", List.of(Map.of("field", e.field(), "message", e.getMessage())));
         return handleExceptionInternal(e, problem, new HttpHeaders(), HttpStatus.BAD_REQUEST, request);
+    }
+
+    /** Portfolio input errors (WP-49): like the savings plan's; {@code 404} for an unknown depot or valuation. */
+    @ExceptionHandler(PortfolioViolation.class)
+    ResponseEntity<Object> portfolioViolation(PortfolioViolation e, WebRequest request) {
+        HttpStatus status = e.notFound() ? HttpStatus.NOT_FOUND : HttpStatus.BAD_REQUEST;
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, e.getMessage());
+        problem.setProperty("code", e.notFound() ? "NOT_FOUND" : "VALIDATION");
+        if (!e.notFound()) {
+            problem.setProperty("errors", List.of(Map.of("field", e.field(), "message", e.getMessage())));
+        }
+        return handleExceptionInternal(e, problem, new HttpHeaders(), status, request);
     }
 
     /** Wishlist rules (WP-48): {@code 404} for an unknown wish, {@code 422} for every other rule. */
@@ -204,7 +219,7 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     static HttpStatus statusOf(Rule rule) {
         return switch (rule) {
             case BOOKING_NOT_FOUND, ACCOUNT_NOT_FOUND, CATEGORY_NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case CAPTURE_KEY_REUSED, ACCOUNT_IN_USE, CATEGORY_IN_USE -> HttpStatus.CONFLICT;
+            case CAPTURE_KEY_REUSED, ACCOUNT_IN_USE, CATEGORY_IN_USE, CATEGORY_CHANGED -> HttpStatus.CONFLICT;
             default -> HttpStatus.UNPROCESSABLE_CONTENT;
         };
     }

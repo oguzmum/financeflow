@@ -37,9 +37,16 @@ function wide() {
 /** Fictional plan (public repo): three ETFs at 100 %, rate from two standing orders. */
 const PLAN: SavingsPlan = {
   etfs: [
-    { id: 1, name: "Welt-ETF", isin: "IE00B4L5Y983", status: "held", targetPermille: 700 },
-    { id: 2, name: "Schwellenländer-ETF", status: "held", targetPermille: 175 },
-    { id: 3, name: "Small-Cap-ETF", status: "planned", targetPermille: 125 },
+    {
+      id: 1,
+      name: "Welt-ETF",
+      isin: "IE00B4L5Y983",
+      status: "held",
+      targetPermille: 700,
+      linkedPositions: 0,
+    },
+    { id: 2, name: "Schwellenländer-ETF", status: "held", targetPermille: 175, linkedPositions: 0 },
+    { id: 3, name: "Small-Cap-ETF", status: "planned", targetPermille: 125, linkedPositions: 0 },
   ],
   sumPermille: 1000,
   savingsRateDefault: 50000,

@@ -67,7 +67,8 @@ class BalanceHistoryController implements BalanceHistoryApi {
                 h.months().stream().map(BalanceHistoryController::month).toList(),
                 h.hasCorrections(),
                 h.accounts().stream().map(BalanceHistoryController::account).toList(),
-                h.accounts().stream().anyMatch(BalanceHistory.Account::brokerage));
+                h.accounts().stream().anyMatch(BalanceHistory.Account::brokerage) && !h.hasMarketValue(),
+                h.hasMarketValue());
         if (h.account() != null) {
             body.setAccount(new AccountRef(h.account().id(), h.account().name()));
         }
@@ -80,6 +81,13 @@ class BalanceHistoryController implements BalanceHistoryApi {
             if (h.openingLiquid() != null) {
                 body.setOpeningLiquid(h.openingLiquid().cents());
                 body.setOpeningBrokerage(h.openingBrokerage().cents());
+            }
+            if (h.openingMarketValue() != null) {
+                body.setOpeningMarketValue(h.openingMarketValue().cents());
+            }
+            if (h.openingBrokerageMarketValue() != null) {
+                body.setOpeningBrokerageMarketValue(
+                        h.openingBrokerageMarketValue().cents());
             }
         }
         return body;
@@ -99,6 +107,14 @@ class BalanceHistoryController implements BalanceHistoryApi {
         if (m.liquid() != null) {
             row.setLiquid(m.liquid().cents());
             row.setBrokerage(m.brokerage().cents());
+        }
+        if (m.marketValue() != null) {
+            row.setMarketValue(m.marketValue().cents());
+            row.setValuationDate(m.valuationDate());
+            row.setCarriedForward(m.carriedForward());
+        }
+        if (m.brokerageMarketValue() != null) {
+            row.setBrokerageMarketValue(m.brokerageMarketValue().cents());
         }
         return row;
     }

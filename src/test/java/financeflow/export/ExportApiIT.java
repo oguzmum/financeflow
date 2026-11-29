@@ -82,17 +82,41 @@ class ExportApiIT extends ApiTestSupport {
                 {"closedOn": "2025-03-01", "dropReason": "brauche ich nicht"}""").andExpect(status().isOk());
         put("/api/wishlist/settings", """
                 {"noticeDays": 30, "longDays": 200, "plannedCategoryId": %d}""".formatted(essen)).andExpect(status().isOk());
+
+        // Savings plan (WP-46) and depot holdings (WP-49): a linked position, units, negative cash, a tricky note
+        put("/api/savings-plan", """
+                {"etfs": [{"name": "Welt-ETF", "isin": "IE00B4L5Y983", "status": "held", "targetPermille": 800, "note": "acc"},
+                          {"name": "Schwellenländer-ETF", "status": "planned", "targetPermille": 200}]}""").andExpect(status().isOk());
+        long depot = account("Depot", "brokerage", "private");
+        transfer("2025-04-02", 100_000, giro, depot); // after the giro's balance correction
+        String positions =
+                body(put("/api/portfolio/accounts/" + depot + "/positions", """
+                {"positions": [{"savingsPlanEtfId": 1}, {"name": "Apple", "isin": "US0378331005"}]}""").andExpect(status().isOk()));
+        long welt = ((Number) com.jayway.jsonpath.JsonPath.read(positions, "$.positions[0].id")).longValue();
+        long apple = ((Number) com.jayway.jsonpath.JsonPath.read(positions, "$.positions[1].id")).longValue();
+        post("/api/portfolio/accounts/" + depot + "/valuations", """
+                {"date": "2025-04-30", "cash": -1250, "note": %s,
+                 "lines": [{"positionId": %d, "value": 98765, "units": 12.5}, {"positionId": %d, "value": 0}]}""".formatted(
+                                json.writeValueAsString(TRICKY_NOTE), welt, apple))
+                .andExpect(status().isCreated());
+        post("/api/portfolio/accounts/" + depot + "/valuations", """
+                {"date": "2025-05-31", "lines": [{"positionId": %d, "value": 101000, "units": 12.500001}]}""".formatted(welt))
+                .andExpect(status().isCreated());
+        put("/api/portfolio/accounts/" + depot + "/positions", """
+                {"positions": [{"id": %d, "name": "Welt-ETF", "savingsPlanEtfId": 1},
+                               {"id": %d, "name": "Apple", "isin": "US0378331005", "archived": true}]}""".formatted(welt, apple))
+                .andExpect(status().isOk());
     }
 
     @Test
     void jsonHoldsEverythingParentsFirst() throws Exception {
         get("/api/export/json")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.formatVersion").value(2))
+                .andExpect(jsonPath("$.formatVersion").value(3))
                 .andExpect(jsonPath("$.exportedAt").isString())
-                .andExpect(jsonPath("$.accounts.length()").value(4))
-                .andExpect(jsonPath("$.accounts[3].name").value("Tagesgeld"))
-                .andExpect(jsonPath("$.accounts[3].parentId").isNumber())
+                .andExpect(jsonPath("$.accounts.length()").value(5))
+                .andExpect(jsonPath("$.accounts[4].name").value("Tagesgeld"))
+                .andExpect(jsonPath("$.accounts[4].parentId").isNumber())
                 .andExpect(
                         jsonPath("$.accounts[?(@.name == 'Altkonto')].closedOn").value("2024-12-31"))
                 .andExpect(jsonPath("$.categories.length()").value(5))
@@ -101,7 +125,7 @@ class ExportApiIT extends ApiTestSupport {
                         jsonPath("$.categories[?(@.name == 'Wohnen')].costType").value("fixed"))
                 .andExpect(jsonPath("$.categories[?(@.name == 'Zeitschrift')].archived")
                         .value(true))
-                .andExpect(jsonPath("$.bookings.length()").value(7))
+                .andExpect(jsonPath("$.bookings.length()").value(8))
                 .andExpect(jsonPath("$.bookings[0].date").value("2024-03-01"))
                 .andExpect(jsonPath("$.bookings[?(@.kind == 'transfer')].toAccountId")
                         .isNotEmpty())
@@ -118,7 +142,20 @@ class ExportApiIT extends ApiTestSupport {
                 .andExpect(jsonPath("$.wishItems[1].excludeFromExpenses").value(true))
                 .andExpect(jsonPath("$.wishItems[2].dropReason").value("brauche ich nicht"))
                 .andExpect(jsonPath("$.wishlistSettings.noticeDays").value(30))
-                .andExpect(jsonPath("$.wishlistSettings.plannedCategoryId").isNumber());
+                .andExpect(jsonPath("$.wishlistSettings.plannedCategoryId").isNumber())
+                .andExpect(jsonPath("$.savingsPlanEtfs.length()").value(2))
+                .andExpect(jsonPath("$.savingsPlanEtfs[0].note").value("acc"))
+                .andExpect(jsonPath("$.savingsPlanEtfs[1].position").value(1))
+                .andExpect(jsonPath("$.holdingPositions.length()").value(2))
+                .andExpect(jsonPath("$.holdingPositions[0].savingsPlanEtfId").value(1))
+                .andExpect(jsonPath("$.holdingPositions[1].archived").value(true))
+                .andExpect(jsonPath("$.holdingValuations.length()").value(2))
+                .andExpect(jsonPath("$.holdingValuations[0].cash").value(-1250))
+                .andExpect(jsonPath("$.holdingValuations[0].note").value(TRICKY_NOTE))
+                .andExpect(jsonPath("$.holdingValuationLines.length()").value(3))
+                .andExpect(jsonPath("$.holdingValuationLines[0].units").value("12.5"))
+                .andExpect(jsonPath("$.holdingValuationLines[1].units").doesNotExist())
+                .andExpect(jsonPath("$.holdingValuationLines[2].units").value("12.500001"));
     }
 
     @Test
@@ -137,7 +174,15 @@ class ExportApiIT extends ApiTestSupport {
                         CsvExport.CATEGORIES,
                         CsvExport.BOOKINGS,
                         CsvExport.WISH_ITEMS,
-                        CsvExport.WISHLIST_SETTINGS);
+                        CsvExport.WISHLIST_SETTINGS,
+                        CsvExport.SAVINGS_PLAN_ETFS,
+                        CsvExport.HOLDING_POSITIONS,
+                        CsvExport.HOLDING_VALUATIONS,
+                        CsvExport.HOLDING_VALUATION_LINES);
+        assertThat(new String(files.get(CsvExport.HOLDING_VALUATIONS), StandardCharsets.UTF_8))
+                .contains(";-12,50;");
+        assertThat(new String(files.get(CsvExport.HOLDING_VALUATION_LINES), StandardCharsets.UTF_8))
+                .contains(";987,65;12,5\r\n");
 
         byte[] bookings = files.get(CsvExport.BOOKINGS);
         assertThat(bookings).startsWith(0xEF, 0xBB, 0xBF);
@@ -153,7 +198,11 @@ class ExportApiIT extends ApiTestSupport {
                 Map.entry(CsvExport.CATEGORIES, "categories"),
                 Map.entry(CsvExport.BOOKINGS, "bookings"),
                 Map.entry(CsvExport.WISH_ITEMS, "wishItems"),
-                Map.entry(CsvExport.WISHLIST_SETTINGS, "wishlistSettings"))) {
+                Map.entry(CsvExport.WISHLIST_SETTINGS, "wishlistSettings"),
+                Map.entry(CsvExport.SAVINGS_PLAN_ETFS, "savingsPlanEtfs"),
+                Map.entry(CsvExport.HOLDING_POSITIONS, "holdingPositions"),
+                Map.entry(CsvExport.HOLDING_VALUATIONS, "holdingValuations"),
+                Map.entry(CsvExport.HOLDING_VALUATION_LINES, "holdingValuationLines"))) {
             List<List<String>> rows = parse(new String(files.get(file.getKey()), StandardCharsets.UTF_8));
             List<String> header = rows.getFirst();
             assertThat(header).isEqualTo(CsvExport.header(file.getKey()));
@@ -173,9 +222,12 @@ class ExportApiIT extends ApiTestSupport {
         JsonNode before = exportJson();
         String balancesBefore = body(get("/api/accounts"));
         String reportBefore = body(get("/api/reports/expense/2025?scope=private"));
+        String portfolioBefore = body(get("/api/portfolio?scope=private"));
+        String historyBefore = body(get("/api/balance-history?group=total&scope=private&range=all"));
+        String planBefore = body(get("/api/savings-plan"));
 
         dsl.execute(
-                "TRUNCATE financing_occurrence, financing_balance_check, financing_extra_payment, financing_terms, financing, savings_plan_etf, standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, booking, wish_item, wishlist_settings, car_custom_value, car_custom_field, car_cost_item, car_candidate, car_comparison_settings, category, account RESTART IDENTITY");
+                "TRUNCATE holding_valuation_line, holding_valuation, holding_position, financing_occurrence, financing_balance_check, financing_extra_payment, financing_terms, financing, savings_plan_etf, standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, booking, wish_item, wishlist_settings, car_custom_value, car_custom_field, car_cost_item, car_candidate, car_comparison_settings, category, account RESTART IDENTITY");
         rebuild(before);
 
         JsonNode after = exportJson();
@@ -184,6 +236,10 @@ class ExportApiIT extends ApiTestSupport {
         assertThat(after).isEqualTo(before);
         assertThat(body(get("/api/accounts"))).isEqualTo(balancesBefore);
         assertThat(body(get("/api/reports/expense/2025?scope=private"))).isEqualTo(reportBefore);
+        assertThat(body(get("/api/portfolio?scope=private"))).isEqualTo(portfolioBefore);
+        assertThat(body(get("/api/balance-history?group=total&scope=private&range=all")))
+                .isEqualTo(historyBefore);
+        assertThat(body(get("/api/savings-plan"))).isEqualTo(planBefore);
 
         // New rows continue after the imported IDs
         long next = account("Neu", "cash", "private");
@@ -285,7 +341,67 @@ class ExportApiIT extends ApiTestSupport {
                 settings.get("longDays").asInt(),
                 longOrNull(settings, "plannedCategoryId"),
                 OffsetDateTime.parse(settings.get("updatedAt").asString()));
-        for (String table : List.of("account", "category", "booking", "wish_item")) {
+        for (JsonNode e : export.get("savingsPlanEtfs")) {
+            dsl.execute(
+                    """
+                    INSERT INTO savings_plan_etf (id, name, isin, status, target_permille, position, note, created_at,
+                                                  updated_at)
+                    OVERRIDING SYSTEM VALUE VALUES (?, ?, ?, ?, ?, ?, ?, ?::timestamptz, ?::timestamptz)""",
+                    e.get("id").asLong(),
+                    e.get("name").asString(),
+                    textOrNull(e, "isin"),
+                    e.get("status").asString(),
+                    e.get("targetPermille").asInt(),
+                    e.get("position").asInt(),
+                    textOrNull(e, "note"),
+                    OffsetDateTime.parse(e.get("createdAt").asString()),
+                    OffsetDateTime.parse(e.get("updatedAt").asString()));
+        }
+        for (JsonNode p : export.get("holdingPositions")) {
+            dsl.execute(
+                    """
+                    INSERT INTO holding_position (id, account_id, name, isin, savings_plan_etf_id, archived, position,
+                                                  created_at, updated_at)
+                    OVERRIDING SYSTEM VALUE VALUES (?, ?, ?, ?, ?, ?, ?, ?::timestamptz, ?::timestamptz)""",
+                    p.get("id").asLong(),
+                    p.get("accountId").asLong(),
+                    p.get("name").asString(),
+                    textOrNull(p, "isin"),
+                    longOrNull(p, "savingsPlanEtfId"),
+                    p.get("archived").asBoolean(),
+                    p.get("position").asInt(),
+                    OffsetDateTime.parse(p.get("createdAt").asString()),
+                    OffsetDateTime.parse(p.get("updatedAt").asString()));
+        }
+        for (JsonNode v : export.get("holdingValuations")) {
+            dsl.execute(
+                    """
+                    INSERT INTO holding_valuation (id, account_id, valuation_date, cash, note, created_at, updated_at)
+                    OVERRIDING SYSTEM VALUE VALUES (?, ?, ?::date, ?, ?, ?::timestamptz, ?::timestamptz)""",
+                    v.get("id").asLong(),
+                    v.get("accountId").asLong(),
+                    LocalDate.parse(v.get("date").asString()),
+                    v.get("cash").asLong(),
+                    textOrNull(v, "note"),
+                    OffsetDateTime.parse(v.get("createdAt").asString()),
+                    OffsetDateTime.parse(v.get("updatedAt").asString()));
+        }
+        for (JsonNode l : export.get("holdingValuationLines")) {
+            dsl.execute(
+                    "INSERT INTO holding_valuation_line (valuation_id, position_id, value, units) VALUES (?, ?, ?, ?)",
+                    l.get("valuationId").asLong(),
+                    l.get("positionId").asLong(),
+                    l.get("value").asLong(),
+                    l.has("units") ? new BigDecimal(l.get("units").asString()) : null);
+        }
+        for (String table : List.of(
+                "account",
+                "category",
+                "booking",
+                "wish_item",
+                "savings_plan_etf",
+                "holding_position",
+                "holding_valuation")) {
             dsl.execute("SELECT setval(pg_get_serial_sequence('%1$s', 'id'), coalesce(max(id), 0) + 1, false) FROM %1$s"
                     .formatted(table));
         }
@@ -321,13 +437,14 @@ class ExportApiIT extends ApiTestSupport {
             values.put(
                     name,
                     switch (name) {
-                        case "amount", "price", "expectedPrice", "paidPrice" ->
+                        case "amount", "price", "expectedPrice", "paidPrice", "cash", "value" ->
                             new BigDecimal(value.replace(',', '.'))
                                     .movePointRight(2)
                                     .toBigIntegerExact()
                                     .toString();
                         case "date", "closedOn", "addedOn" ->
                             LocalDate.parse(value, GERMAN_DATE).toString();
+                        case "units" -> value.replace(',', '.');
                         case "createdAt", "updatedAt" ->
                             OffsetDateTime.parse(value).toInstant().toString();
                         default -> value;

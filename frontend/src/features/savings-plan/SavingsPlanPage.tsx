@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 import { errorMessage } from "../../api/errors";
 import type { SavingsPlan } from "../../api/types";
 import { Button, Card, ErrorState, Icon, LoadingState, PageHeader } from "../../components";
+import { formatDate } from "../../lib/format";
 import { formatCents, parseAmountInput, parseBalanceInput } from "../../lib/money";
 import type { Cents } from "../../lib/money";
 import { useDebounced } from "../../lib/useDebounced";
@@ -201,7 +202,11 @@ function SavingsPlanContent({ plan }: { plan: SavingsPlan }) {
           startText={startText}
           onStartText={onStartText}
           startError={startError}
-          startHelp="gebuchter Stand, ohne Kursentwicklung"
+          startHelp={
+            plan.startCapitalAsOf
+              ? `Kurswert vom ${formatDate(plan.startCapitalAsOf).slice(0, 6)}, fortgeschrieben`
+              : "gebuchter Stand, ohne Kursentwicklung"
+          }
           returnText={returnText}
           onReturnText={onReturnText}
           returnError={returnError}

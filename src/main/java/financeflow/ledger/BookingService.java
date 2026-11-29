@@ -13,14 +13,21 @@ import financeflow.ledger.domain.AccountRef;
 import financeflow.ledger.domain.Booking;
 import financeflow.ledger.domain.BookingKind;
 import financeflow.ledger.domain.BookingRepository;
+import financeflow.ledger.domain.BookingStats;
+import financeflow.ledger.domain.CategoryDetails;
 import financeflow.ledger.domain.CategoryKind;
 import financeflow.ledger.domain.CategoryRef;
 import financeflow.ledger.domain.CorrectionDirection;
 import financeflow.ledger.domain.LedgerRuleViolation;
+import financeflow.ledger.domain.MasterDataRepository;
 import financeflow.ledger.domain.StoredBooking;
 import financeflow.shared.Money;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -47,10 +54,72 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class BookingService {
 
-    private final BookingRepository repository;
+    /** At most this many bookings per re-assignment (WP-45). */
+    public static final int REASSIGN_MAX = 5_000;
 
-    BookingService(BookingRepository repository) {
+    private final BookingRepository repository;
+    private final MasterDataRepository masterData;
+
+    BookingService(BookingRepository repository, MasterDataRepository masterData) {
         this.repository = repository;
+        this.masterData = masterData;
+    }
+
+    /**
+     * Moves the selected bookings of one category to another active category of the same kind (WP-45, the split
+     * tool, ADR-0004 rule 8). All or nothing: one unknown booking, or one from another category, and nothing changes.
+     * A category change never changes a balance, so bookings on closed accounts are moved too.
+     *
+     * @param dryRun only compute the preview, change nothing
+     * @return count, sum and the cost-type change, the same for the dry run and the real call
+     */
+    public RestructurePreview reassignCategory(Collection<Long> bookingIds, long targetCategoryId, boolean dryRun) {
+        Set<Long> ids = new LinkedHashSet<>(bookingIds);
+        if (ids.isEmpty()) {
+            throw CategoryService.invalid("Keine Buchungen ausgewählt.");
+        }
+        if (ids.size() > REASSIGN_MAX) {
+            throw CategoryService.invalid("Höchstens " + REASSIGN_MAX + " Buchungen auf einmal umbuchen.");
+        }
+        Map<Long, Long> categories = repository.categoriesOf(ids);
+        for (long id : ids) {
+            if (!categories.containsKey(id)) {
+                throw new LedgerRuleViolation(BOOKING_NOT_FOUND, "Die Buchung " + id + " gibt es nicht (mehr).");
+            }
+        }
+        Set<Long> sources = new HashSet<>(categories.values());
+        if (sources.size() != 1 || sources.contains(0L)) {
+            throw CategoryService.invalid("Alle Buchungen müssen aus derselben Kategorie stammen.");
+        }
+        long sourceId = sources.iterator().next();
+        CategoryTree tree = new CategoryTree(masterData.categories());
+        CategoryDetails source = tree.get(sourceId);
+        CategoryDetails target = tree.get(targetCategoryId);
+        if (sourceId == targetCategoryId) {
+            throw CategoryService.invalid("Die Buchungen liegen schon in „" + tree.path(target) + "“.");
+        }
+        tree.checkTarget(source, target);
+
+        BookingStats stats = repository.statsByIds(ids);
+        RestructurePreview preview = new RestructurePreview(
+                new RestructurePreview.Named(source.id(), tree.path(source)),
+                new RestructurePreview.Named(target.id(), tree.path(target)),
+                stats,
+                0,
+                0,
+                List.of(),
+                tree.costTypeChange(source, target, stats.count()),
+                tree.shiftingMains(source, target, stats.count()),
+                false);
+        if (dryRun) {
+            return preview;
+        }
+        int moved = repository.reassignCategory(ids, sourceId, targetCategoryId);
+        if (moved != ids.size()) {
+            // A booking changed between the check and the update: roll back everything
+            throw CategoryService.changed();
+        }
+        return preview;
     }
 
     /**

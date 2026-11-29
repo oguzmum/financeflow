@@ -18,6 +18,9 @@ import java.util.List;
  * @param openingBrokerage {@link BalanceGroup#TOTAL} with rows only: the Depots part of the opening balance
  * @param months oldest first; empty if the selection has no bookings up to today
  * @param hasCorrections a month in {@code months} has at least one correction booking
+ * @param hasMarketValue an included brokerage account has a valuation (WP-49): the months carry a market value
+ * @param openingMarketValue with {@code hasMarketValue} and rows: {@code openingBalance} with market values
+ * @param openingBrokerageMarketValue {@link BalanceGroup#TOTAL} with market values: the Depots part of it
  */
 public record BalanceHistory(
         Account account,
@@ -31,7 +34,10 @@ public record BalanceHistory(
         Money openingLiquid,
         Money openingBrokerage,
         List<Month> months,
-        boolean hasCorrections) {
+        boolean hasCorrections,
+        boolean hasMarketValue,
+        Money openingMarketValue,
+        Money openingBrokerageMarketValue) {
 
     /**
      * @param kind as stored: {@code checking}, {@code savings}, {@code cash}, {@code brokerage}
@@ -56,6 +62,11 @@ public record BalanceHistory(
      * @param current the running month (balance as of today)
      * @param liquid {@link BalanceGroup#TOTAL} only: month-end balance of the Liquide accounts
      * @param brokerage {@link BalanceGroup#TOTAL} only: month-end balance of the Depots
+     * @param marketValue with market values only (WP-49): {@code endBalance} with the depots at their market value
+     * @param brokerageMarketValue {@link BalanceGroup#TOTAL} with market values only: market value of the Depots
+     * @param valuationDate with market values only: the oldest valuation date a depot's value at {@code to} is
+     *     based on; {@code null} while no included depot has a valuation up to {@code to}
+     * @param carriedForward with market values only: a depot's value at {@code to} is carried forward
      */
     public record Month(
             YearMonth month,
@@ -67,5 +78,9 @@ public record BalanceHistory(
             Money change,
             boolean current,
             Money liquid,
-            Money brokerage) {}
+            Money brokerage,
+            Money marketValue,
+            Money brokerageMarketValue,
+            LocalDate valuationDate,
+            boolean carriedForward) {}
 }
