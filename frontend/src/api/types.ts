@@ -18,6 +18,14 @@ export type CategoryUpdate = Schemas["CategoryUpdate"];
 export type CostType = Schemas["CostType"];
 export type CategoryTrees = Schemas["CategoryTrees"];
 export type CategoryKind = Schemas["CategoryKind"];
+
+// Category restructuring (WP-45)
+export type BookingReassign = Schemas["BookingReassign"];
+export type CategoryMerge = Schemas["CategoryMerge"];
+export type CategoryMove = Schemas["CategoryMove"];
+export type CostTypeChange = Schemas["CostTypeChange"];
+export type RestructureGuard = Schemas["RestructureGuard"];
+export type RestructurePreview = Schemas["RestructurePreview"];
 export type ImportAccountPreview = Schemas["ImportAccountPreview"];
 export type ImportBatch = Schemas["ImportBatch"];
 export type ImportPreview = Schemas["ImportPreview"];

@@ -10,9 +10,12 @@ import generated.financeflow.api.CategoriesApi;
 import generated.financeflow.api.model.Category;
 import generated.financeflow.api.model.CategoryCreate;
 import generated.financeflow.api.model.CategoryKind;
+import generated.financeflow.api.model.CategoryMerge;
+import generated.financeflow.api.model.CategoryMove;
 import generated.financeflow.api.model.CategoryTrees;
 import generated.financeflow.api.model.CategoryUpdate;
 import generated.financeflow.api.model.CostType;
+import generated.financeflow.api.model.RestructurePreview;
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -23,7 +26,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Categories (WP-26): both trees, create, rename, cost type, archive, delete. */
+/** Categories (WP-26): both trees, create, rename, cost type, archive, delete; merge and move (WP-45). */
 @RestController
 @RequestMapping("/api")
 class CategoriesController implements CategoriesApi {
@@ -75,6 +78,18 @@ class CategoriesController implements CategoriesApi {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteCategory(Long categoryId) {
         categories.delete(categoryId);
+    }
+
+    @Override
+    public RestructurePreview mergeCategory(Long categoryId, CategoryMerge body) {
+        return ApiMapping.toApi(
+                categories.merge(categoryId, body.getTargetId(), body.getDryRun(), toDomain(body.getExpected())));
+    }
+
+    @Override
+    public RestructurePreview moveCategory(Long categoryId, CategoryMove body) {
+        return ApiMapping.toApi(
+                categories.move(categoryId, body.getParentId(), body.getDryRun(), toDomain(body.getExpected())));
     }
 
     private Category view(long categoryId) {

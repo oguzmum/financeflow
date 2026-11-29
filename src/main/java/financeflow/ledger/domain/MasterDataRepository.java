@@ -47,6 +47,13 @@ public interface MasterDataRepository {
 
     void deleteCategory(long id);
 
+    /**
+     * Gives a subcategory a new main category (ADR-0004 rule 6, WP-45). Kind and the hierarchy columns stay the same.
+     *
+     * @param archived the subcategory's own archived flag after the move
+     */
+    void moveCategory(long id, long parentId, boolean archived);
+
     /** No accounts, categories or bookings at all. */
     boolean isLedgerEmpty();
 }

@@ -1,11 +1,19 @@
 package financeflow.ledger.web;
 
 import financeflow.ledger.BookingView;
+import financeflow.ledger.RestructureGuard;
+import financeflow.ledger.RestructurePreview;
+import financeflow.shared.Money;
 import generated.financeflow.api.model.AccountRef;
 import generated.financeflow.api.model.Booking;
 import generated.financeflow.api.model.BookingKind;
 import generated.financeflow.api.model.CategoryRef;
 import generated.financeflow.api.model.CorrectionDirection;
+import generated.financeflow.api.model.CostType;
+import generated.financeflow.api.model.CostTypeChange;
+import generated.financeflow.api.model.RestructureBookings;
+import generated.financeflow.api.model.RestructureCategory;
+import generated.financeflow.api.model.RestructureSubcategory;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Locale;
@@ -47,6 +55,43 @@ final class ApiMapping {
             booking.direction(CorrectionDirection.fromValue(lower(b.direction())));
         }
         return booking.note(b.note()).description(b.description());
+    }
+
+    /** Merge, move and re-assign preview (WP-45). */
+    static generated.financeflow.api.model.RestructurePreview toApi(RestructurePreview p) {
+        var bookings = new RestructureBookings(
+                        p.bookings().count(), p.bookings().sum().cents())
+                .first(p.bookings().first())
+                .last(p.bookings().last());
+        var preview = new generated.financeflow.api.model.RestructurePreview()
+                .source(new RestructureCategory(p.source().id(), p.source().name()))
+                .target(new RestructureCategory(p.target().id(), p.target().name()))
+                .bookings(bookings)
+                .standingOrders(p.standingOrders())
+                .financings(p.financings())
+                .subcategories(p.subcategories().stream()
+                        .map(s -> new RestructureSubcategory(s.name(), s.targetName(), s.merged()))
+                        .toList())
+                .shiftingMains(p.shiftingMains())
+                .sourceDeleted(p.sourceDeleted());
+        if (p.costTypeChange() != null) {
+            preview.costTypeChange(new CostTypeChange(
+                    p.costTypeChange().bookings(),
+                    CostType.fromValue(lower(p.costTypeChange().from())),
+                    CostType.fromValue(lower(p.costTypeChange().to()))));
+        }
+        return preview;
+    }
+
+    /** {@code null} when the client sent no guard. */
+    static RestructureGuard toDomain(generated.financeflow.api.model.RestructureGuard g) {
+        return g == null
+                ? null
+                : new RestructureGuard(
+                        g.getBookingCount(),
+                        Money.ofCents(g.getBookingSum()),
+                        g.getStandingOrders(),
+                        g.getFinancings());
     }
 
     /** Blank optional text counts as absent (er-mvp.md conventions). */

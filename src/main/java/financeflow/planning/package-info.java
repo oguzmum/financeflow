@@ -11,7 +11,9 @@
  * {@code savings_plan_etf}) are generated into the ledger's schema
  * package like every table, but only this module touches them. The ledger knows nothing about planning.
  * {@code reporting} reads the planned wishlist expense through
- * {@link financeflow.planning.WishlistService#plannedExpense()} (read only).
+ * {@link financeflow.planning.WishlistService#plannedExpense()} (read only). Planning implements the ledger's outbound
+ * port {@code CategoryReferences}, so a category merge re-points standing orders, financings and the planned wishlist
+ * category (WP-45).
  */
 @ApplicationModule(
         displayName = "Planning",

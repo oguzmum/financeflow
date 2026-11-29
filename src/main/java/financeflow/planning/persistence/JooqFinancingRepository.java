@@ -279,6 +279,19 @@ class JooqFinancingRepository implements FinancingRepository {
                 .toList();
     }
 
+    @Override
+    public int countByCategories(Collection<Long> categoryIds) {
+        return dsl.fetchCount(FINANCING, FINANCING.CATEGORY_ID.in(categoryIds));
+    }
+
+    @Override
+    public void repointCategory(long fromId, long toId) {
+        dsl.update(FINANCING)
+                .set(FINANCING.CATEGORY_ID, toId)
+                .where(FINANCING.CATEGORY_ID.eq(fromId))
+                .execute();
+    }
+
     private static String text(Enum<?> value) {
         return value.name().toLowerCase(Locale.ROOT);
     }
