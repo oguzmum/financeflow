@@ -17,11 +17,14 @@ import financeflow.shared.Money;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Optional;
+import java.util.TreeMap;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Field;
@@ -61,6 +64,27 @@ class JooqLedgerQueries implements LedgerQueries {
                 .groupBy(ACCOUNT_MOVEMENT.ACCOUNT_ID)
                 .forEach(r -> balances.put(r.value1(), Money.ofCents(r.value2().longValueExact())));
         return balances;
+    }
+
+    @Override
+    public Map<Long, NavigableMap<LocalDate, Money>> balanceTimelines(Collection<Long> accountIds, LocalDate upTo) {
+        Map<Long, NavigableMap<LocalDate, Money>> timelines = new HashMap<>();
+        if (accountIds.isEmpty()) {
+            return timelines;
+        }
+        // Net per account and day, then the running sum per account (raw bigint: no Money converter on aggregates)
+        Field<Long> cents = DSL.field(ACCOUNT_MOVEMENT.AMOUNT.getQualifiedName(), Long.class);
+        Field<BigDecimal> running = DSL.sum(DSL.sum(cents))
+                .over(DSL.partitionBy(ACCOUNT_MOVEMENT.ACCOUNT_ID).orderBy(ACCOUNT_MOVEMENT.BOOKING_DATE));
+        dsl.select(ACCOUNT_MOVEMENT.ACCOUNT_ID, ACCOUNT_MOVEMENT.BOOKING_DATE, running)
+                .from(ACCOUNT_MOVEMENT)
+                .where(ACCOUNT_MOVEMENT.ACCOUNT_ID.in(accountIds))
+                .and(ACCOUNT_MOVEMENT.BOOKING_DATE.le(upTo))
+                .groupBy(ACCOUNT_MOVEMENT.ACCOUNT_ID, ACCOUNT_MOVEMENT.BOOKING_DATE)
+                .forEach(r -> timelines
+                        .computeIfAbsent(r.value1(), k -> new TreeMap<>())
+                        .put(r.value2(), Money.ofCents(r.value3().longValueExact())));
+        return timelines;
     }
 
     @Override

@@ -10,7 +10,7 @@ public enum BalanceGroup {
     TOTAL,
     /** Liquide: checking, savings and cash accounts, sub-accounts included. */
     LIQUID,
-    /** Depots: brokerage accounts, with their booked balance only (no market value until WP-49). */
+    /** Depots: brokerage accounts; their market value (WP-49) comes on top of the booked balance. */
     BROKERAGE;
 
     static final String BROKERAGE_KIND = "brokerage";

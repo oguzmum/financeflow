@@ -53,6 +53,8 @@ tags:
     description: Month-end balances per account and for total wealth, computed from the bookings (FR-OV-4, WP-43)
   - name: savings-plan
     description: ETF list with target shares, savings rate split and compound interest calculator (FR-ETF-1…3)
+  - name: portfolio
+    description: Depot positions, valuations by hand and the market value derived from them (FR-ACC-4, WP-49, ADR-0011)
 
 paths:
   /system/info:
@@ -1508,6 +1510,198 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
 
+  # --- portfolio (WP-49) ----------------------------------------------------------------------------------------------
+
+  /portfolio:
+    get:
+      tags: [portfolio]
+      operationId: getPortfolio
+      summary: The depots of one scope with market value, gain and the latest valuation (FR-ACC-4, ADR-0011)
+      description: |
+        Every `brokerage` account of `scope` that is open, plus closed ones with valuations. Per depot: the booked
+        balance today ("eingezahlt"), the market value today and what it is based on, the gain and the latest valuation
+        with its lines. Market value at a date (ADR-0011 §2): the latest valuation up to that date plus the booked net
+        flows of the account since its date (`carriedForward`), or the booked balance before the first valuation
+        (`basis: booked`). Gain = market value − booked balance; in ‰ of the booked balance, absent if that is ≤ 0.
+        "Today" is the date in `Europe/Berlin`. Nothing is stored.
+      parameters:
+        - $ref: "#/components/parameters/Scope"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Portfolio"
+
+  /portfolio/accounts/{accountId}/positions:
+    parameters:
+      - $ref: "#/components/parameters/AccountId"
+    get:
+      tags: [portfolio]
+      operationId: getHoldingPositions
+      summary: The positions of one depot in list order, archived ones too
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HoldingPositionList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      tags: [portfolio]
+      operationId: replaceHoldingPositions
+      summary: Replace the whole position list of one depot (add, rename, reorder, link an ETF, archive)
+      description: |
+        Saved as a whole in one transaction. Positions with an `id` are updated (ids are kept), those without are
+        created, stored ones missing from the list are deleted, which is only allowed while they have no valuation line
+        (else archive them). Rules (each a `400` with the German message in `errors[]`): at most 50 positions
+        (archived ones included); name 1-60 characters, unique per depot ignoring case; ISIN optional with a valid
+        check digit, unique per depot; `savingsPlanEtfId` a savings plan ETF, linked to at most one position per depot.
+        A linked position without a name or ISIN takes the ETF's. `400` for an account that isn't a `brokerage`
+        account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HoldingPositionsUpdate"
+      responses:
+        "200":
+          description: Saved; the new list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HoldingPositionList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /portfolio/accounts/{accountId}/valuations:
+    parameters:
+      - $ref: "#/components/parameters/AccountId"
+    get:
+      tags: [portfolio]
+      operationId: listHoldingValuations
+      summary: The valuations of one depot, newest first, with market value, booked balance and gain at each date
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HoldingValuation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [portfolio]
+      operationId: createHoldingValuation
+      summary: Enter a valuation (Stichtag) of one depot
+      description: |
+        As of the end of `date`: bookings dated on that day are already in it. A line without `positionId` creates a
+        new position named `name` at the end of the list. Rules (each a `400` with the German message in
+        `errors[]`): the account is a `brokerage` account; `date` not in the future and not taken by another valuation
+        of the depot; each line a position of the depot, at most once, `value` ≥ 0, `units` > 0 with up to 6 decimals;
+        an archived position only if it was in the previous valuation; at most 50 positions; note up to 200
+        characters. `cash` may be negative.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HoldingValuationInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HoldingValuation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /portfolio/accounts/{accountId}/valuations/draft:
+    parameters:
+      - $ref: "#/components/parameters/AccountId"
+    get:
+      tags: [portfolio]
+      operationId: getHoldingValuationDraft
+      summary: A new valuation's form, prefilled with the previous valuation's lines and the booked balance at the date
+      parameters:
+        - name: date
+          in: query
+          description: The reporting date; default today
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HoldingValuationDraft"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /portfolio/valuations/{valuationId}:
+    parameters:
+      - $ref: "#/components/parameters/ValuationId"
+    get:
+      tags: [portfolio]
+      operationId: getHoldingValuation
+      summary: One valuation with its figures
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HoldingValuation"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      tags: [portfolio]
+      operationId: updateHoldingValuation
+      summary: Replace a valuation's date, cash, note and lines (same rules as creating one)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HoldingValuationInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HoldingValuation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [portfolio]
+      operationId: deleteHoldingValuation
+      summary: Delete a valuation with its lines; the positions stay
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+
 components:
   parameters:
     AccountId:
@@ -1532,6 +1726,11 @@ components:
       schema: { type: integer, format: int64 }
     WishId:
       name: wishId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    ValuationId:
+      name: valuationId
       in: path
       required: true
       schema: { type: integer, format: int64 }
@@ -2324,11 +2523,13 @@ components:
     # --- export ----------------------------------------------------------------------------------------------------
 
     Export:
-      description: Full data export (FR-X-4), format version 2; see docs/export/export-format.md
+      description: Full data export (FR-X-4), format version 3; see docs/export/export-format.md
       type: object
-      required: [formatVersion, exportedAt, accounts, categories, bookings, wishItems, wishlistSettings]
+      required:
+        [formatVersion, exportedAt, accounts, categories, bookings, wishItems, wishlistSettings, savingsPlanEtfs,
+         holdingPositions, holdingValuations, holdingValuationLines]
       properties:
-        formatVersion: { type: integer, format: int32, example: 2 }
+        formatVersion: { type: integer, format: int32, example: 3 }
         exportedAt: { type: string, format: date-time }
         accounts:
           description: Top-level accounts before their sub-accounts, then by ID
@@ -2352,6 +2553,26 @@ components:
             $ref: "#/components/schemas/ExportWishItem"
         wishlistSettings:
           $ref: "#/components/schemas/ExportWishlistSettings"
+        savingsPlanEtfs:
+          description: The savings plan's ETF list (WP-46), by position
+          type: array
+          items:
+            $ref: "#/components/schemas/ExportSavingsPlanEtf"
+        holdingPositions:
+          description: Depot positions (WP-49), by account, then position
+          type: array
+          items:
+            $ref: "#/components/schemas/ExportHoldingPosition"
+        holdingValuations:
+          description: Valuations (Stichtage) of the depots (WP-49), by account, then date
+          type: array
+          items:
+            $ref: "#/components/schemas/ExportHoldingValuation"
+        holdingValuationLines:
+          description: The values per position of each valuation, by valuation ID, then position ID
+          type: array
+          items:
+            $ref: "#/components/schemas/ExportHoldingValuationLine"
     ExportAccount:
       type: object
       required: [id, name, kind, scope, createdAt, updatedAt]
@@ -3087,8 +3308,14 @@ components:
           items:
             $ref: "#/components/schemas/ProjectionAccount"
         onlyBrokerage:
-          description: Every included account is a brokerage account (booked balance only, no market value)
+          description: Every included account is a brokerage account (flows only, no price development)
           type: boolean
+        startMarketValueAsOf:
+          description: |
+            WP-49: an included brokerage account starts from its market value today instead of its booked balance;
+            the oldest of the valuation dates it is based on. Absent if no included depot has a valuation.
+          type: string
+          format: date
     ProjectionLow:
       type: object
       required: [balance, date]
@@ -3204,7 +3431,7 @@ components:
       enum: [held, planned]
     SavingsPlanEtf:
       type: object
-      required: [id, name, status, targetPermille]
+      required: [id, name, status, targetPermille, linkedPositions]
       properties:
         id: { type: integer, format: int64 }
         name: { type: string }
@@ -3216,6 +3443,16 @@ components:
           type: integer
           format: int32
         note: { type: string }
+        actualPermille:
+          description: |
+            WP-49 "Ist-%": share of the linked positions' values in the latest valuation of every open private depot,
+            of the linked positions only (largest remainder, adds up to 1000). Absent if nothing is linked or valued.
+          type: integer
+          format: int32
+        linkedPositions:
+          description: Depot positions linked to this ETF (deleting the ETF clears their link)
+          type: integer
+          format: int32
     SavingsPlanEtfInput:
       description: Without `id` a new ETF. Name and note are stripped; a blank ISIN or note counts as none.
       type: object
@@ -3272,8 +3509,20 @@ components:
           type: integer
           format: int32
         startCapitalDefault:
-          description: Booked balance today of all open private depots, without price changes; 0 if none
+          description: |
+            Market value today of all open private depots (WP-49: the latest valuation carried forward with the
+            booked flows since, the booked balance without a valuation), not below 0; 0 if none
           $ref: "#/components/schemas/Cents"
+        startCapitalAsOf:
+          description: The oldest valuation date the start capital is based on; absent if no depot has a valuation
+          type: string
+          format: date
+        actualAsOf:
+          description: |
+            The latest valuation date the ETFs' `actualPermille` come from; absent if no private depot has a valuation
+            with a linked position
+          type: string
+          format: date
     SavingsPlanAllocation:
       type: object
       required: [rate, items, sum]
@@ -3344,7 +3593,7 @@ components:
 
     BalanceHistory:
       type: object
-      required: [scope, range, today, months, hasCorrections, accounts, withoutMarketValue]
+      required: [scope, range, today, months, hasCorrections, accounts, withoutMarketValue, hasMarketValue]
       properties:
         account:
           description: Set for a single account
@@ -3388,8 +3637,19 @@ components:
           items:
             $ref: "#/components/schemas/BalanceHistoryAccount"
         withoutMarketValue:
-          description: A brokerage account is included (booked balance only, no market value until WP-49)
+          description: A brokerage account is included but none of the included ones has a valuation (booked balance only)
           type: boolean
+        hasMarketValue:
+          description: |
+            An included brokerage account has a valuation (WP-49): the months carry `marketValue`, where brokerage
+            accounts count with their market value (ADR-0011 §2); `endBalance` stays the booked balance
+          type: boolean
+        openingMarketValue:
+          description: "`hasMarketValue` with rows only: `openingBalance` with market values"
+          $ref: "#/components/schemas/Cents"
+        openingBrokerageMarketValue:
+          description: "`total` with `hasMarketValue` only: the Depots part of `openingMarketValue`"
+          $ref: "#/components/schemas/Cents"
     BalanceHistoryAccount:
       type: object
       required: [account, kind]
@@ -3433,3 +3693,297 @@ components:
         brokerage:
           description: "`total` only: month-end balance of the Depots"
           $ref: "#/components/schemas/Cents"
+        marketValue:
+          description: "`hasMarketValue` only: like `endBalance`, but brokerage accounts with their market value"
+          $ref: "#/components/schemas/Cents"
+        brokerageMarketValue:
+          description: "`total` with `hasMarketValue` only: market value of the Depots"
+          $ref: "#/components/schemas/Cents"
+        valuationDate:
+          description: |
+            `hasMarketValue` only: the oldest of the valuation dates the included depots' market values are based on
+            at `to`; absent while none of them has a valuation yet
+          type: string
+          format: date
+        carriedForward:
+          description: "`hasMarketValue` only: a depot's market value at `to` is carried forward from an earlier valuation"
+          type: boolean
+
+    # --- portfolio (WP-49) ------------------------------------------------------------------------------------------
+
+    MarketValueBasis:
+      description: "`valuation` based on a valuation (Stichtag), `booked` the booked balance (before the first one)"
+      type: string
+      enum: [booked, valuation]
+    Portfolio:
+      type: object
+      required: [scope, depots]
+      properties:
+        scope:
+          $ref: "#/components/schemas/Scope"
+        depots:
+          description: Open brokerage accounts of the scope, plus closed ones with valuations; in the ledger's order
+          type: array
+          items:
+            $ref: "#/components/schemas/PortfolioDepot"
+    PortfolioDepot:
+      type: object
+      required:
+        [account, bookedBalance, marketValue, basis, carriedForward, flowsSinceValuation, gain, valuationCount,
+         positions]
+      properties:
+        account:
+          $ref: "#/components/schemas/AccountRef"
+        closedOn: { type: string, format: date }
+        bookedBalance:
+          description: Booked balance today ("eingezahlt")
+          $ref: "#/components/schemas/Cents"
+        marketValue:
+          description: Market value today
+          $ref: "#/components/schemas/Cents"
+        basis:
+          $ref: "#/components/schemas/MarketValueBasis"
+        asOf:
+          description: Date of the valuation the market value is based on; absent for basis `booked`
+          type: string
+          format: date
+        carriedForward:
+          description: Today is after `asOf`; the market value includes the booked flows since
+          type: boolean
+        flowsSinceValuation:
+          description: Booked net flows since `asOf` (deposits − withdrawals); 0 without a valuation
+          $ref: "#/components/schemas/Cents"
+        gain:
+          description: Market value − booked balance
+          $ref: "#/components/schemas/Cents"
+        gainPermille:
+          description: Gain in ‰ of the booked balance, half up; absent if the booked balance is ≤ 0
+          type: integer
+          format: int32
+        valuationCount: { type: integer, format: int32 }
+        positions:
+          description: In list order, archived ones too
+          type: array
+          items:
+            $ref: "#/components/schemas/HoldingPosition"
+        latest:
+          description: The latest valuation; absent without any
+          $ref: "#/components/schemas/HoldingValuation"
+    HoldingPosition:
+      type: object
+      required: [id, name, archived]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        isin: { type: string, example: IE00B4L5Y983 }
+        savingsPlanEtfId:
+          description: The linked ETF of the savings plan (WP-46)
+          type: integer
+          format: int64
+        archived: { type: boolean }
+    HoldingPositionList:
+      type: object
+      required: [positions]
+      properties:
+        positions:
+          type: array
+          items:
+            $ref: "#/components/schemas/HoldingPosition"
+    HoldingPositionInput:
+      description: Without `id` a new position. A blank ISIN counts as none.
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        isin: { type: string }
+        savingsPlanEtfId: { type: integer, format: int64 }
+        archived: { type: boolean }
+    HoldingPositionsUpdate:
+      type: object
+      required: [positions]
+      properties:
+        positions:
+          description: The complete new list, in display order
+          type: array
+          items:
+            $ref: "#/components/schemas/HoldingPositionInput"
+    HoldingLineStatus:
+      description: "`held` in this and the previous valuation (or there is none), `new` not in the previous one, `removed` only in the previous one (value 0 now)"
+      type: string
+      enum: [held, new, removed]
+    HoldingValuation:
+      type: object
+      required: [id, accountId, date, cash, marketValue, bookedBalance, gain, lines]
+      properties:
+        id: { type: integer, format: int64 }
+        accountId: { type: integer, format: int64 }
+        date: { type: string, format: date }
+        cash:
+          description: Cash in the depot, signed
+          $ref: "#/components/schemas/Cents"
+        note: { type: string }
+        marketValue:
+          description: Sum of the line values + cash
+          $ref: "#/components/schemas/Cents"
+        bookedBalance:
+          description: Booked balance at `date` ("eingezahlt")
+          $ref: "#/components/schemas/Cents"
+        gain:
+          $ref: "#/components/schemas/Cents"
+        gainPermille:
+          description: Absent if the booked balance is ≤ 0
+          type: integer
+          format: int32
+        previousDate:
+          description: The depot's valuation before this one; absent for the first
+          type: string
+          format: date
+        lines:
+          description: |
+            The positions of this valuation, then those only the previous one had (`removed`), in position order.
+            Shares are of the position values (cash not included) and add up to exactly 1000 ‰.
+          type: array
+          items:
+            $ref: "#/components/schemas/HoldingValuationLine"
+    HoldingValuationLine:
+      type: object
+      required: [positionId, name, archived, value, sharePermille, status]
+      properties:
+        positionId: { type: integer, format: int64 }
+        name: { type: string }
+        isin: { type: string }
+        savingsPlanEtfId: { type: integer, format: int64 }
+        archived: { type: boolean }
+        value:
+          $ref: "#/components/schemas/Cents"
+        units:
+          description: Units, up to 6 decimals
+          type: number
+        pricePerUnit:
+          description: Derived `value / units` in € with 4 decimals (a display figure, not cents); absent without units
+          type: number
+        sharePermille: { type: integer, format: int32 }
+        change:
+          description: Against the previous valuation; absent for the first valuation
+          $ref: "#/components/schemas/Cents"
+        changePermille:
+          description: "`change` in ‰ of the previous value; absent if that was 0 or there is none"
+          type: integer
+          format: int32
+        status:
+          $ref: "#/components/schemas/HoldingLineStatus"
+    HoldingValuationInput:
+      type: object
+      required: [date, lines]
+      properties:
+        date: { type: string, format: date }
+        cash:
+          description: Default 0; may be negative
+          $ref: "#/components/schemas/Cents"
+        note: { type: string }
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/HoldingValuationLineInput"
+    HoldingValuationLineInput:
+      description: Either `positionId`, or `name` (and optionally `isin`) for a new position
+      type: object
+      required: [value]
+      properties:
+        positionId: { type: integer, format: int64 }
+        name: { type: string }
+        isin: { type: string }
+        value:
+          $ref: "#/components/schemas/Cents"
+        units: { type: number }
+    HoldingValuationDraft:
+      type: object
+      required: [accountId, date, bookedBalance, cash, lines]
+      properties:
+        accountId: { type: integer, format: int64 }
+        date: { type: string, format: date }
+        existingValuationId:
+          description: The depot already has a valuation on `date` (open that one instead)
+          type: integer
+          format: int64
+        previousDate:
+          description: The depot's latest valuation before `date`; absent if none
+          type: string
+          format: date
+        previousMarketValue:
+          $ref: "#/components/schemas/Cents"
+        bookedBalance:
+          description: Booked balance at `date`
+          $ref: "#/components/schemas/Cents"
+        cash:
+          description: The previous valuation's cash, else 0
+          $ref: "#/components/schemas/Cents"
+        lines:
+          description: Active positions, plus archived ones that are in the previous valuation, in list order
+          type: array
+          items:
+            $ref: "#/components/schemas/HoldingDraftLine"
+    HoldingDraftLine:
+      type: object
+      required: [positionId, name, archived, value, inPrevious]
+      properties:
+        positionId: { type: integer, format: int64 }
+        name: { type: string }
+        isin: { type: string }
+        savingsPlanEtfId: { type: integer, format: int64 }
+        archived: { type: boolean }
+        value:
+          description: The previous valuation's value, else 0
+          $ref: "#/components/schemas/Cents"
+        units: { type: number }
+        inPrevious: { type: boolean }
+    ExportSavingsPlanEtf:
+      type: object
+      required: [id, name, status, targetPermille, position, createdAt, updatedAt]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        isin: { type: string }
+        status:
+          $ref: "#/components/schemas/EtfStatus"
+        targetPermille: { type: integer, format: int32 }
+        position: { type: integer, format: int32 }
+        note: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ExportHoldingPosition:
+      type: object
+      required: [id, accountId, name, archived, position, createdAt, updatedAt]
+      properties:
+        id: { type: integer, format: int64 }
+        accountId: { type: integer, format: int64 }
+        name: { type: string }
+        isin: { type: string }
+        savingsPlanEtfId: { type: integer, format: int64 }
+        archived: { type: boolean }
+        position: { type: integer, format: int32 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ExportHoldingValuation:
+      type: object
+      required: [id, accountId, date, cash, createdAt, updatedAt]
+      properties:
+        id: { type: integer, format: int64 }
+        accountId: { type: integer, format: int64 }
+        date: { type: string, format: date }
+        cash:
+          $ref: "#/components/schemas/Cents"
+        note: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ExportHoldingValuationLine:
+      type: object
+      required: [valuationId, positionId, value]
+      properties:
+        valuationId: { type: integer, format: int64 }
+        positionId: { type: integer, format: int64 }
+        value:
+          $ref: "#/components/schemas/Cents"
+        units:
+          description: Up to 6 decimals, as a decimal string so no digit is lost (`"12.5"`)
+          type: string

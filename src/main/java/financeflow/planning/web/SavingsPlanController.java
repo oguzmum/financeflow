@@ -101,7 +101,7 @@ class SavingsPlanController implements SavingsPlanApi {
 
     private static generated.financeflow.api.model.SavingsPlan toApi(SavingsPlanService.Overview overview) {
         generated.financeflow.api.model.SavingsPlan plan = new generated.financeflow.api.model.SavingsPlan(
-                overview.etfs().stream().map(SavingsPlanController::toApi).toList(),
+                overview.etfs().stream().map(etf -> toApi(etf, overview)).toList(),
                 SavingsPlan.sumPermille(overview.etfs()),
                 overview.savingsRate().sources().stream()
                         .map(s -> new SavingsRateSource(
@@ -110,17 +110,27 @@ class SavingsPlanController implements SavingsPlanApi {
                 overview.savingsRate().ignoredNonMonthly(),
                 overview.startCapital().cents());
         overview.savingsRate().amount().ifPresent(amount -> plan.setSavingsRateDefault(amount.cents()));
+        plan.setStartCapitalAsOf(overview.startCapitalAsOf());
+        plan.setActualAsOf(overview.actual().asOf());
         return plan;
     }
 
-    private static generated.financeflow.api.model.SavingsPlanEtf toApi(SavingsPlanEtf etf) {
-        generated.financeflow.api.model.SavingsPlanEtf api = new generated.financeflow.api.model.SavingsPlanEtf(
-                etf.id(),
-                etf.name(),
-                generated.financeflow.api.model.EtfStatus.valueOf(etf.status().name()),
-                etf.targetPermille());
+    private static generated.financeflow.api.model.SavingsPlanEtf toApi(
+            SavingsPlanEtf etf, SavingsPlanService.Overview overview) {
+        generated.financeflow.api.model.SavingsPlanEtf api = new generated.financeflow.api.model.SavingsPlanEtf()
+                .id(etf.id())
+                .name(etf.name())
+                .status(generated.financeflow.api.model.EtfStatus.valueOf(
+                        etf.status().name()))
+                .targetPermille(etf.targetPermille())
+                .linkedPositions(overview.linkedPositions().getOrDefault(etf.id(), 0));
         api.setIsin(etf.isin());
         api.setNote(etf.note());
+        Integer actual = overview.actual().permilleByEtf().get(etf.id());
+        if (actual == null && overview.actual().asOf() != null && api.getLinkedPositions() > 0) {
+            actual = 0; // linked, but not in the latest valuations: nothing held
+        }
+        api.setActualPermille(actual);
         return api;
     }
 }

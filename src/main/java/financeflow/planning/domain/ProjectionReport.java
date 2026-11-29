@@ -19,6 +19,8 @@ import java.util.Map;
  * @param warnings due dates up to today of orders on the included accounts that aren't booked, oldest first
  * @param standingOrders orders with at least one counted occurrence on the included accounts within the horizon
  * @param futureBookings bookings dated within the horizon that touch the included accounts
+ * @param startMarketValueAsOf WP-49: included depots start from their market value; the oldest valuation date it is
+ *     based on, {@code null} if no included depot has a valuation
  */
 public record ProjectionReport(
         ProjectionGroup group,
@@ -33,4 +35,5 @@ public record ProjectionReport(
         boolean variableIncluded,
         List<UnbookedOccurrence> warnings,
         int standingOrders,
-        int futureBookings) {}
+        int futureBookings,
+        LocalDate startMarketValueAsOf) {}

@@ -4,6 +4,9 @@ import static financeflow.ledger.schema.Tables.ACCOUNT;
 import static financeflow.ledger.schema.Tables.ACCOUNT_MOVEMENT;
 import static financeflow.ledger.schema.Tables.BOOKING;
 
+import financeflow.portfolio.PortfolioService;
+import financeflow.portfolio.domain.MarketValue;
+import financeflow.portfolio.domain.MarketValues;
 import financeflow.shared.Money;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -11,6 +14,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -42,6 +46,8 @@ import org.springframework.transaction.annotation.Transactional;
  *       ORDER BY month)}. The range is cut afterwards, so the balance still includes every earlier booking.
  *   <li>The current month counts up to today ({@code Europe/Berlin}); later bookings belong to the projection.
  *   <li>For a sum, a transfer between two included accounts is in neither inflows nor outflows (it cancels out).
+ *   <li>Depots with a valuation (WP-49, ADR-0011 §2) also get their market value at every month end, from
+ *       {@code portfolio}'s batch API in one call; {@code endBalance} stays the booked balance.
  * </ul>
  */
 @Service
@@ -52,10 +58,12 @@ public class BalanceHistoryReport {
 
     private final DSLContext dsl;
     private final Clock clock;
+    private final PortfolioService portfolio;
 
-    BalanceHistoryReport(DSLContext dsl, ObjectProvider<Clock> clock) {
+    BalanceHistoryReport(DSLContext dsl, ObjectProvider<Clock> clock, PortfolioService portfolio) {
         this.dsl = dsl;
         this.clock = clock.getIfAvailable(Clock::systemUTC);
+        this.portfolio = portfolio;
     }
 
     /** Today in {@code Europe/Berlin}: the last day that counts. */
@@ -136,7 +144,8 @@ public class BalanceHistoryReport {
         }
         if (sums.isEmpty()) {
             return new BalanceHistory(
-                    account, group, scope, range, today, included, null, null, null, null, List.of(), false);
+                    account, group, scope, range, today, included, null, null, null, null, List.of(), false, false,
+                    null, null);
         }
 
         // The series starts at the selection's first booking month; before it every balance is 0
@@ -147,17 +156,25 @@ public class BalanceHistoryReport {
         boolean total = group == BalanceGroup.TOTAL;
         YearMonth openingMonth = month(first - 1);
 
+        int current = index(today);
+        LocalDate openingDate = openingMonth.atEndOfMonth();
+        List<LocalDate> dates = new ArrayList<>();
+        dates.add(openingDate);
+        sums.tailMap(first, true).keySet().forEach(k -> dates.add(k == current ? today : month(k).atEndOfMonth()));
+        Gains gains = gains(brokerage, dates);
+
         List<BalanceHistory.Month> months = new ArrayList<>();
         boolean corrections = false;
         long previous = opening;
-        int current = index(today);
         for (Map.Entry<Integer, long[]> e : sums.tailMap(first, true).entrySet()) {
             long[] s = e.getValue();
             YearMonth ym = month(e.getKey());
+            LocalDate to = e.getKey() == current ? today : ym.atEndOfMonth();
             corrections |= s[3] > 0;
+            Gain gain = gains.at(to);
             months.add(new BalanceHistory.Month(
                     ym,
-                    e.getKey() == current ? today : ym.atEndOfMonth(),
+                    to,
                     Money.ofCents(s[0]),
                     Money.ofCents(s[1]),
                     Money.ofCents(s[2]),
@@ -165,9 +182,14 @@ public class BalanceHistoryReport {
                     Money.ofCents(s[4] - previous),
                     e.getKey() == current,
                     group == BalanceGroup.TOTAL ? Money.ofCents(s[5]) : null,
-                    group == BalanceGroup.TOTAL ? Money.ofCents(s[6]) : null));
+                    group == BalanceGroup.TOTAL ? Money.ofCents(s[6]) : null,
+                    gains.any() ? Money.ofCents(s[4] + gain.cents()) : null,
+                    gains.any() && total ? Money.ofCents(s[6] + gain.cents()) : null,
+                    gain.valuationDate(),
+                    gain.carriedForward()));
             previous = s[4];
         }
+        Gain openingGain = gains.at(openingDate);
         return new BalanceHistory(
                 account,
                 group,
@@ -175,12 +197,56 @@ public class BalanceHistoryReport {
                 range,
                 today,
                 included,
-                openingMonth.atEndOfMonth(),
+                openingDate,
                 Money.ofCents(opening),
                 total ? Money.ofCents(before[5]) : null,
                 total ? Money.ofCents(before[6]) : null,
                 months,
-                corrections);
+                corrections,
+                gains.any(),
+                gains.any() ? Money.ofCents(opening + openingGain.cents()) : null,
+                gains.any() && total ? Money.ofCents(before[6] + openingGain.cents()) : null);
+    }
+
+    /**
+     * What the depots' market values add to the booked balances on one day: the sum of their gains (market value −
+     * booked), the oldest valuation date they are based on, and whether one of them is carried forward.
+     */
+    private record Gain(long cents, LocalDate valuationDate, boolean carriedForward) {}
+
+    /** @param any an included depot has a valuation: the history shows market values */
+    private record Gains(boolean any, Map<LocalDate, Gain> byDate) {
+
+        Gain at(LocalDate date) {
+            return byDate.getOrDefault(date, new Gain(0, null, false));
+        }
+    }
+
+    /** One call to the portfolio module for all depots and dates of the history (ADR-0011 §3, no N+1). */
+    private Gains gains(Set<Long> depots, List<LocalDate> dates) {
+        if (depots.isEmpty()) {
+            return new Gains(false, Map.of());
+        }
+        MarketValues values = portfolio.marketValues(depots, dates);
+        if (depots.stream().noneMatch(values::hasValuations)) {
+            return new Gains(false, Map.of());
+        }
+        Map<LocalDate, Gain> byDate = new HashMap<>();
+        for (LocalDate date : dates) {
+            long cents = 0;
+            LocalDate oldest = null;
+            boolean carried = false;
+            for (long depot : depots) {
+                MarketValue value = values.at(depot, date);
+                cents += value.gain().cents();
+                if (value.fromValuation()) {
+                    oldest = oldest == null || value.asOf().isBefore(oldest) ? value.asOf() : oldest;
+                    carried |= value.carriedForward();
+                }
+            }
+            byDate.put(date, new Gain(cents, oldest, carried));
+        }
+        return new Gains(true, byDate);
     }
 
     /**

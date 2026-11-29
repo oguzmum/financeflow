@@ -191,6 +191,13 @@ export function BalanceHistoryPage() {
             {formatAmount(cents(figures.lowest.balance))} im {monthLabel(figures.lowest.month)}.
           </p>
         )}
+        {data.hasMarketValue && (
+          <p className="text-small ff-muted app-hint">
+            {data.account || data.group === "brokerage" ? "Kurswert" : "Depots mit Kurswert"} laut
+            Stichtagen, dazwischen fortgeschrieben (letzter Kurswert + Ein-/Auszahlungen seitdem);
+            gestrichelt: gebuchter Saldo.
+          </p>
+        )}
         {data.withoutMarketValue && (
           <p className="text-small ff-muted app-hint">
             {data.account || data.group === "brokerage"
@@ -262,8 +269,15 @@ function Summary({
   return (
     <section className="ff-card app-stat-figures app-bal-summary" aria-label="Zusammenfassung">
       <Figure label={`${last.current ? "HEUTE" : "STAND"} · ${formatDate(last.to)}`}>
-        <Balance value={figures.balance} />
-        {total ? (
+        <Balance
+          value={history.hasMarketValue ? (last.marketValue ?? figures.balance) : figures.balance}
+        />
+        {history.hasMarketValue ? (
+          <>
+            Kurswert · gebucht {formatAmount(cents(figures.balance))}
+            {total && <> · Liquide {formatAmount(cents(last.liquid ?? 0))}</>}
+          </>
+        ) : total ? (
           <>
             Liquide {formatAmount(cents(last.liquid ?? 0))} · Depots{" "}
             {formatAmount(cents(last.brokerage ?? 0))}
@@ -288,6 +302,21 @@ function Summary({
   );
 }
 
+/** Market value of a month end (WP-49); a carried-forward one says since which valuation. */
+function MarketValue({ month }: { month: BalanceHistoryMonth }) {
+  if (month.marketValue === undefined) return <span className="ff-muted">–</span>;
+  return (
+    <>
+      <Balance value={month.marketValue} />
+      {month.carriedForward && month.valuationDate && (
+        <span className="text-small ff-muted app-bal-carried">
+          fortgeschrieben seit {dayMonth(month.valuationDate)}
+        </span>
+      )}
+    </>
+  );
+}
+
 function MonthName({ month }: { month: BalanceHistoryMonth }) {
   return (
     <>
@@ -307,6 +336,7 @@ function Months({ history }: { history: BalanceHistory }) {
   const wide = useMediaQuery("(min-width: 900px)");
   const total = history.group === "total";
   const corrections = history.hasCorrections;
+  const market = history.hasMarketValue;
   const rows = newestFirst(history.months);
   const note = [
     history.group
@@ -331,7 +361,10 @@ function Months({ history }: { history: BalanceHistory }) {
                 {corrections && <th className="num">Korrekturen</th>}
                 {total && <th className="num">Liquide</th>}
                 {total && <th className="num">Depots</th>}
-                <th className="num">{total ? "Gesamt Monatsende" : "Saldo Monatsende"}</th>
+                <th className="num">
+                  {market ? "Eingezahlt" : total ? "Gesamt Monatsende" : "Saldo Monatsende"}
+                </th>
+                {market && <th className="num">Kurswert</th>}
                 <th className="num">Veränderung</th>
               </tr>
             </thead>
@@ -368,6 +401,11 @@ function Months({ history }: { history: BalanceHistory }) {
                   <td className="num">
                     <Balance value={m.endBalance} strong />
                   </td>
+                  {market && (
+                    <td className="num">
+                      <MarketValue month={m} />
+                    </td>
+                  )}
                   <td className="num">
                     <Change value={m.change} />
                   </td>
@@ -402,6 +440,9 @@ function Months({ history }: { history: BalanceHistory }) {
                       ? [`Korr. ${formatAmount(cents(m.corrections))}`]
                       : []),
                     ...(m.current ? [`bis ${dayMonth(m.to)}`] : []),
+                    ...(market && m.marketValue !== undefined
+                      ? [`Kurswert ${formatAmount(cents(m.marketValue))}`]
+                      : []),
                   ].join(" · ")}
                 </span>
                 <Balance value={m.endBalance} strong />

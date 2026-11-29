@@ -22,12 +22,18 @@ export function BalanceChart({ history, label }: { history: BalanceHistory; labe
   const stacked = history.group === "total";
   const opening = history.openingBalance ?? 0;
   const ends = [opening, ...months.map((m) => m.endBalance)];
-  const ticks = balanceTicks(ends);
+  // WP-49: with valuations the main line is the market value, the booked balance a dashed line
+  const market = history.hasMarketValue;
+  const values = market
+    ? [history.openingMarketValue ?? opening, ...months.map((m) => m.marketValue ?? m.endBalance)]
+    : ends;
+  const ticks = balanceTicks(market ? [...ends, ...values] : ends);
   const lo = ticks[0]!;
   const hi = ticks.at(-1)!;
   const y = (value: number) => BOTTOM - ((value - lo) / (hi - lo)) * (BOTTOM - TOP);
   const x = (index: number) => LEFT + ((WIDTH - LEFT - RIGHT) / Math.max(months.length, 1)) * index;
-  const [line = ""] = polyline(ends, x, y);
+  const [line = ""] = polyline(values, x, y);
+  const [booked = ""] = market ? polyline(ends, x, y) : [];
   const every = Math.ceil(ends.length / 13);
   const openingYear = Number((history.openingDate ?? "").slice(0, 4));
   const openingMonth = Number((history.openingDate ?? "").slice(5, 7));
@@ -36,7 +42,7 @@ export function BalanceChart({ history, label }: { history: BalanceHistory; labe
   if (stacked) {
     const liquid = [history.openingLiquid ?? 0, ...months.map((m) => m.liquid ?? 0)];
     const top = liquid.map((value, index) => `${x(index).toFixed(1)},${y(value).toFixed(1)}`);
-    const totals = ends.map((value, index) => `${x(index).toFixed(1)},${y(value).toFixed(1)}`);
+    const totals = values.map((value, index) => `${x(index).toFixed(1)},${y(value).toFixed(1)}`);
     const zero = y(0).toFixed(1);
     areas = (
       <>
@@ -89,10 +95,13 @@ export function BalanceChart({ history, label }: { history: BalanceHistory; labe
         </g>
       ))}
       {areas}
+      {market && (
+        <polyline className="app-line-previous" data-testid="booked-line" points={booked} />
+      )}
       <polyline className={stacked ? "app-line-moving" : "app-line-current"} points={line} />
       {!stacked &&
         months.length <= 60 &&
-        ends.map((value, index) => (
+        values.map((value, index) => (
           <circle key={index} className="app-line-end" cx={x(index)} cy={y(value)} r={3}>
             <title>
               {`${index === 0 ? "Vorher" : monthLabel(months[index - 1]!)}: ${formatAmount(cents(value))}`}
