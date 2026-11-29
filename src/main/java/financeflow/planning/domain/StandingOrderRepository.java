@@ -59,4 +59,10 @@ public interface StandingOrderRepository {
 
     /** Origins of those bookings that a standing order produced. */
     List<BookingOrigin> origins(Collection<Long> bookingIds);
+
+    /** How many orders, ended ones included, book on any of these categories (WP-45). */
+    int countByCategories(Collection<Long> categoryIds);
+
+    /** A category merge (WP-45): every order of {@code fromId} now books on {@code toId}. */
+    void repointCategory(long fromId, long toId);
 }

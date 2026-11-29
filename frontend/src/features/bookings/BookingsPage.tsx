@@ -23,6 +23,7 @@ import { formatDayHeading, todayIso } from "../../lib/format";
 import { cents } from "../../lib/money";
 import { useDebounced } from "../../lib/useDebounced";
 import { useMediaQuery } from "../../lib/useMediaQuery";
+import { existingChoice } from "../categories/restructuring";
 import { useOrigins } from "../standing-orders/api";
 import { OriginTag } from "./Origin";
 import { EditBooking } from "./EditBooking";
@@ -53,12 +54,14 @@ export function BookingsPage() {
   // One request per typing pause, not per keystroke
   const q = useDebounced(filters.q.trim());
   const range = periodRange(filters.period, todayIso());
+  // A category merged away or deleted meanwhile (WP-45) no longer filters
+  const categoryId = existingChoice(categories.data, filters.categoryId, "");
   const query = {
     q: q || undefined,
     from: range.from,
     to: range.to,
     accountId: filters.accountId ? Number(filters.accountId) : undefined,
-    categoryId: filters.categoryId ? Number(filters.categoryId) : undefined,
+    categoryId: categoryId ? Number(categoryId) : undefined,
   };
 
   const list = useInfiniteQuery({

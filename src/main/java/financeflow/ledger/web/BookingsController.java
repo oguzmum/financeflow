@@ -16,6 +16,7 @@ import generated.financeflow.api.BookingsApi;
 import generated.financeflow.api.model.BookingInput;
 import generated.financeflow.api.model.BookingKind;
 import generated.financeflow.api.model.BookingPage;
+import generated.financeflow.api.model.BookingReassign;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.Base64;
@@ -45,6 +46,7 @@ class BookingsController implements BookingsApi {
             LocalDate to,
             Long accountId,
             Long categoryId,
+            Boolean exactCategory,
             BookingKind kind,
             String q,
             Integer limit,
@@ -55,7 +57,8 @@ class BookingsController implements BookingsApi {
                 accountId,
                 categoryId,
                 toDomain(kind, financeflow.ledger.domain.BookingKind.class),
-                ApiMapping.trimToNull(q));
+                ApiMapping.trimToNull(q),
+                Boolean.TRUE.equals(exactCategory));
         BookingSlice slice = queries.bookings(filter, decode(cursor), limit);
         BookingPage page =
                 new BookingPage(slice.items().stream().map(ApiMapping::toApi).toList());
@@ -63,6 +66,13 @@ class BookingsController implements BookingsApi {
             page.nextCursor(encode(slice.next()));
         }
         return page;
+    }
+
+    /** Split tool (WP-45): one source category, one target, all or nothing. */
+    @Override
+    public generated.financeflow.api.model.RestructurePreview reassignBookingCategory(BookingReassign body) {
+        return ApiMapping.toApi(
+                bookings.reassignCategory(body.getBookingIds(), body.getTargetCategoryId(), body.getDryRun()));
     }
 
     /** Corrections are created through {@code POST /accounts/{id}/balance-corrections} only. */

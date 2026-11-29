@@ -26,7 +26,11 @@ public class LedgerRuleViolation extends RuntimeException {
         /** Invalid category data: parent rules, cost type, '/' in the name, duplicate name. */
         CATEGORY_INVALID,
         /** Has bookings or subcategories, so it can't be deleted; archive it instead. */
-        CATEGORY_IN_USE
+        CATEGORY_IN_USE,
+        /** Moving a subcategory under a main category that already has one with the same name (WP-45). */
+        CATEGORY_NAME_CLASH,
+        /** The data changed since the preview of a merge or move (WP-45); show the preview again. */
+        CATEGORY_CHANGED
     }
 
     private final Rule rule;

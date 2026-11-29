@@ -16,6 +16,9 @@ import { COST_TYPES, COST_TYPE_LABEL, categoryNameError, hasCostType } from "./m
 
 type Done = (message?: string) => void;
 
+/** The restructuring operations of WP-45. */
+export type Restructure = "merge" | "split" | "move" | "reassign";
+
 function Alert({ message }: { message?: string }) {
   if (!message) return null;
   return (
@@ -167,11 +170,14 @@ export function EditCategoryForm({
   category,
   main,
   onDone,
+  onRestructure,
 }: {
   category: Category;
   /** The main category, when `category` is a subcategory. */
   main?: Category;
   onDone: Done;
+  /** Opens merge, split, move or re-assign (WP-45) for this category. */
+  onRestructure?: (operation: Restructure) => void;
 }) {
   const client = useQueryClient();
   const [name, setName] = useState(category.name);
@@ -301,6 +307,31 @@ export function EditCategoryForm({
               ? "Archivierte Kategorien stehen nicht zur Auswahl, ihre Buchungen bleiben in allen Auswertungen."
               : "Archivieren blendet die Kategorie in der Erfassung aus. Löschen geht nur ohne Buchungen."}
       </p>
+
+      {onRestructure && (
+        <section className="app-restructure" aria-labelledby={`restructure-${category.id}`}>
+          <hr className="app-divider" />
+          <h3 id={`restructure-${category.id}`} className="text-label ff-muted">
+            Umbauen
+          </h3>
+          <div className="app-restructure__actions">
+            <Button disabled={busy} onClick={() => onRestructure("merge")}>
+              Zusammenführen …
+            </Button>
+            <Button disabled={busy} onClick={() => onRestructure("split")}>
+              Aufteilen …
+            </Button>
+            {main && (
+              <Button disabled={busy} onClick={() => onRestructure("move")}>
+                Verschieben …
+              </Button>
+            )}
+            <Button disabled={busy} onClick={() => onRestructure("reassign")}>
+              Buchungen umbuchen …
+            </Button>
+          </div>
+        </section>
+      )}
     </form>
   );
 }

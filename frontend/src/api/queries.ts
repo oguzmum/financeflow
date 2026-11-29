@@ -42,6 +42,19 @@ export function invalidateAfterMasterDataChange(client: QueryClient): Promise<un
 }
 
 /**
+ * After a category merge, move or re-assignment (WP-45): the tree, every booking list and report, and everything that
+ * names a category (standing orders, financings, the wishlist's planned category).
+ */
+export function invalidateAfterRestructure(client: QueryClient): Promise<unknown> {
+  return Promise.all([
+    invalidateAfterMasterDataChange(client),
+    client.invalidateQueries({ queryKey: KEYS.standingOrders }),
+    client.invalidateQueries({ queryKey: KEYS.financings }),
+    client.invalidateQueries({ queryKey: ["wishlist"] }),
+  ]);
+}
+
+/**
  * After a booking was created, changed or deleted. Standing orders and financings too: deleting a produced booking
  * skips its occurrence or payment (ADR-0009 §3), and skipping or undoing one deletes or creates a booking.
  */
