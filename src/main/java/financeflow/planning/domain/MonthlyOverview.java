@@ -22,6 +22,7 @@ import java.util.Optional;
  *       up once, in its month.
  *   <li>Skipped occurrences are listed but count in no sum.
  *   <li>Recommendations are displayed only and never part of a sum.
+ *   <li>Financing payments (WP-42, ADR-0010 §2) of the account count under {@code costs}, in the month they are due.
  * </ul>
  */
 public record MonthlyOverview(
@@ -35,8 +36,14 @@ public record MonthlyOverview(
         List<PlannedChange> plannedChanges,
         List<StandingOrder> errors) {
 
-    /** @param total sum over the items that count (not skipped) */
-    public record Section(List<Item> items, Money total) {}
+    /**
+     * @param financings financing payments (costs only; empty in the other sections)
+     * @param total sum over the items and financing payments that count (not skipped)
+     */
+    public record Section(List<Item> items, List<FinancingItem> financings, Money total) {}
+
+    /** One payment of a financing paid from the account (ADR-0010 §2: rates appear under "Kosten"). */
+    public record FinancingItem(Financing financing, FinancingSchedule.Row row) {}
 
     /**
      * @param nextAmountChange the next amount version after the due date, if any
@@ -79,6 +86,21 @@ public record MonthlyOverview(
             LocalDate today,
             List<StandingOrder> orders,
             Map<Long, Map<LocalDate, StoredOccurrence>> stored) {
+        return compute(accountId, month, today, orders, stored, List.of());
+    }
+
+    /**
+     * Computes the overview including financing payments.
+     *
+     * @param financingPayments payments of all financings; those of other accounts or months are ignored
+     */
+    public static MonthlyOverview compute(
+            long accountId,
+            YearMonth month,
+            LocalDate today,
+            List<StandingOrder> orders,
+            Map<Long, Map<LocalDate, StoredOccurrence>> stored,
+            List<FinancingItem> financingPayments) {
         List<StandingOrder> own =
                 orders.stream().filter(o -> o.accountId() == accountId).toList();
 
@@ -96,9 +118,15 @@ public record MonthlyOverview(
                         .add(new Item(order, occurrence, order.nextAmountChangeAfter(dueDate), recommended));
             }
         }
-        Section income = section(byKind.get(StandingOrderKind.INCOME));
-        Section costs = section(byKind.get(StandingOrderKind.EXPENSE));
-        Section transfers = section(byKind.get(StandingOrderKind.TRANSFER));
+        List<FinancingItem> financings = financingPayments.stream()
+                .filter(p -> p.financing().accountId() == accountId)
+                .filter(p -> YearMonth.from(p.row().dueDate()).equals(month))
+                .sorted(Comparator.comparing((FinancingItem p) -> p.row().dueDate())
+                        .thenComparing(p -> p.financing().name(), String.CASE_INSENSITIVE_ORDER))
+                .toList();
+        Section income = section(byKind.get(StandingOrderKind.INCOME), List.of());
+        Section costs = section(byKind.get(StandingOrderKind.EXPENSE), financings);
+        Section transfers = section(byKind.get(StandingOrderKind.TRANSFER), List.of());
         Money left = income.total().minus(costs.total()).minus(transfers.total());
 
         return new MonthlyOverview(
@@ -119,9 +147,13 @@ public record MonthlyOverview(
     private static final Comparator<StandingOrder> BY_NAME =
             Comparator.comparing(StandingOrder::name, String.CASE_INSENSITIVE_ORDER);
 
-    private static Section section(List<Item> items) {
+    private static Section section(List<Item> items, List<FinancingItem> financings) {
+        Money financed = Money.sum(financings.stream()
+                .filter(p -> p.row().counts())
+                .map(p -> p.row().payment())
+                .toList());
         if (items == null) {
-            return new Section(List.of(), Money.ZERO);
+            return new Section(List.of(), financings, financed);
         }
         List<Item> sorted = items.stream()
                 .sorted(Comparator.comparing((Item i) -> i.occurrence().dueDate())
@@ -132,7 +164,7 @@ public record MonthlyOverview(
                 .filter(Occurrence::counts)
                 .map(Occurrence::amount)
                 .toList());
-        return new Section(sorted, total);
+        return new Section(sorted, financings, total.plus(financed));
     }
 
     /**

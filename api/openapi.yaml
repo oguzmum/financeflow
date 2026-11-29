@@ -51,6 +51,8 @@ tags:
     description: Balance projection per account and for total wealth, computed on request (FR-PRJ-1, WP-41)
   - name: balance-history
     description: Month-end balances per account and for total wealth, computed from the bookings (FR-OV-4, WP-43)
+  - name: financings
+    description: Financings and installment loans with computed schedule and remaining debt (FR-PRJ-2, ADR-0010)
   - name: savings-plan
     description: ETF list with target shares, savings rate split and compound interest calculator (FR-ETF-1…3)
   - name: portfolio
@@ -1293,6 +1295,334 @@ paths:
         "422":
           $ref: "#/components/responses/RuleViolation"
 
+  # --- financings ------------------------------------------------------------------------------------------------------
+
+  /financings:
+    get:
+      tags: [financings]
+      operationId: listFinancings
+      summary: All financings with remaining debt today and payoff date, paid-off ones included
+      description: Sorted by name. Everything is computed from the contract figures on request (ADR-0010 §2).
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FinancingSummary"
+    post:
+      tags: [financings]
+      operationId: createFinancing
+      summary: Create a financing (FR-PRJ-2, ADR-0010)
+      description: |
+        Idempotent per `Idempotency-Key`. Checked against the ledger rules (account open, active expense category) and
+        by computing the schedule (`422 INSTALLMENT_TOO_LOW` if an installment doesn't cover the interest). `bookFrom`
+        is today: payments before today are never booked, a payment due today is booked right away. `remainingToday`
+        stores a balance check at today. `fixedRateEnd` + `followUpRate` create an `assumed` terms version from the
+        first due date after the fixed-rate period, with the same installment.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FinancingCreate"
+      responses:
+        "201":
+          description: Created, or the financing already created with this key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Financing"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /financings/preview:
+    post:
+      tags: [financings]
+      operationId: previewFinancing
+      summary: Live preview of the create form (nothing is saved)
+      description: The same checks as create, except the ledger rules; `422` if the figures don't work out.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FinancingCreate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FinancingPreview"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /financings/{financingId}:
+    parameters:
+      - $ref: "#/components/parameters/FinancingId"
+    get:
+      tags: [financings]
+      operationId: getFinancing
+      summary: One financing with terms, extra payments, balance checks and the computed key figures
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Financing"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [financings]
+      operationId: updateFinancing
+      summary: Change name and note
+      description: |
+        `name` replaces the name; `note` replaces the note, absent removes it. Account, category, principal and dates
+        are fixed (ADR-0010 §1): delete and recreate, or correct the remaining debt with a balance check.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FinancingUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Financing"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+    delete:
+      tags: [financings]
+      operationId: deleteFinancing
+      summary: Delete a financing that has no booked payments
+      description: With booked payments `409 FINANCING_IN_USE`.
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /financings/{financingId}/schedule:
+    parameters:
+      - $ref: "#/components/parameters/FinancingId"
+    get:
+      tags: [financings]
+      operationId: getFinancingSchedule
+      summary: The computed schedule, one row per payment (ADR-0010 §2)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FinancingPayment"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /financings/{financingId}/terms:
+    parameters:
+      - $ref: "#/components/parameters/FinancingId"
+    post:
+      tags: [financings]
+      operationId: addFinancingTerms
+      summary: Add or replace a terms version from a future date on
+      description: |
+        `validFrom` must be after today and after the first due date. A version with the same `validFrom` is replaced
+        (e.g. the real follow-up rate replaces the assumption).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FinancingTerms"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Financing"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /financings/{financingId}/terms/{validFrom}:
+    parameters:
+      - $ref: "#/components/parameters/FinancingId"
+      - name: validFrom
+        in: path
+        required: true
+        schema: { type: string, format: date }
+    delete:
+      tags: [financings]
+      operationId: deleteFinancingTerms
+      summary: Delete a future terms version (not the first one)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Financing"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /financings/{financingId}/extra-payments:
+    parameters:
+      - $ref: "#/components/parameters/FinancingId"
+    post:
+      tags: [financings]
+      operationId: addFinancingExtraPayment
+      summary: Plan an extra payment (Sondertilgung) on a future date
+      description: The installment stays, the term gets shorter. Capped at the remaining debt; same date replaces.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FinancingExtraPaymentInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Financing"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /financings/{financingId}/extra-payments/{dueDate}:
+    parameters:
+      - $ref: "#/components/parameters/FinancingId"
+      - name: dueDate
+        in: path
+        required: true
+        schema: { type: string, format: date }
+    delete:
+      tags: [financings]
+      operationId: deleteFinancingExtraPayment
+      summary: Delete a future extra payment
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Financing"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /financings/{financingId}/balance-checks:
+    parameters:
+      - $ref: "#/components/parameters/FinancingId"
+    post:
+      tags: [financings]
+      operationId: addFinancingBalanceCheck
+      summary: Remaining debt from the bank statement; the schedule restarts from it
+      description: The date must be today or earlier; the same date replaces.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FinancingBalanceCheckInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Financing"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /financings/{financingId}/payments/{dueDate}/{kind}/skip:
+    parameters:
+      - $ref: "#/components/parameters/FinancingId"
+      - name: dueDate
+        in: path
+        required: true
+        schema: { type: string, format: date }
+      - name: kind
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/FinancingPaymentKind"
+    put:
+      tags: [financings]
+      operationId: skipFinancingPayment
+      summary: Mark a payment as not executed
+      description: |
+        Past or upcoming. A booked payment loses its booking in the same transaction; it is never booked again. A
+        skipped installment doesn't reduce the remaining debt, its interest is added to it.
+      responses:
+        "200":
+          description: Skipped
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FinancingPayment"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+    delete:
+      tags: [financings]
+      operationId: undoSkipFinancingPayment
+      summary: Undo a skip
+      description: A payment due up to today is booked right away; a later one when it is due. No-op if not skipped.
+      responses:
+        "200":
+          description: Not skipped any more
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FinancingPayment"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
   # --- projection ------------------------------------------------------------------------------------------------------
 
   /projection:
@@ -1304,9 +1634,10 @@ paths:
         Start: the balance at the end of today (`Europe/Berlin`). Plus bookings already captured with a later date,
         plus every open occurrence of the standing orders due after today up to the horizon end (amount valid on its
         due date; skipped ones and those with an occurrence row don't count), plus the variable spending (Ø) spread
-        evenly over the days of each month unless `variable=false`. Occurrences due up to today that aren't booked are
-        not counted; they are listed in `warnings`. Months are calendar months; the current month runs from tomorrow
-        to its end. Nothing is stored (ADR-0009 §6).
+        evenly over the days of each month unless `variable=false`. Open financing payments count as outflows of the
+        paying account in the month they are due (ADR-0010 §4); the remaining debt is never subtracted. Occurrences
+        due up to today that aren't booked are not counted; they are listed in `warnings`. Months are calendar
+        months; the current month runs from tomorrow to its end. Nothing is stored (ADR-0009 §6).
 
         Either `account` (any open account, main or sub-account, on its own) or `group` (a sum of the open accounts
         of `scope`: `total` all, `liquid` checking/savings/cash, `brokerage` brokerage accounts with their booked
@@ -1721,6 +2052,11 @@ components:
       schema: { type: integer, format: int64 }
     StandingOrderId:
       name: standingOrderId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    FinancingId:
+      name: financingId
       in: path
       required: true
       schema: { type: integer, format: int64 }
@@ -3147,10 +3483,24 @@ components:
           description: Sum of the items that aren't skipped
           $ref: "#/components/schemas/Cents"
     OverviewItem:
+      description: An occurrence of a standing order, or (costs only) a financing payment (`financingId`, WP-42)
       type: object
-      required: [standingOrderId, name, kind, interval, dueDate, amount, status]
+      required: [name, kind, interval, dueDate, amount, status]
       properties:
-        standingOrderId: { type: integer, format: int64 }
+        standingOrderId:
+          description: Set for standing orders
+          type: integer
+          format: int64
+        financingId:
+          description: Set for financing payments
+          type: integer
+          format: int64
+        paymentKind:
+          description: Financing payments only
+          $ref: "#/components/schemas/FinancingPaymentKind"
+        balloon:
+          description: Financing payments only; the balloon payment (Schlussrate)
+          type: boolean
         name: { type: string }
         kind:
           $ref: "#/components/schemas/StandingOrderKind"
@@ -3233,13 +3583,316 @@ components:
           description: German, for the user
           type: string
     BookingOrigin:
+      description: Either `standingOrderId` + `standingOrderName` or `financingId` + `financingName` (WP-42)
       type: object
-      required: [bookingId, standingOrderId, standingOrderName, dueDate]
+      required: [bookingId, dueDate]
       properties:
         bookingId: { type: integer, format: int64 }
         standingOrderId: { type: integer, format: int64 }
         standingOrderName: { type: string }
+        financingId: { type: integer, format: int64 }
+        financingName: { type: string }
+        paymentKind:
+          description: Financings only
+          $ref: "#/components/schemas/FinancingPaymentKind"
         dueDate: { type: string, format: date }
+
+    # --- financings ------------------------------------------------------------------------------------------------
+
+    InterestRate:
+      description: "% p.a., at most 3 decimals, 0 for a 0 % financing"
+      type: number
+      minimum: 0
+      maximum: 30
+      example: 3.6
+    FinancingPaymentKind:
+      description: "`installment` a regular payment (incl. last rate / balloon), `extra` a special repayment"
+      type: string
+      enum: [installment, extra]
+    FinancingCreate:
+      type: object
+      required: [name, accountId, categoryId, principal, interestRate, installment, firstDueDate]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        accountId:
+          description: Pays the rates
+          type: integer
+          format: int64
+        categoryId:
+          description: An expense category
+          type: integer
+          format: int64
+        principal:
+          description: Amount at the start (Darlehensbetrag)
+          type: integer
+          format: int64
+          minimum: 1
+        interestRate:
+          $ref: "#/components/schemas/InterestRate"
+        installment:
+          description: Monthly installment
+          type: integer
+          format: int64
+          minimum: 1
+        firstDueDate: { type: string, format: date }
+        lastDueDate:
+          description: Optional last regular payment (Schlussrate am); must be a due date. Absent = until paid off
+          type: string
+          format: date
+        fixedRateEnd:
+          description: Optional end of the fixed-rate period (Ende Zinsbindung); needs `followUpRate`
+          type: string
+          format: date
+        followUpRate:
+          $ref: "#/components/schemas/InterestRate"
+        remainingToday:
+          description: Optional remaining debt today according to the bank (existing loans); stored as a balance check
+          type: integer
+          format: int64
+          minimum: 0
+        note: { type: string, maxLength: 200 }
+    FinancingUpdate:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        note: { type: string, maxLength: 200 }
+    FinancingPreview:
+      type: object
+      required: [payments, installment, lastPayment, totalInterest, payoffDate, assumed]
+      properties:
+        payments:
+          description: Number of payments
+          type: integer
+          format: int32
+        installment:
+          description: The regular installment (first terms)
+          $ref: "#/components/schemas/Cents"
+        lastPayment:
+          description: The last payment (last rate or balloon)
+          $ref: "#/components/schemas/FinancingPayment"
+        totalInterest:
+          $ref: "#/components/schemas/Cents"
+        payoffDate: { type: string, format: date }
+        remainingToday:
+          description: Remaining debt at the end of today, if the first payment is due before today or a check was given
+          $ref: "#/components/schemas/Cents"
+        assumed:
+          description: Part of the schedule uses the assumed follow-up rate
+          type: boolean
+    FinancingTerms:
+      type: object
+      required: [validFrom, interestRate, installment, assumed]
+      properties:
+        validFrom: { type: string, format: date }
+        interestRate:
+          $ref: "#/components/schemas/InterestRate"
+        installment:
+          type: integer
+          format: int64
+          minimum: 1
+        assumed:
+          description: An assumed follow-up rate after the fixed-rate period, not a contract figure
+          type: boolean
+    FinancingExtraPaymentInput:
+      type: object
+      required: [dueDate, amount]
+      properties:
+        dueDate: { type: string, format: date }
+        amount:
+          type: integer
+          format: int64
+          minimum: 1
+    FinancingExtraPayment:
+      type: object
+      required: [dueDate, amount, status]
+      properties:
+        dueDate: { type: string, format: date }
+        amount:
+          description: As planned (the schedule caps it at the remaining debt)
+          $ref: "#/components/schemas/Cents"
+        status:
+          $ref: "#/components/schemas/OccurrenceStatus"
+    FinancingBalanceCheckInput:
+      type: object
+      required: [date, remaining]
+      properties:
+        date: { type: string, format: date }
+        remaining:
+          type: integer
+          format: int64
+          minimum: 0
+    FinancingBalanceCheck:
+      type: object
+      required: [date, remaining, computed]
+      properties:
+        date: { type: string, format: date }
+        remaining:
+          description: According to the bank
+          $ref: "#/components/schemas/Cents"
+        computed:
+          description: What the schedule had computed for that date before the check
+          $ref: "#/components/schemas/Cents"
+    FinancingPayment:
+      description: One row of the schedule
+      type: object
+      required: [dueDate, kind, payment, interest, principal, remaining, status, assumed, last, balloon]
+      properties:
+        dueDate: { type: string, format: date }
+        kind:
+          $ref: "#/components/schemas/FinancingPaymentKind"
+        payment:
+          description: Paid amount (for a skipped one, the amount that would have been paid)
+          $ref: "#/components/schemas/Cents"
+        interest:
+          $ref: "#/components/schemas/Cents"
+        principal:
+          description: Principal part; negative for a skipped installment (its interest adds to the debt)
+          $ref: "#/components/schemas/Cents"
+        remaining:
+          description: Remaining debt after the payment
+          $ref: "#/components/schemas/Cents"
+        status:
+          description: "`planned | booked | skipped`, or `not_booked` before `bookFrom`"
+          $ref: "#/components/schemas/OccurrenceStatus"
+        assumed:
+          description: Paid under assumed terms
+          type: boolean
+        last:
+          description: The payment that pays the financing off
+          type: boolean
+        balloon:
+          description: The last payment on `lastDueDate` (Schlussrate)
+          type: boolean
+        bookingId: { type: integer, format: int64 }
+    FinancingSummary:
+      type: object
+      required:
+        [id, name, account, principal, interestRate, installment, remainingToday, paidOff, payoffDate, totalInterest,
+         installmentsLeft, assumed]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string, example: Auto }
+        account:
+          $ref: "#/components/schemas/AccountRef"
+        category:
+          $ref: "#/components/schemas/CategoryRef"
+        principal:
+          $ref: "#/components/schemas/Cents"
+        interestRate:
+          description: Valid today
+          $ref: "#/components/schemas/InterestRate"
+        installment:
+          description: Valid today
+          $ref: "#/components/schemas/Cents"
+        remainingToday:
+          $ref: "#/components/schemas/Cents"
+        paidOff:
+          description: The last payment is due today or earlier
+          type: boolean
+        payoffDate:
+          description: Due date of the last payment
+          type: string
+          format: date
+        totalInterest:
+          $ref: "#/components/schemas/Cents"
+        installmentsLeft:
+          description: Regular payments after today
+          type: integer
+          format: int32
+        balloon:
+          description: The balloon payment (Schlussrate), if the financing has one
+          $ref: "#/components/schemas/FinancingPayment"
+        fixedRateEnd:
+          description: Last day before the first assumed terms version (Zinsbindung bis)
+          type: string
+          format: date
+        assumedRate:
+          description: The assumed follow-up rate
+          $ref: "#/components/schemas/InterestRate"
+        assumed:
+          description: Part of the schedule uses assumed terms
+          type: boolean
+        hasExtraPayments:
+          type: boolean
+        bookingError: { type: string }
+    Financing:
+      type: object
+      required:
+        [id, name, account, principal, interestRate, installment, remainingToday, paidOff, payoffDate, totalInterest,
+         installmentsLeft, assumed, firstDueDate, bookFrom, terms, extraPayments, balanceChecks]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string, example: Auto }
+        account:
+          $ref: "#/components/schemas/AccountRef"
+        category:
+          $ref: "#/components/schemas/CategoryRef"
+        principal:
+          $ref: "#/components/schemas/Cents"
+        interestRate:
+          description: Valid today
+          $ref: "#/components/schemas/InterestRate"
+        installment:
+          description: Valid today
+          $ref: "#/components/schemas/Cents"
+        remainingToday:
+          $ref: "#/components/schemas/Cents"
+        paidOff:
+          description: The last payment is due today or earlier
+          type: boolean
+        payoffDate:
+          description: Due date of the last payment
+          type: string
+          format: date
+        totalInterest:
+          $ref: "#/components/schemas/Cents"
+        installmentsLeft:
+          description: Regular payments after today
+          type: integer
+          format: int32
+        balloon:
+          description: The balloon payment (Schlussrate), if the financing has one
+          $ref: "#/components/schemas/FinancingPayment"
+        fixedRateEnd:
+          description: Last day before the first assumed terms version (Zinsbindung bis)
+          type: string
+          format: date
+        assumedRate:
+          description: The assumed follow-up rate
+          $ref: "#/components/schemas/InterestRate"
+        assumed:
+          description: Part of the schedule uses assumed terms
+          type: boolean
+        hasExtraPayments:
+          type: boolean
+        bookingError: { type: string }
+        firstDueDate: { type: string, format: date }
+        lastDueDate: { type: string, format: date }
+        bookFrom:
+          description: Payments before it are never booked (ADR-0009 §4)
+          type: string
+          format: date
+        note: { type: string }
+        nextPayment:
+          description: The next payment after today that isn't skipped
+          $ref: "#/components/schemas/FinancingPayment"
+        remainingAtFixedRateEnd:
+          description: Remaining debt at the end of the fixed-rate period
+          $ref: "#/components/schemas/Cents"
+        terms:
+          description: Oldest first
+          type: array
+          items:
+            $ref: "#/components/schemas/FinancingTerms"
+        extraPayments:
+          type: array
+          items:
+            $ref: "#/components/schemas/FinancingExtraPayment"
+        balanceChecks:
+          type: array
+          items:
+            $ref: "#/components/schemas/FinancingBalanceCheck"
 
     # --- projection ------------------------------------------------------------------------------------------------
 
@@ -3355,6 +4008,11 @@ components:
         brokerage:
           description: "`total` only: month-end balance of the Depots"
           $ref: "#/components/schemas/Cents"
+        assumed:
+          description: |
+            Set (true) if a financing payment counted in this month uses assumed terms (follow-up rate after the
+            fixed-rate period, WP-42); absent otherwise
+          type: boolean
     ProjectionVariable:
       description: |
         Variable spending (Ø): net of the income and expense bookings that no standing order produced, in the last 6

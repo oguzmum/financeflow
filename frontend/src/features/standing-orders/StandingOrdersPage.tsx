@@ -18,6 +18,7 @@ import {
   EmptyState,
   ErrorState,
   Field,
+  Icon,
   KindBadge,
   Legend,
   LoadingState,
@@ -33,6 +34,7 @@ import { cents } from "../../lib/money";
 import { readLocal, writeLocal } from "../../lib/storage";
 import { useMediaQuery } from "../../lib/useMediaQuery";
 import { type CategoryInfo, categoryIndex } from "../bookings/model";
+import { PaymentButton } from "../financing/PaymentButton";
 import { OccurrenceButton } from "./OccurrenceButton";
 import { CreateOrderForm } from "./OrderForm";
 import { useOrders, useOverview } from "./api";
@@ -209,7 +211,11 @@ export function StandingOrdersPage() {
     );
   } else if (!orders.data || (view === "month" && !overview.data)) {
     body = <LoadingState />;
-  } else if (orders.data.length === 0) {
+  } else if (
+    orders.data.length === 0 &&
+    // financing payments (WP-42) show up in the month even without any standing order
+    (view === "all" || !overview.data?.costs.items.some((item) => item.financingId !== undefined))
+  ) {
     body = (
       <EmptyState
         title="Noch keine Daueraufträge"
@@ -378,11 +384,10 @@ function MonthView({
   index: ReadonlyMap<number, CategoryInfo>;
   report: Report;
 }) {
-  const [selected, setSelected] = useState<{ orderId: number; dueDate: string }>();
+  const [selected, setSelected] = useState<string>();
   const item = selected
     ? SECTIONS.flatMap(({ key }) => overview[key].items).find(
-        (candidate) =>
-          candidate.standingOrderId === selected.orderId && candidate.dueDate === selected.dueDate,
+        (candidate) => itemKey(candidate) === selected,
       )
     : undefined;
   const close = () => setSelected(undefined);
@@ -427,9 +432,7 @@ function MonthView({
                     />
                     <ItemRows
                       items={overview[key].items}
-                      onSelect={(row) =>
-                        setSelected({ orderId: row.standingOrderId, dueDate: row.dueDate })
-                      }
+                      onSelect={(row) => setSelected(itemKey(row))}
                     />
                   </>
                 )}
@@ -553,7 +556,22 @@ function ItemAmount({ item }: { item: OverviewItem }) {
 function ItemName({ item }: { item: OverviewItem }) {
   return (
     <div className="app-so-name">
-      <OrderName id={item.standingOrderId} name={item.name} muted={item.status === "skipped"} />
+      {item.financingId !== undefined ? (
+        <>
+          <Link
+            to={`${ROUTES.financings}/${item.financingId}`}
+            className={`text-body-strong app-so-order-link${item.status === "skipped" ? " ff-muted" : ""}`}
+          >
+            {item.name}
+          </Link>{" "}
+          <span className="ff-tag app-origin-tag">
+            <Icon name="financing" />
+            {item.balloon ? "Schlussrate" : "Finanzierung"}
+          </span>
+        </>
+      ) : (
+        <OrderName id={item.standingOrderId!} name={item.name} muted={item.status === "skipped"} />
+      )}
       {item.nextAmountChange && (
         <div className="text-small ff-muted">
           ab {formatDate(item.nextAmountChange.validFrom)}:{" "}
@@ -601,7 +619,7 @@ function ItemTable({
         </thead>
         <tbody>
           {items.map((item) => (
-            <tr key={`${item.standingOrderId}-${item.dueDate}`}>
+            <tr key={itemKey(item)}>
               <td>{dayMonth(item.dueDate)}</td>
               <td>
                 <ItemName item={item} />
@@ -621,13 +639,7 @@ function ItemTable({
                 <ItemAmount item={item} />
               </td>
               <td>
-                <OccurrenceButton
-                  orderId={item.standingOrderId}
-                  name={item.name}
-                  dueDate={item.dueDate}
-                  status={item.status}
-                  {...report}
-                />
+                <ItemAction item={item} report={report} />
               </td>
             </tr>
           ))}
@@ -661,7 +673,7 @@ function ItemRows({
           .filter(Boolean)
           .join(" · ");
         return (
-          <li key={`${item.standingOrderId}-${item.dueDate}`}>
+          <li key={itemKey(item)}>
             <button type="button" className="ff-row app-row-tap" onClick={() => onSelect(item)}>
               <span className={`ff-row__main${item.status === "skipped" ? " ff-muted" : ""}`}>
                 {item.name}
@@ -675,6 +687,49 @@ function ItemRows({
         );
       })}
     </ul>
+  );
+}
+
+/** Identifies an overview row: a standing-order occurrence or a financing payment (WP-42). */
+function itemKey(item: OverviewItem): string {
+  return item.financingId !== undefined
+    ? `f${item.financingId}-${item.dueDate}-${item.paymentKind}`
+    : `o${item.standingOrderId}-${item.dueDate}`;
+}
+
+/** Aussetzen / Rückgängig for a row: the financing endpoints for a financing payment, else the order's. */
+function ItemAction({
+  item,
+  report,
+  look,
+}: {
+  item: OverviewItem;
+  report: Report;
+  look?: "row" | "block";
+}) {
+  if (item.financingId !== undefined) {
+    return (
+      <PaymentButton
+        financingId={item.financingId}
+        name={item.name}
+        dueDate={item.dueDate}
+        kind={item.paymentKind ?? "installment"}
+        status={item.status}
+        look={look}
+        {...report}
+      />
+    );
+  }
+  return (
+    <OccurrenceButton
+      orderId={item.standingOrderId!}
+      name={item.name}
+      dueDate={item.dueDate}
+      status={item.status}
+      look={look}
+      skipLabel={look === "block" ? "Diesen Monat aussetzen" : undefined}
+      {...report}
+    />
   );
 }
 
@@ -695,18 +750,16 @@ function ItemSheet({ item, report }: { item: OverviewItem; report: Report }) {
           Liegt vor dem Anlegen des Auftrags und wird nicht gebucht.
         </p>
       )}
-      <OccurrenceButton
-        orderId={item.standingOrderId}
-        name={item.name}
-        dueDate={item.dueDate}
-        status={item.status}
-        look="block"
-        skipLabel="Diesen Monat aussetzen"
-        {...report}
-      />
-      <ButtonLink variant="ghost" block to={`${ROUTES.standingOrders}/${item.standingOrderId}`}>
-        Dauerauftrag öffnen
-      </ButtonLink>
+      <ItemAction item={item} report={report} look="block" />
+      {item.financingId !== undefined ? (
+        <ButtonLink variant="ghost" block to={`${ROUTES.financings}/${item.financingId}`}>
+          Finanzierung öffnen
+        </ButtonLink>
+      ) : (
+        <ButtonLink variant="ghost" block to={`${ROUTES.standingOrders}/${item.standingOrderId}`}>
+          Dauerauftrag öffnen
+        </ButtonLink>
+      )}
     </div>
   );
 }

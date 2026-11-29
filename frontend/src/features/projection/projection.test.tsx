@@ -206,3 +206,30 @@ describe("projection page", () => {
     expect(screen.getByRole("link", { name: "Zum Gesamtvermögen" })).toBeInTheDocument();
   });
 });
+
+describe("financing assumption (WP-42)", () => {
+  it("marks months with an assumed follow-up rate and links to the financings", async () => {
+    wide();
+    projectionApi(() => ({
+      ...ACCOUNT_PROJECTION,
+      months: ACCOUNT_PROJECTION.months.map((m, index) =>
+        index >= 3 ? { ...m, assumed: true } : m,
+      ),
+    }));
+    renderAt("/prognose?ansicht=konto-1&monate=6");
+
+    const table = await screen.findByRole("table", { name: "Monate" });
+    const rows = within(table).getAllByRole("row");
+    expect(within(rows[3]!).queryByText("Annahme")).not.toBeInTheDocument();
+    expect(within(rows[4]!).getByText("Annahme")).toBeInTheDocument();
+    const first = ACCOUNT_PROJECTION.months[3]!;
+    const hint = screen.getByText(/mit angenommenem Anschlusszins/);
+    expect(hint).toHaveTextContent(
+      `ab ${String(first.month).padStart(2, "0")}/${first.year} mit angenommenem Anschlusszins`,
+    );
+    expect(within(hint).getByRole("link", { name: "Finanzierungen" })).toHaveAttribute(
+      "href",
+      "/finanzierungen",
+    );
+  });
+});

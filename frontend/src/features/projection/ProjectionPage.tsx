@@ -210,6 +210,7 @@ export function ProjectionPage() {
               am {formatDate(data.lowest.date)}.
             </p>
           )}
+          <AssumptionHint projection={data} />
           {data.startMarketValueAsOf ? (
             <p className="text-small ff-muted app-hint">
               Start: Kurswert {formatDate(data.startMarketValueAsOf).slice(0, 6)} fortgeschrieben,
@@ -392,7 +393,24 @@ function MonthName({ month, first }: { month: ProjectionMonth; first: boolean })
       {first && month.from.slice(8) !== "01" && (
         <span className="text-small ff-muted"> ab {dayMonth(month.from)}</span>
       )}
+      {month.assumed && (
+        <span className="ff-tag app-assumed-tag" title="Mit angenommenem Anschlusszins">
+          Annahme
+        </span>
+      )}
     </>
+  );
+}
+
+/** Financing payments under an assumed follow-up rate (WP-42): "ab MM/JJJJ mit angenommenem Anschlusszins". */
+function AssumptionHint({ projection }: { projection: Projection }) {
+  const first = projection.months.find((m) => m.assumed);
+  if (!first) return null;
+  return (
+    <p className="text-small ff-muted app-hint" role="note">
+      ab {String(first.month).padStart(2, "0")}/{first.year} mit angenommenem Anschlusszins (
+      <Link to={ROUTES.financings}>Finanzierungen</Link>)
+    </p>
   );
 }
 

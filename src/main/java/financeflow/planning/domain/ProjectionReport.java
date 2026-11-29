@@ -2,8 +2,10 @@ package financeflow.planning.domain;
 
 import financeflow.ledger.domain.AccountDetails;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Everything the projection page shows (WP-41), computed on request.
@@ -21,6 +23,7 @@ import java.util.Map;
  * @param futureBookings bookings dated within the horizon that touch the included accounts
  * @param startMarketValueAsOf WP-49: included depots start from their market value; the oldest valuation date it is
  *     based on, {@code null} if no included depot has a valuation
+ * @param assumedMonths months with a financing payment on the included accounts under assumed terms (WP-42)
  */
 public record ProjectionReport(
         ProjectionGroup group,
@@ -36,4 +39,5 @@ public record ProjectionReport(
         List<UnbookedOccurrence> warnings,
         int standingOrders,
         int futureBookings,
-        LocalDate startMarketValueAsOf) {}
+        LocalDate startMarketValueAsOf,
+        Set<YearMonth> assumedMonths) {}

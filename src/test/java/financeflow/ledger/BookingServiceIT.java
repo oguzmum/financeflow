@@ -48,7 +48,7 @@ class BookingServiceIT {
     @BeforeEach
     void cleanDatabase() {
         dsl.execute(
-                "TRUNCATE holding_valuation_line, holding_valuation, holding_position, savings_plan_etf, standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, booking, wish_item, wishlist_settings, category, account RESTART IDENTITY");
+                "TRUNCATE holding_valuation_line, holding_valuation, holding_position, financing_occurrence, financing_balance_check, financing_extra_payment, financing_terms, financing, savings_plan_etf, standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, booking, wish_item, wishlist_settings, category, account RESTART IDENTITY");
         giro = account("Giro");
         bar = account("Bar");
         wohnen = category("Wohnen", "expense");
