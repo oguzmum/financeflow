@@ -2904,6 +2904,10 @@ li.app-so-struck .ff-amount {
   grid-row: 1 / span 2;
   align-self: center;
 }
+.app-pf-row-tools .ff-btn {
+  padding-left: var(--space-2);
+  padding-right: var(--space-2);
+}
 .app-pf-valuations .ff-row {
   grid-template-columns: minmax(0, 1fr) auto auto;
 }
