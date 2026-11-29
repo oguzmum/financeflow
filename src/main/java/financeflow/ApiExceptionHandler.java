@@ -2,6 +2,7 @@ package financeflow;
 
 import financeflow.ledger.domain.LedgerRuleViolation;
 import financeflow.ledger.domain.LedgerRuleViolation.Rule;
+import financeflow.planning.domain.CarCostViolation;
 import financeflow.planning.domain.FinancingRuleViolation;
 import financeflow.planning.domain.SavingsPlanViolation;
 import financeflow.planning.domain.StandingOrderRuleViolation;
@@ -75,6 +76,20 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     /** Savings-plan input errors (WP-46): {@code 400} with the German message as detail and as the field's message. */
     @ExceptionHandler(SavingsPlanViolation.class)
     ResponseEntity<Object> savingsPlanViolation(SavingsPlanViolation e, WebRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+        problem.setProperty("code", "VALIDATION");
+        problem.setProperty("errors", List.of(Map.of("field", e.field(), "message", e.getMessage())));
+        return handleExceptionInternal(e, problem, new HttpHeaders(), HttpStatus.BAD_REQUEST, request);
+    }
+
+    /** Car cost input errors (WP-47): {@code 400} with the field in {@code errors[]}, {@code 404} for an unknown car. */
+    @ExceptionHandler(CarCostViolation.class)
+    ResponseEntity<Object> carCostViolation(CarCostViolation e, WebRequest request) {
+        if (e.rule() == CarCostViolation.Rule.CAR_NOT_FOUND) {
+            ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+            problem.setProperty("code", e.rule().name());
+            return handleExceptionInternal(e, problem, new HttpHeaders(), HttpStatus.NOT_FOUND, request);
+        }
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
         problem.setProperty("code", "VALIDATION");
         problem.setProperty("errors", List.of(Map.of("field", e.field(), "message", e.getMessage())));
