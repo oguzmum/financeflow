@@ -21,6 +21,8 @@ import java.util.Set;
  * @param warnings due dates up to today of orders on the included accounts that aren't booked, oldest first
  * @param standingOrders orders with at least one counted occurrence on the included accounts within the horizon
  * @param futureBookings bookings dated within the horizon that touch the included accounts
+ * @param startMarketValueAsOf WP-49: included depots start from their market value; the oldest valuation date it is
+ *     based on, {@code null} if no included depot has a valuation
  * @param assumedMonths months with a financing payment on the included accounts under assumed terms (WP-42)
  */
 public record ProjectionReport(
@@ -37,4 +39,5 @@ public record ProjectionReport(
         List<UnbookedOccurrence> warnings,
         int standingOrders,
         int futureBookings,
+        LocalDate startMarketValueAsOf,
         Set<YearMonth> assumedMonths) {}

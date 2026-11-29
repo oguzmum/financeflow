@@ -13,6 +13,7 @@ import {
   Select,
   Tag,
 } from "../../components";
+import { formatDate } from "../../lib/format";
 import { cents } from "../../lib/money";
 import { useReplaceSavingsPlan } from "./api";
 import {
@@ -64,7 +65,11 @@ export function RateField({ text, onText, error, help, overwritten, onReset }: R
 }
 
 /** Stacked bar of the target shares, one segment per ETF above 0 %, labelled in the legend. */
-export function ShareBar({ etfs }: { etfs: SavingsPlan["etfs"] }) {
+export function ShareBar({
+  etfs,
+}: {
+  etfs: readonly { id: number; name: string; targetPermille: number }[];
+}) {
   const parts = etfs
     .map((etf, index) => ({ etf, color: etfColor(index) }))
     .filter(({ etf }) => etf.targetPermille > 0);
@@ -99,6 +104,8 @@ type ViewProps = {
 export function AllocationView({ plan, allocation, rate, wide }: ViewProps) {
   const amountOf = (id: number) => allocation?.items.find((item) => item.etfId === id)?.amount;
   const problem = sumProblem(plan.sumPermille);
+  // WP-49: actual shares from the depots' latest valuations, only when a position is linked
+  const actual = plan.etfs.some((etf) => etf.actualPermille !== undefined);
   const euro = (id: number) => {
     const amount = amountOf(id);
     return amount === undefined ? (
@@ -119,6 +126,8 @@ export function AllocationView({ plan, allocation, rate, wide }: ViewProps) {
                 <th>ETF</th>
                 <th>Status</th>
                 <th className="num">Ziel</th>
+                {actual && <th className="num">Ist-%</th>}
+                {actual && <th className="num">Abweichung</th>}
                 <th className="num">€ pro Monat</th>
               </tr>
             </thead>
@@ -136,6 +145,20 @@ export function AllocationView({ plan, allocation, rate, wide }: ViewProps) {
                   <td className="num">
                     <span className="ff-amount">{formatPermille(etf.targetPermille)}</span>
                   </td>
+                  {actual && (
+                    <td className="num">
+                      {etf.actualPermille === undefined ? (
+                        <span className="ff-muted">–</span>
+                      ) : (
+                        <span className="ff-amount">{formatPermille(etf.actualPermille)}</span>
+                      )}
+                    </td>
+                  )}
+                  {actual && (
+                    <td className="num">
+                      <Deviation etf={etf} />
+                    </td>
+                  )}
                   <td className="num">{euro(etf.id)}</td>
                 </tr>
               ))}
@@ -146,6 +169,7 @@ export function AllocationView({ plan, allocation, rate, wide }: ViewProps) {
                 <td className="num">
                   <SumCell sum={plan.sumPermille} />
                 </td>
+                {actual && <td colSpan={2} />}
                 <td className="num">
                   {allocation ? <Amount value={cents(allocation.sum)} /> : "–"}
                 </td>
@@ -160,6 +184,9 @@ export function AllocationView({ plan, allocation, rate, wide }: ViewProps) {
               <span className="ff-row__main">{etf.name}</span>
               <span className="ff-row__meta">
                 {formatPermille(etf.targetPermille)} · {STATUS_LABEL[etf.status]}
+                {etf.actualPermille !== undefined && (
+                  <> · Ist {formatPermille(etf.actualPermille)}</>
+                )}
               </span>
               {euro(etf.id)}
             </li>
@@ -172,6 +199,12 @@ export function AllocationView({ plan, allocation, rate, wide }: ViewProps) {
             {allocation ? <Amount value={cents(allocation.sum)} /> : <span>–</span>}
           </li>
         </ul>
+      )}
+      {actual && plan.actualAsOf && (
+        <p className="text-small ff-muted app-footnote">
+          Ist-% aus dem Stichtag vom {formatDate(plan.actualAsOf)}, nur mit Depot-Positionen
+          verknüpfte ETFs. Abweichung = Ist − Ziel in Prozentpunkten.
+        </p>
       )}
       {problem ? (
         <p className="text-small app-sp-danger" role="status">
@@ -194,6 +227,19 @@ export function AllocationView({ plan, allocation, rate, wide }: ViewProps) {
   );
 }
 
+/** Ist − Ziel in percentage points, one decimal; a dash without an actual share. */
+function Deviation({ etf }: { etf: SavingsPlan["etfs"][number] }) {
+  if (etf.actualPermille === undefined) return <span className="ff-muted">–</span>;
+  const diff = etf.actualPermille - etf.targetPermille;
+  const text = formatPermille(diff).replace("%", "Pp.");
+  return (
+    <span className={`ff-amount${Math.abs(diff) >= 50 ? " app-sp-danger" : ""}`}>
+      {diff > 0 ? "+" : ""}
+      {text}
+    </span>
+  );
+}
+
 function SumCell({ sum }: { sum: number }) {
   const problem = sumProblem(sum);
   return (
@@ -209,6 +255,8 @@ function SumCell({ sum }: { sum: number }) {
 type DraftRow = {
   key: string;
   id?: number;
+  /** Depot positions linked to the stored ETF (WP-49): removing it clears their link. */
+  linked: number;
   name: string;
   isin: string;
   status: EtfStatus;
@@ -224,6 +272,7 @@ const newRow = (): DraftRow => ({
   status: "planned",
   percent: "0,0",
   note: "",
+  linked: 0,
 });
 
 /** Edit mode for the whole list (add, remove, reorder, change %); saved as a whole only at 100,0 %. */
@@ -245,6 +294,7 @@ export function AllocationEditor({
       status: etf.status,
       percent: permilleInput(etf.targetPermille),
       note: etf.note ?? "",
+      linked: etf.linkedPositions,
     }));
     return startWithNew ? [...stored, newRow()] : stored;
   });
@@ -378,7 +428,16 @@ export function AllocationEditor({
                 variant="ghost"
                 className="app-sp-remove"
                 aria-label={`${label} entfernen`}
-                onClick={() => setRows((current) => current.filter((_, j) => j !== i))}
+                onClick={() => {
+                  if (
+                    row.linked > 0 &&
+                    !window.confirm(
+                      `„${label}“ entfernen? ${row.linked === 1 ? "1 Position" : `${row.linked} Positionen`} im Depot verknüpft – die Verknüpfung wird beim Speichern gelöst.`,
+                    )
+                  )
+                    return;
+                  setRows((current) => current.filter((_, j) => j !== i));
+                }}
               >
                 <Icon name="trash" />
               </Button>

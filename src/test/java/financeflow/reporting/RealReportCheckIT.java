@@ -52,7 +52,7 @@ class RealReportCheckIT {
     @Test
     void writeYearReport() throws IOException {
         dsl.execute(
-                "TRUNCATE financing_occurrence, financing_balance_check, financing_extra_payment, financing_terms, financing, savings_plan_etf, standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, booking, wish_item, wishlist_settings, category, account RESTART IDENTITY");
+                "TRUNCATE holding_valuation_line, holding_valuation, holding_position, financing_occurrence, financing_balance_check, financing_extra_payment, financing_terms, financing, savings_plan_etf, standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, booking, wish_item, wishlist_settings, category, account RESTART IDENTITY");
         ImportBatch batch = migration.analyze(
                 Files.readAllBytes(Path.of(System.getenv("MM_EXPORT"))),
                 Files.readAllBytes(Path.of(System.getenv("MM_MIGRATION_FILE"))));

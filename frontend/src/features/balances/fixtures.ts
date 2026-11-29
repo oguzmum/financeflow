@@ -57,6 +57,7 @@ export const ACCOUNT_HISTORY: BalanceHistory = {
   hasCorrections: false,
   accounts: [{ account: { id: 1, name: "Girokonto" }, kind: "checking" }],
   withoutMarketValue: false,
+  hasMarketValue: false,
 };
 
 export const CORRECTED_HISTORY: BalanceHistory = {
@@ -109,6 +110,7 @@ export const TOTAL_HISTORY: BalanceHistory = {
     { account: { id: 4, name: "Altkonto" }, kind: "checking", closedOn: "2024-01-31" },
   ],
   withoutMarketValue: true,
+  hasMarketValue: false,
 };
 
 export const EMPTY_HISTORY: BalanceHistory = {
@@ -120,4 +122,5 @@ export const EMPTY_HISTORY: BalanceHistory = {
   hasCorrections: false,
   accounts: [{ account: { id: 3, name: "Bargeld" }, kind: "cash" }],
   withoutMarketValue: false,
+  hasMarketValue: false,
 };

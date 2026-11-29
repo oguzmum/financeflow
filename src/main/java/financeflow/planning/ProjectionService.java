@@ -15,12 +15,16 @@ import financeflow.planning.domain.StandingOrder;
 import financeflow.planning.domain.StandingOrderKind;
 import financeflow.planning.domain.UnbookedOccurrence;
 import financeflow.planning.domain.VariableSpending;
+import financeflow.portfolio.PortfolioService;
+import financeflow.portfolio.domain.MarketValue;
+import financeflow.portfolio.domain.MarketValues;
 import financeflow.shared.Money;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,11 +37,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The balance projection (FR-PRJ-1, WP-41): today's balance from the ledger, plus bookings already captured with a
- * later date, plus the upcoming occurrences of the standing orders ({@link StandingOrderService#occurrences}, the
- * shared base with the overview, ADR-0009 §6), plus the open financing payments in the month they are due (WP-42,
- * ADR-0010 §4), plus the variable spending (Ø). Read only, computed on every request. The remaining debt of a financing
- * is never subtracted: only its payments count.
+ * The balance projection (FR-PRJ-1, WP-41): today's balance from the ledger (a depot with a valuation starts from its
+ * market value today, WP-49, still without price development), plus bookings already captured with a later date, plus
+ * the upcoming occurrences of the standing orders ({@link StandingOrderService#occurrences}, the shared base with the
+ * overview, ADR-0009 §6), plus the open financing payments in the month they are due (WP-42, ADR-0010 §4), plus the
+ * variable spending (Ø). Read only, computed on every request. The remaining debt of a financing is never subtracted:
+ * only its payments count.
  */
 @Service
 public class ProjectionService {
@@ -47,6 +52,7 @@ public class ProjectionService {
     private final ProjectionRepository bookings;
     private final LedgerQueries ledger;
     private final AccountService accounts;
+    private final PortfolioService portfolio;
     private final PlanningClock clock;
 
     ProjectionService(
@@ -55,12 +61,14 @@ public class ProjectionService {
             ProjectionRepository bookings,
             LedgerQueries ledger,
             AccountService accounts,
+            PortfolioService portfolio,
             PlanningClock clock) {
         this.standingOrders = standingOrders;
         this.financings = financings;
         this.bookings = bookings;
         this.ledger = ledger;
         this.accounts = accounts;
+        this.portfolio = portfolio;
         this.clock = clock;
     }
 
@@ -102,7 +110,8 @@ public class ProjectionService {
         LocalDate today = clock.today();
         LocalDate end = Projection.horizonEnd(today, months);
         Set<Long> ids = included.stream().map(AccountDetails::id).collect(Collectors.toSet());
-        Map<Long, Money> balances = ledger.balances(today);
+        Map<Long, Money> balances = new HashMap<>(ledger.balances(today));
+        LocalDate marketValueAsOf = startAtMarketValue(included, balances, today);
         Map<Long, StandingOrder> orders =
                 standingOrders.list(null).stream().collect(Collectors.toMap(StandingOrder::id, Function.identity()));
 
@@ -186,7 +195,34 @@ public class ProjectionService {
                 unbooked(orders.values(), ids, today),
                 countedOrders.size(),
                 futureBookings,
+                marketValueAsOf,
                 assumedMonths);
+    }
+
+    /**
+     * Replaces the booked balance of each included depot with a valuation by its market value today (WP-49, ADR-0011
+     * §2), so the projection starts from it; flows stay the same.
+     *
+     * @return the oldest valuation date used, {@code null} if no included depot has a valuation
+     */
+    private LocalDate startAtMarketValue(List<AccountDetails> included, Map<Long, Money> balances, LocalDate today) {
+        List<Long> depots = included.stream()
+                .filter(a -> a.kind() == financeflow.ledger.domain.AccountKind.BROKERAGE)
+                .map(AccountDetails::id)
+                .toList();
+        if (depots.isEmpty()) {
+            return null;
+        }
+        MarketValues values = portfolio.marketValues(depots, List.of(today));
+        LocalDate oldest = null;
+        for (long depot : depots) {
+            MarketValue value = values.at(depot, today);
+            if (value.fromValuation()) {
+                balances.put(depot, value.value());
+                oldest = oldest == null || value.asOf().isBefore(oldest) ? value.asOf() : oldest;
+            }
+        }
+        return oldest;
     }
 
     /** What one occurrence does to the balances: income raises, expense lowers, a transfer moves (ADR-0002). */

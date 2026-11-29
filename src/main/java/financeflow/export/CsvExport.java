@@ -3,6 +3,10 @@ package financeflow.export;
 import financeflow.export.DataExport.AccountRow;
 import financeflow.export.DataExport.BookingRow;
 import financeflow.export.DataExport.CategoryRow;
+import financeflow.export.DataExport.HoldingPositionRow;
+import financeflow.export.DataExport.HoldingValuationLineRow;
+import financeflow.export.DataExport.HoldingValuationRow;
+import financeflow.export.DataExport.SavingsPlanEtfRow;
 import financeflow.export.DataExport.Snapshot;
 import financeflow.export.DataExport.WishItemRow;
 import financeflow.export.DataExport.WishlistSettingsRow;
@@ -31,6 +35,10 @@ public final class CsvExport {
     static final String BOOKINGS = "bookings.csv";
     static final String WISH_ITEMS = "wish_items.csv";
     static final String WISHLIST_SETTINGS = "wishlist_settings.csv";
+    static final String SAVINGS_PLAN_ETFS = "savings_plan_etfs.csv";
+    static final String HOLDING_POSITIONS = "holding_positions.csv";
+    static final String HOLDING_VALUATIONS = "holding_valuations.csv";
+    static final String HOLDING_VALUATION_LINES = "holding_valuation_lines.csv";
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.uuuu");
     private static final byte[] BOM = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
@@ -95,9 +103,48 @@ public final class CsvExport {
             new Column<>("plannedCategoryId", s -> number(s.plannedCategoryId())),
             new Column<>("updatedAt", s -> timestamp(s.updatedAt())));
 
+    private static final List<Column<SavingsPlanEtfRow>> SAVINGS_PLAN_ETF_COLUMNS = List.of(
+            new Column<>("id", e -> String.valueOf(e.id())),
+            new Column<>("name", SavingsPlanEtfRow::name),
+            new Column<>("isin", e -> text(e.isin())),
+            new Column<>("status", SavingsPlanEtfRow::status),
+            new Column<>("targetPermille", e -> String.valueOf(e.targetPermille())),
+            new Column<>("position", e -> String.valueOf(e.position())),
+            new Column<>("note", e -> text(e.note())),
+            new Column<>("createdAt", e -> timestamp(e.createdAt())),
+            new Column<>("updatedAt", e -> timestamp(e.updatedAt())));
+
+    private static final List<Column<HoldingPositionRow>> HOLDING_POSITION_COLUMNS = List.of(
+            new Column<>("id", p -> String.valueOf(p.id())),
+            new Column<>("accountId", p -> String.valueOf(p.accountId())),
+            new Column<>("name", HoldingPositionRow::name),
+            new Column<>("isin", p -> text(p.isin())),
+            new Column<>("savingsPlanEtfId", p -> number(p.savingsPlanEtfId())),
+            new Column<>("archived", p -> String.valueOf(p.archived())),
+            new Column<>("position", p -> String.valueOf(p.position())),
+            new Column<>("createdAt", p -> timestamp(p.createdAt())),
+            new Column<>("updatedAt", p -> timestamp(p.updatedAt())));
+
+    private static final List<Column<HoldingValuationRow>> HOLDING_VALUATION_COLUMNS = List.of(
+            new Column<>("id", v -> String.valueOf(v.id())),
+            new Column<>("accountId", v -> String.valueOf(v.accountId())),
+            new Column<>("date", v -> date(v.date())),
+            new Column<>("cash", v -> euros(v.cash())),
+            new Column<>("note", v -> text(v.note())),
+            new Column<>("createdAt", v -> timestamp(v.createdAt())),
+            new Column<>("updatedAt", v -> timestamp(v.updatedAt())));
+
+    private static final List<Column<HoldingValuationLineRow>> HOLDING_VALUATION_LINE_COLUMNS = List.of(
+            new Column<>("valuationId", l -> String.valueOf(l.valuationId())),
+            new Column<>("positionId", l -> String.valueOf(l.positionId())),
+            new Column<>("value", l -> euros(l.value())),
+            new Column<>(
+                    "units",
+                    l -> l.units() == null ? "" : l.units().toPlainString().replace('.', ',')));
+
     private CsvExport() {}
 
-    /** The five files in one ZIP. */
+    /** The nine files in one ZIP. */
     public static byte[] zip(Snapshot snapshot) {
         var bytes = new ByteArrayOutputStream();
         try (var zip = new ZipOutputStream(bytes, StandardCharsets.UTF_8)) {
@@ -106,6 +153,13 @@ public final class CsvExport {
             entry(zip, BOOKINGS, table(BOOKING_COLUMNS, snapshot.bookings()));
             entry(zip, WISH_ITEMS, table(WISH_ITEM_COLUMNS, snapshot.wishItems()));
             entry(zip, WISHLIST_SETTINGS, table(WISHLIST_SETTINGS_COLUMNS, List.of(snapshot.wishlistSettings())));
+            entry(zip, SAVINGS_PLAN_ETFS, table(SAVINGS_PLAN_ETF_COLUMNS, snapshot.savingsPlanEtfs()));
+            entry(zip, HOLDING_POSITIONS, table(HOLDING_POSITION_COLUMNS, snapshot.holdingPositions()));
+            entry(zip, HOLDING_VALUATIONS, table(HOLDING_VALUATION_COLUMNS, snapshot.holdingValuations()));
+            entry(
+                    zip,
+                    HOLDING_VALUATION_LINES,
+                    table(HOLDING_VALUATION_LINE_COLUMNS, snapshot.holdingValuationLines()));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -140,7 +194,7 @@ public final class CsvExport {
         return quote ? '"' + value.replace("\"", "\"\"") + '"' : value;
     }
 
-    /** {@code 123456} → {@code 1234,56}; booking amounts are positive (B1), wish prices never negative. */
+    /** {@code 123456} → {@code 1234,56}, {@code -500} → {@code -5,00} (a depot's cash may be negative). */
     static String euros(long cents) {
         return BigDecimal.valueOf(cents, 2).toPlainString().replace('.', ',');
     }
@@ -169,6 +223,10 @@ public final class CsvExport {
             case BOOKINGS -> BOOKING_COLUMNS;
             case WISH_ITEMS -> WISH_ITEM_COLUMNS;
             case WISHLIST_SETTINGS -> WISHLIST_SETTINGS_COLUMNS;
+            case SAVINGS_PLAN_ETFS -> SAVINGS_PLAN_ETF_COLUMNS;
+            case HOLDING_POSITIONS -> HOLDING_POSITION_COLUMNS;
+            case HOLDING_VALUATIONS -> HOLDING_VALUATION_COLUMNS;
+            case HOLDING_VALUATION_LINES -> HOLDING_VALUATION_LINE_COLUMNS;
             default -> throw new IllegalArgumentException(file);
         };
         return columns.stream().map(Column::name).toList();

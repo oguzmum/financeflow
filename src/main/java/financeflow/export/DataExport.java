@@ -3,9 +3,14 @@ package financeflow.export;
 import static financeflow.ledger.schema.Tables.ACCOUNT;
 import static financeflow.ledger.schema.Tables.BOOKING;
 import static financeflow.ledger.schema.Tables.CATEGORY;
+import static financeflow.ledger.schema.Tables.HOLDING_POSITION;
+import static financeflow.ledger.schema.Tables.HOLDING_VALUATION;
+import static financeflow.ledger.schema.Tables.HOLDING_VALUATION_LINE;
+import static financeflow.ledger.schema.Tables.SAVINGS_PLAN_ETF;
 import static financeflow.ledger.schema.Tables.WISHLIST_SETTINGS;
 import static financeflow.ledger.schema.Tables.WISH_ITEM;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -17,15 +22,16 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Full data export (FR-X-4): accounts, categories, bookings, wishes and the wishlist settings exactly as stored, read in
- * one snapshot so the lists fit together. Format version 2 (version 1 had no wishlist), described in
+ * Full data export (FR-X-4): accounts, categories, bookings, wishes and the wishlist settings, the savings plan's ETFs,
+ * the depot positions and valuations exactly as stored, read in one snapshot so the lists fit together. Format version
+ * 3 (version 1 had no wishlist, version 2 no savings plan and holdings), described in
  * {@code docs/export/export-format.md}.
  */
 @Service
 public class DataExport {
 
     /** Raised when a field is added, renamed or changes meaning. */
-    public static final int FORMAT_VERSION = 2;
+    public static final int FORMAT_VERSION = 3;
 
     public record Snapshot(
             int formatVersion,
@@ -34,7 +40,11 @@ public class DataExport {
             List<CategoryRow> categories,
             List<BookingRow> bookings,
             List<WishItemRow> wishItems,
-            WishlistSettingsRow wishlistSettings) {}
+            WishlistSettingsRow wishlistSettings,
+            List<SavingsPlanEtfRow> savingsPlanEtfs,
+            List<HoldingPositionRow> holdingPositions,
+            List<HoldingValuationRow> holdingValuations,
+            List<HoldingValuationLineRow> holdingValuationLines) {}
 
     public record AccountRow(
             long id,
@@ -92,6 +102,43 @@ public class DataExport {
 
     /** The one settings row of the wishlist (WP-48). */
     public record WishlistSettingsRow(int noticeDays, int longDays, Long plannedCategoryId, OffsetDateTime updatedAt) {}
+
+    /** One ETF of the savings plan (WP-46); {@code position} is the 0-based list order. */
+    public record SavingsPlanEtfRow(
+            long id,
+            String name,
+            String isin,
+            String status,
+            int targetPermille,
+            int position,
+            String note,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt) {}
+
+    /** One depot position (WP-49); {@code position} is the 0-based order within the account. */
+    public record HoldingPositionRow(
+            long id,
+            long accountId,
+            String name,
+            String isin,
+            Long savingsPlanEtfId,
+            boolean archived,
+            int position,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt) {}
+
+    /** One valuation (Stichtag) of a depot (WP-49); {@code cash} in cents, signed. */
+    public record HoldingValuationRow(
+            long id,
+            long accountId,
+            LocalDate date,
+            long cash,
+            String note,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt) {}
+
+    /** The value of one position in one valuation (WP-49); {@code value} in cents, units without trailing zeros. */
+    public record HoldingValuationLineRow(long valuationId, long positionId, long value, BigDecimal units) {}
 
     private final DSLContext dsl;
     private final Clock clock;
@@ -203,7 +250,68 @@ public class DataExport {
                         r.getNoticeDays(), r.getLongDays(), r.getPlannedCategoryId(), r.getUpdatedAt()))
                 .orElseGet(() -> new WishlistSettingsRow(90, 365, null, OffsetDateTime.now(clock)));
 
+        List<SavingsPlanEtfRow> etfs = dsl.selectFrom(SAVINGS_PLAN_ETF)
+                .orderBy(SAVINGS_PLAN_ETF.POSITION)
+                .fetch(e -> new SavingsPlanEtfRow(
+                        e.getId(),
+                        e.getName(),
+                        e.getIsin(),
+                        e.getStatus(),
+                        e.getTargetPermille(),
+                        e.getPosition(),
+                        e.getNote(),
+                        e.getCreatedAt(),
+                        e.getUpdatedAt()));
+
+        List<HoldingPositionRow> positions = dsl.selectFrom(HOLDING_POSITION)
+                .orderBy(HOLDING_POSITION.ACCOUNT_ID, HOLDING_POSITION.POSITION)
+                .fetch(p -> new HoldingPositionRow(
+                        p.getId(),
+                        p.getAccountId(),
+                        p.getName(),
+                        p.getIsin(),
+                        p.getSavingsPlanEtfId(),
+                        p.getArchived(),
+                        p.getPosition(),
+                        p.getCreatedAt(),
+                        p.getUpdatedAt()));
+
+        List<HoldingValuationRow> valuations = dsl.selectFrom(HOLDING_VALUATION)
+                .orderBy(HOLDING_VALUATION.ACCOUNT_ID, HOLDING_VALUATION.VALUATION_DATE)
+                .fetch(v -> new HoldingValuationRow(
+                        v.getId(),
+                        v.getAccountId(),
+                        v.getValuationDate(),
+                        v.getCash(),
+                        v.getNote(),
+                        v.getCreatedAt(),
+                        v.getUpdatedAt()));
+
+        List<HoldingValuationLineRow> lines = dsl.selectFrom(HOLDING_VALUATION_LINE)
+                .orderBy(HOLDING_VALUATION_LINE.VALUATION_ID, HOLDING_VALUATION_LINE.POSITION_ID)
+                .fetch(l -> new HoldingValuationLineRow(
+                        l.getValuationId(), l.getPositionId(), l.getValue(), units(l.getUnits())));
+
         return new Snapshot(
-                FORMAT_VERSION, OffsetDateTime.now(clock), accounts, categories, bookings, wishItems, settings);
+                FORMAT_VERSION,
+                OffsetDateTime.now(clock),
+                accounts,
+                categories,
+                bookings,
+                wishItems,
+                settings,
+                etfs,
+                positions,
+                valuations,
+                lines);
+    }
+
+    /** {@code 12.500000} → {@code 12.5}; {@code 3.000000} → {@code 3}. */
+    private static BigDecimal units(BigDecimal units) {
+        if (units == null) {
+            return null;
+        }
+        BigDecimal stripped = units.stripTrailingZeros();
+        return stripped.scale() < 0 ? stripped.setScale(0) : stripped;
     }
 }

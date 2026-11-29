@@ -2836,3 +2836,136 @@ li.app-so-struck .ff-amount {
   flex-direction: column;
   gap: var(--space-2);
 }
+
+/* ---------- Depot / brokerage holdings (WP-49) ---------- */
+.app-pf {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.app-pf-head {
+  padding: var(--space-5);
+}
+.app-pf .ff-btn > svg,
+.app-pf-form .ff-btn > svg,
+.ff-btn.app-pf-btn > svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.app-pf .ff-btn > svg:not(.app-btn-icon),
+.app-pf-form .ff-btn > svg:not(.app-btn-icon) {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2;
+}
+.app-pf-permille {
+  font-size: 0.85em;
+}
+.app-pf-notice {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+.app-pf-note {
+  margin-top: var(--space-4);
+}
+.app-pf-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+}
+.app-pf-share {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.app-pf-share__bar {
+  display: inline-block;
+  width: 72px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface-sunken);
+  overflow: hidden;
+}
+.app-pf-share__bar > i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.app-pf-row-tools {
+  display: inline-flex;
+  gap: var(--space-1);
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+.app-pf-row-tools .ff-btn {
+  padding-left: var(--space-2);
+  padding-right: var(--space-2);
+}
+.app-pf-valuations .ff-row {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.app-pf .ff-row__meta {
+  white-space: normal;
+}
+.app-pf-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.app-pf-line {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+.app-pf-position__tools {
+  display: flex;
+  gap: var(--space-1);
+}
+.app-pf-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13px;
+}
+.app-pf-total {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+.app-bal-carried {
+  display: block;
+}
+@media (min-width: 600px) {
+  .app-pf-line {
+    grid-template-columns: 2fr 1fr 1fr auto;
+    align-items: end;
+  }
+  .app-pf-line__name {
+    grid-column: 1 / -1;
+  }
+  .app-pf-position {
+    grid-template-columns: 2fr 1fr 1.5fr;
+  }
+}
+@media (max-width: 599px) {
+  .app-pf-head {
+    padding: var(--space-4);
+  }
+}

@@ -13,11 +13,20 @@
  * {@code reporting} reads the planned wishlist expense through
  * {@link financeflow.planning.WishlistService#plannedExpense()} (read only). Planning implements the ledger's outbound
  * port {@code CategoryReferences}, so a category merge re-points standing orders, financings and the planned wishlist
- * category (WP-45).
+ * category (WP-45). The projection's start value and the savings plan's start capital and actual shares use the
+ * depots' market values from {@code portfolio} (WP-49, ADR-0011 §3); {@code portfolio} only reads the ETF table, it
+ * doesn't depend on this module.
  */
 @ApplicationModule(
         displayName = "Planning",
-        allowedDependencies = {"shared", "ledger", "ledger :: domain", "ledger :: schema"})
+        allowedDependencies = {
+            "shared",
+            "ledger",
+            "ledger :: domain",
+            "ledger :: schema",
+            "portfolio",
+            "portfolio :: domain"
+        })
 package financeflow.planning;
 
 import org.springframework.modulith.ApplicationModule;

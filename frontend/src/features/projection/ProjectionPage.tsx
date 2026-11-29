@@ -211,12 +211,19 @@ export function ProjectionPage() {
             </p>
           )}
           <AssumptionHint projection={data} />
-          {(data.onlyBrokerage ||
-            (data.group && data.accounts.some((a) => a.kind === "brokerage"))) && (
+          {data.startMarketValueAsOf ? (
             <p className="text-small ff-muted app-hint">
-              {data.onlyBrokerage ? "Gebuchter Saldo" : "Depots mit gebuchtem Saldo"}, ohne
-              Kursentwicklung.
+              Start: Kurswert {formatDate(data.startMarketValueAsOf).slice(0, 6)} fortgeschrieben,
+              ohne Kursentwicklung.
             </p>
+          ) : (
+            (data.onlyBrokerage ||
+              (data.group && data.accounts.some((a) => a.kind === "brokerage"))) && (
+              <p className="text-small ff-muted app-hint">
+                {data.onlyBrokerage ? "Gebuchter Saldo" : "Depots mit gebuchtem Saldo"}, ohne
+                Kursentwicklung.
+              </p>
+            )
           )}
         </Card>
         {data.group && <Accounts projection={data} horizon={horizon} />}
