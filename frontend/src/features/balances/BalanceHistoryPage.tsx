@@ -266,6 +266,10 @@ function Summary({
 }) {
   const last = history.months.at(-1)!;
   const total = history.group === "total";
+  // WP-49: with valuations the change is the market value's
+  const market = history.hasMarketValue;
+  const marketNow = last.marketValue ?? figures.balance;
+  const marketOpening = history.openingMarketValue ?? history.openingBalance ?? 0;
   return (
     <section className="ff-card app-stat-figures app-bal-summary" aria-label="Zusammenfassung">
       <Figure label={`${last.current ? "HEUTE" : "STAND"} · ${formatDate(last.to)}`}>
@@ -287,8 +291,11 @@ function Summary({
         )}
       </Figure>
       <Figure label={`VERÄNDERUNG SEIT ${formatDate(history.openingDate!)}`}>
-        <Change value={figures.change} />
-        <>von {formatAmount(cents(history.openingBalance ?? 0))}</>
+        <Change value={market ? marketNow - marketOpening : figures.change} />
+        <>
+          von {formatAmount(cents(market ? marketOpening : (history.openingBalance ?? 0)))}
+          {market && " (Kurswert)"}
+        </>
       </Figure>
       <Figure label="HÖCHSTER MONATSENDSTAND">
         <Balance value={figures.highest.balance} />

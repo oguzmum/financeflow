@@ -45,7 +45,8 @@ function centsText(value: number): string {
 
 function linesOf(draft: HoldingValuationDraft): Line[] {
   return draft.lines.map((line) => {
-    const value = centsText(line.value);
+    // A position that is not in the valuation the values come from starts empty (not held)
+    const value = line.inPrevious ? centsText(line.value) : "";
     const units = unitsInput(line.units);
     return {
       key: newKey(),

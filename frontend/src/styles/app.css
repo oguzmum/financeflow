@@ -2716,6 +2716,20 @@ li.app-so-struck .ff-amount {
 .app-pf-head {
   padding: var(--space-5);
 }
+.app-pf .ff-btn > svg,
+.app-pf-form .ff-btn > svg,
+.ff-btn.app-pf-btn > svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.app-pf .ff-btn > svg:not(.app-btn-icon),
+.app-pf-form .ff-btn > svg:not(.app-btn-icon) {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2;
+}
 .app-pf-permille {
   font-size: 0.85em;
 }
@@ -2756,6 +2770,15 @@ li.app-so-struck .ff-amount {
 .app-pf-row-tools {
   display: inline-flex;
   gap: var(--space-1);
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+.app-pf-valuations .ff-row {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.app-pf .ff-row__meta {
+  white-space: normal;
 }
 .app-pf-lines {
   display: flex;

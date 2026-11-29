@@ -139,8 +139,13 @@ class PortfolioApiIT extends ApiTestSupport {
                 .andExpect(jsonPath("$.lines[*].value").value(contains(400_000, 170_000)))
                 .andExpect(jsonPath("$.lines[0].units").value(40.5))
                 .andExpect(jsonPath("$.lines[*].inPrevious").value(contains(true, true)));
+        // a date that already has a valuation: the draft carries that valuation's own values
         get("/api/portfolio/accounts/" + depot + "/valuations/draft?date=2026-09-30")
-                .andExpect(jsonPath("$.existingValuationId").value(first));
+                .andExpect(jsonPath("$.existingValuationId").value(first))
+                .andExpect(jsonPath("$.previousDate").doesNotExist())
+                .andExpect(jsonPath("$.cash").value(1000))
+                .andExpect(jsonPath("$.lines[*].value").value(contains(400_000, 170_000)))
+                .andExpect(jsonPath("$.lines[*].inPrevious").value(contains(true, true)));
 
         long second = id(post("/api/portfolio/accounts/" + depot + "/valuations", """
                 {"date": "2026-10-31", "lines": [{"positionId": %d, "value": 440000},

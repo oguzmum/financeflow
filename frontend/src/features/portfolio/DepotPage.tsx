@@ -117,6 +117,7 @@ export function DepotPage() {
           {selected && !selected.closedOn && (
             <Button
               variant="primary"
+              className="app-pf-btn"
               onClick={() =>
                 setPanel({
                   type: "valuation",
@@ -503,7 +504,7 @@ function DepotDetails({
         ) : valuations.data.length === 0 ? (
           <p className="text-small ff-muted app-hint">Noch keine Stichtage.</p>
         ) : (
-          <ul className="ff-rows" aria-label="Stichtage">
+          <ul className="ff-rows app-pf-valuations" aria-label="Stichtage">
             {valuations.data.map((v) => (
               <li key={v.id} className="ff-row">
                 <span className="ff-row__main">

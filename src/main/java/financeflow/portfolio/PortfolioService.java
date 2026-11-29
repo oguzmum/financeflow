@@ -262,7 +262,8 @@ public class PortfolioService {
      * @param existingId the depot's valuation on {@code date}, if there is one (the page opens it instead)
      * @param previous the depot's latest valuation before {@code date}, {@code null} if none
      * @param booked the booked balance at {@code date}
-     * @param lines the active positions, plus archived ones that are in {@code previous}, in list order
+     * @param cash the cash of the valuation on the date, else of {@code previous}, else 0
+     * @param lines the active positions, plus archived ones in the valuation the values come from, in list order
      */
     public record Draft(
             long accountId,
@@ -274,8 +275,9 @@ public class PortfolioService {
             List<DraftLine> lines) {}
 
     /**
-     * @param value the previous valuation's value, 0 if the position wasn't in it
-     * @param units the previous valuation's units, {@code null} if none
+     * @param value the value in the valuation on the date if there is one, else in the previous one; 0 if not in it
+     * @param units the units from the same valuation, {@code null} if none
+     * @param inPrevious whether the position is in that valuation
      */
     public record DraftLine(Position position, Money value, BigDecimal units, boolean inPrevious) {}
 
@@ -284,19 +286,17 @@ public class PortfolioService {
         depot(accountId);
         LocalDate day = date == null ? today() : date;
         List<Valuation> own = repository.valuations(List.of(accountId)).getOrDefault(accountId, List.of());
-        Long existing = own.stream()
-                .filter(v -> v.date().equals(day))
-                .map(Valuation::id)
-                .findFirst()
-                .orElse(null);
+        Valuation stored =
+                own.stream().filter(v -> v.date().equals(day)).findFirst().orElse(null);
         Valuation previous = own.stream()
                 .filter(v -> v.date().isBefore(day))
                 .reduce((a, b) -> b)
                 .orElse(null);
+        // A date that already has a valuation opens that one; otherwise the previous one prefills the form
+        Valuation base = stored != null ? stored : previous;
         List<DraftLine> lines = new ArrayList<>();
         for (Position p : positions(accountId)) {
-            Valuation.Line line =
-                    previous == null ? null : previous.line(p.id()).orElse(null);
+            Valuation.Line line = base == null ? null : base.line(p.id()).orElse(null);
             if (p.archived() && line == null) {
                 continue;
             }
@@ -307,7 +307,13 @@ public class PortfolioService {
                 .at(accountId, day)
                 .booked();
         return new Draft(
-                accountId, day, existing, previous, booked, previous == null ? Money.ZERO : previous.cash(), lines);
+                accountId,
+                day,
+                stored == null ? null : stored.id(),
+                previous,
+                booked,
+                base == null ? Money.ZERO : base.cash(),
+                lines);
     }
 
     // --- helpers -----------------------------------------------------------------------------------------------------

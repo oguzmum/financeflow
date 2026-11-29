@@ -4574,10 +4574,10 @@ components:
           description: Booked balance at `date`
           $ref: "#/components/schemas/Cents"
         cash:
-          description: The previous valuation's cash, else 0
+          description: The cash of the valuation on `date` if there is one, else of the previous valuation, else 0
           $ref: "#/components/schemas/Cents"
         lines:
-          description: Active positions, plus archived ones that are in the previous valuation, in list order
+          description: Active positions, plus archived ones that are in the valuation the values come from, in list order
           type: array
           items:
             $ref: "#/components/schemas/HoldingDraftLine"
@@ -4591,7 +4591,7 @@ components:
         savingsPlanEtfId: { type: integer, format: int64 }
         archived: { type: boolean }
         value:
-          description: The previous valuation's value, else 0
+          description: The value in the valuation on `date` if there is one, else in the previous valuation, else 0
           $ref: "#/components/schemas/Cents"
         units: { type: number }
         inPrevious: { type: boolean }
