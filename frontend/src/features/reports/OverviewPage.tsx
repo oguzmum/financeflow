@@ -120,7 +120,7 @@ function NoData({ scope }: { scope: Scope }) {
           <Button variant="primary" onClick={openCapture}>
             Buchung erfassen
           </Button>
-          <ButtonLink to={ROUTES.migration}>Zur Migration</ButtonLink>
+          <ButtonLink to={ROUTES.import}>Zum Import</ButtonLink>
         </div>
       }
     >

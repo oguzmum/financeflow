@@ -118,7 +118,8 @@ class MigrationPlannerTest {
     void ignoredLineIsCoveredWithItsReason() {
         MigrationPlan plan = ok(csv, withIgnore(yaml, SALARY, "Testeintrag"));
 
-        assertThat(plan.ignored()).containsExactly(new IgnoredLine(3, SALARY, "Testeintrag"));
+        assertThat(plan.ignored())
+                .containsExactly(new IgnoredLine(3, SALARY, "Testeintrag", LocalDate.of(2025, 2, 28)));
         assertThat(plan.count(BookingKind.INCOME)).isEqualTo(4);
         assertThat(plan.coveredLines()).isEqualTo(30);
     }

@@ -2,7 +2,9 @@
 
 > **What this shows:** one trial or final run of the Money Manager migration, from upload to commit, across the ADR-0005 building blocks. Decisions: [ADR-0008](../adr/0008-migration-pipeline.md).
 > **What it omits:** the reset script (runs before, outside the app), retries after a failed commit (same as the commit block), parsing details (CSV spec), the wizard's screens (WP-18/WP-30).
-> **Status:** WP-16, 2026-11-10.
+> **Status:** WP-16, 2026-11-10. Since WP-52 ([ADR-0013](../adr/0013-recurring-import.md)) this is the **first** import; later
+> imports upload only the CSV, may choose mappings in between (same batch, analyzed again), and their dry run and commit
+> first delete every booking in the file's period, then book.
 
 ```mermaid
 sequenceDiagram

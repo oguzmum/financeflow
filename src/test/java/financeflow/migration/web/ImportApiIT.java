@@ -20,6 +20,8 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
  */
 class ImportApiIT extends ApiTestSupport {
 
+    private static final String FEBRUARY = "CASHBOOK_2025-02-01~2025-02-28.csv";
+
     private static final String BALANCING_LINE =
             "\r\n01.02.2025, 08:00:00;Altes Girokonto;Sonstige;;;80,98;Income;;;80,98;EUR;80,98";
 
@@ -101,17 +103,63 @@ class ImportApiIT extends ApiTestSupport {
     }
 
     @Test
-    void missingFileIs400() throws Exception {
+    void firstImportWithoutTheMigrationFileIsBlocked() throws Exception {
+        mvc.perform(MockMvcRequestBuilders.multipart("/api/import/batches")
+                        .file(new MockMultipartFile("export", FEBRUARY, "text/csv", csv)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.state").value("blocked"))
+                .andExpect(jsonPath("$.preview.firstImport").value(false))
+                .andExpect(jsonPath("$.preview.problems[0].type").value("file"));
+    }
+
+    @Test
+    void laterImportMapsInTheWizardAndListsTheRuns() throws Exception {
+        post("/api/import/batches/" + batchId(upload(balancedCsv, yaml)) + "/commit", "");
+        byte[] march = ("Period;Accounts;Category;Subcategory;Note;EUR;Income/Expense;Tag;Description;Amount;Currency;"
+                        + "Accounts\r\n"
+                        + "03.03.2025, 10:00:00;Kreditkarte;Lebensmittel;Supermarkt;;20;Exp.;;;20;EUR;20")
+                .getBytes(StandardCharsets.UTF_8);
+
+        String id = batchId(mvc.perform(MockMvcRequestBuilders.multipart("/api/import/batches")
+                        .file(new MockMultipartFile("export", "CASHBOOK_2025-03-01~2025-03-31.csv", "text/csv", march)))
+                .andExpect(jsonPath("$.state").value("blocked"))
+                .andExpect(jsonPath("$.preview.period.from").value("2025-03-01"))
+                .andExpect(jsonPath("$.preview.period.incomplete").value(false))
+                .andExpect(jsonPath("$.preview.unmappedAccounts[0].sourceName").value("Kreditkarte"))
+                .andExpect(jsonPath("$.preview.unmappedAccounts[0].rows").value(1)));
+
+        post("/api/import/batches/" + id + "/mappings", """
+                        {"accounts": [{"sourceName": "Kreditkarte",
+                                       "newAccount": {"name": "Kreditkarte", "kind": "checking", "scope": "private"}}],
+                         "categories": []}
+                        """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.state").value("ready"))
+                .andExpect(jsonPath("$.preview.chosen[0].newAccount").value(true))
+                .andExpect(jsonPath("$.preview.accounts[?(@.name == 'Kreditkarte')].created")
+                        .value(true))
+                .andExpect(jsonPath("$.preview.replaced.imported").value(0));
         assertProblem(
-                mvc.perform(MockMvcRequestBuilders.multipart("/api/import/batches")
-                        .file(new MockMultipartFile("export", "export.csv", "text/csv", csv))),
+                post(
+                        "/api/import/batches/" + id + "/mappings",
+                        "{\"accounts\": [{\"sourceName\": \"X\"}], \"categories\": []}"),
                 400,
-                "VALIDATION");
+                "IMPORT_MAPPING");
+
+        post("/api/import/batches/" + id + "/commit", "")
+                .andExpect(jsonPath("$.state").value("committed"));
+        get("/api/import/runs")
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].fileName").value("CASHBOOK_2025-03-01~2025-03-31.csv"))
+                .andExpect(jsonPath("$[0].bookings").value(1))
+                .andExpect(jsonPath("$[1].firstImport").value(true))
+                .andExpect(jsonPath("$[1].remainingLines").value(31));
     }
 
     private ResultActions upload(byte[] export, byte[] migrationFile) throws Exception {
         return mvc.perform(MockMvcRequestBuilders.multipart("/api/import/batches")
-                .file(new MockMultipartFile("export", "export.csv", "text/csv", export))
+                .file(new MockMultipartFile("export", FEBRUARY, "text/csv", export))
                 .file(new MockMultipartFile("migrationFile", "migration.yaml", "application/yaml", migrationFile)));
     }
 

@@ -35,9 +35,9 @@ A **one-time migration**, not an ongoing sync. Before the cutover it can be run 
 
 | ID       | Requirement | Prio |
 | -------- | ----------- | ---- |
-| FR-IMP-1 | Import the full Money Manager CSV export. Every row is either imported or listed as rejected with a reason (imported + rejected = rows in the file). Each transfer pair becomes exactly **one** transfer. | MVP |
-| FR-IMP-2 | **Mapping**: each (type, category, subcategory) combination and each Money Manager account name is mapped once. Unmapped combinations block the import. Mappings **survive a database reset** (FR-IMP-3), so trial runs don't need re-mapping. | MVP |
-| FR-IMP-3 | **Re-runnable before cutover**, by *reset and re-run*: nothing is persisted before I confirm the preview (FR-IMP-4), and before cutover the database can simply be reset and the import run again. No duplicate detection needed. | MVP (by design, no extra feature) |
+| FR-IMP-1 | Import a Money Manager CSV export: **the full history once, then one month at a time** (ADR-0013). Every row is either imported or listed as rejected with a reason (imported + rejected = rows in the file). Each transfer pair becomes exactly **one** transfer. The file name carries the period; rows outside it are rejected. | MVP, recurring since WP-52 |
+| FR-IMP-2 | **Mapping**: each (type, category, subcategory) combination and each Money Manager account name is mapped once. Unmapped names block the import. The first import takes the mappings from the private migration file; afterwards they live **in the database**, and new names are mapped **in the wizard** (existing account, new account, existing category). | MVP, WP-52 |
+| FR-IMP-3 | **Re-runnable per period**: an import replaces every booking dated in its period, so importing a month again replaces it and can't create duplicates. Gaps between imported months block; the running month may be imported, is marked "unvollständig" and must be imported again by the next import. | WP-52 (ADR-0013) |
 | FR-IMP-4 | Before committing, preview what will be imported: what gets imported and what is unmapped or invalid. Nothing is written until I confirm. | MVP |
 
 Extensibility to other import sources is a quality attribute, not a feature: see QA-6.
@@ -173,7 +173,7 @@ Concrete, testable **quality attribute scenarios** and the utility tree: [`quali
 | ID    | Attribute | Open domain question | Decided in |
 | ----- | --------- | -------------------- | ---------- |
 | QA-1  | **Money correctness** | How are amounts stored? Where and how is rounded? Sign convention? | WP-06 (ADR) |
-| QA-2  | **Correct migration** | Nothing lost, nothing invented. Re-runnable before cutover by reset and re-run (FR-IMP-3). How do I verify completeness (FR-IMP-1) and correct balances (WP-33)? | WP-16 |
+| QA-2  | **Correct import** | Nothing lost, nothing invented, per import. Every month can be imported again and replaces itself (FR-IMP-3); no gaps. How do I verify completeness (FR-IMP-1) and correct balances (WP-33, WP-52)? | WP-16, WP-52 |
 | QA-3  | **Transfers ≠ expenses** | How is "main → fun money" modeled so it never shows up as an expense, but still moves balances? Same question for balance corrections (FR-ACC-8). | WP-05 |
 | QA-4  | **Category evolution** | Rename, split, merge without breaking history. Does history get re-categorized, or does it keep the old category? | WP-07 |
 | QA-5  | **Projections** | Computed on the fly or persisted? | P2 ADR |
@@ -223,7 +223,7 @@ Questions raised during requirements work, with their answers. Open items are ma
 
 | ID | Was | Why dropped |
 | --- | --- | --- |
-| FR-IMP-5 | Undo a single import | Replaced by "reset the database and re-run" (FR-IMP-3). |
+| FR-IMP-5 | Undo a single import | Replaced by "import the month again" (FR-IMP-3, ADR-0013): the new file replaces the period. |
 | FR-IMP-6 | Import architecture open to more sources | Duplicate of QA-6; extensibility is a quality attribute, not a feature. |
 | FR-IMP-7 | Automatic reconciliation of balances after migration | Checked manually once, as part of the acceptance test (WP-33). |
 | FR-TX-5 | Tags | The tag column was never used in 7 years (WP-02). |

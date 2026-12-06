@@ -64,10 +64,7 @@ describe("App shell", () => {
     await userEvent.click(more);
     expect(screen.getByRole("heading", { level: 1, name: "Mehr" })).toBeInTheDocument();
     const main = screen.getByRole("main");
-    expect(within(main).getByRole("link", { name: "Migration" })).toHaveAttribute(
-      "href",
-      "/migration",
-    );
+    expect(within(main).getByRole("link", { name: "Import" })).toHaveAttribute("href", "/import");
   });
 
   it("opens and closes the capture sheet from the FAB", async () => {

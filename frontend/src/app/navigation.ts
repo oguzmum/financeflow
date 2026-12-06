@@ -11,7 +11,7 @@ export const ROUTES = {
   statistics: "/statistik",
   accounts: "/konten",
   categories: "/kategorien",
-  migration: "/migration",
+  import: "/import",
   export: "/export",
   wishlist: "/wunschliste",
   more: "/mehr",
@@ -24,7 +24,7 @@ export const ROUTES = {
   depot: "/depot",
 } as const;
 
-/** Desktop sidebar: daily screens on top, master data and migration under "Verwaltung" (WP-18). */
+/** Desktop sidebar: daily screens on top, master data and import under "Verwaltung" (WP-18). */
 export const SIDEBAR_MAIN: readonly NavItem[] = [
   { to: ROUTES.overview, label: "Übersicht", icon: "overview" },
   { to: ROUTES.bookings, label: "Buchungen", icon: "bookings" },
@@ -44,7 +44,7 @@ export const SIDEBAR_MAIN: readonly NavItem[] = [
 export const SIDEBAR_ADMIN: readonly NavItem[] = [
   { to: ROUTES.accounts, label: "Konten", icon: "accounts" },
   { to: ROUTES.categories, label: "Kategorien", icon: "categories" },
-  { to: ROUTES.migration, label: "Migration", icon: "migration" },
+  { to: ROUTES.import, label: "Import", icon: "migration" },
   { to: ROUTES.export, label: "Export", icon: "export" },
 ];
 
@@ -70,7 +70,7 @@ export const BOTTOM_TABS: readonly (NavItem & { activeFor: readonly string[] })[
       ROUTES.statistics,
       ROUTES.accounts,
       ROUTES.categories,
-      ROUTES.migration,
+      ROUTES.import,
       ROUTES.export,
       ROUTES.standingOrders,
       ROUTES.projection,

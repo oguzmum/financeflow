@@ -1,7 +1,16 @@
 import { type FormEvent, useState } from "react";
 import { errorMessage } from "../../api/errors";
-import { useAccounts } from "../../api/queries";
-import type { ImportBatch, ImportProblem } from "../../api/types";
+import { useAccounts, useCategories } from "../../api/queries";
+import type {
+  Account,
+  CategoryTrees,
+  ImportBatch,
+  ImportMappingChoices,
+  ImportPreview,
+  ImportProblem,
+  ImportUnmappedAccount,
+  ImportUnmappedCategory,
+} from "../../api/types";
 import {
   Amount,
   Button,
@@ -9,12 +18,24 @@ import {
   Card,
   ErrorState,
   Field,
+  Input,
+  KindBadge,
   LoadingState,
   PageHeader,
+  Select,
+  Tag,
 } from "../../components";
-import { formatDate } from "../../lib/format";
+import { formatDate, formatDateTime } from "../../lib/format";
 import { cents } from "../../lib/money";
-import { useCommitImport, useCurrentImport, useDiscardImport, useAnalyzeImport } from "./api";
+import {
+  useAnalyzeImport,
+  useChooseMappings,
+  useCommitImport,
+  useCurrentImport,
+  useDiscardImport,
+  useImportRuns,
+  useStartOver,
+} from "./api";
 import {
   PROBLEM_LABEL,
   STEPS,
@@ -24,6 +45,10 @@ import {
   formatSize,
   hasExpired,
   linesExplained,
+  monthLabel,
+  nextStart,
+  runStatus,
+  sourceLabel,
   splitProblems,
   stepOf,
   unmappedSummary,
@@ -35,27 +60,33 @@ const number = (value: number) => value.toLocaleString("de-DE");
 const PROBLEMS_SHOWN = 50;
 
 /**
- * The one-time migration from Money Manager (WP-30, ADR-0008, FR-IMP-*): upload export + migration file, fix the
- * file until nothing is unmapped, check the preview (a rolled-back dry run), confirm. The step follows the server's
- * batch, so a reload lands on the same step.
+ * The Money Manager import (WP-30, WP-52, ADR-0008, ADR-0013, FR-IMP-*). First import into the empty database:
+ * export + migration file. Afterwards month by month: export only, new names are mapped here, the file replaces its
+ * period. The preview is a rolled-back dry run; the step follows the server's batch, so a reload lands on the same
+ * step.
  */
 export function MigrationPage() {
   const current = useCurrentImport();
+  const accounts = useAccounts();
   const batch = current.data;
   const step = stepOf(batch);
+  const first = batch?.preview.firstImport ?? (accounts.data ? accounts.data.length === 0 : false);
 
   return (
     <div className="app-migration">
-      <PageHeader title="Migration aus Money Manager" context="Einmalig vor dem Umstieg" />
+      <PageHeader
+        title="Import aus Money Manager"
+        context={first ? "Erster Import: die ganze Historie" : "Monat für Monat"}
+      />
       <Steps current={step} />
-      {current.isPending ? (
+      {current.isPending || accounts.isPending ? (
         <LoadingState />
       ) : current.isError ? (
-        <ErrorState title="Stand der Migration nicht geladen">
+        <ErrorState title="Stand des Imports nicht geladen">
           {errorMessage(current.error)}
         </ErrorState>
       ) : step === 1 || !batch ? (
-        <FilesStep expired={hasExpired(batch)} />
+        <FilesStep expired={hasExpired(batch)} first={first} />
       ) : step === 2 ? (
         <BlockedStep batch={batch} />
       ) : step === 3 ? (
@@ -92,50 +123,135 @@ function Steps({ current }: { current: Step }) {
 
 // --- 1. files ------------------------------------------------------------------------------------------------------
 
-function FilesStep({ expired }: { expired: boolean }) {
-  const accounts = useAccounts();
-  const notEmpty = (accounts.data?.length ?? 0) > 0;
+function FilesStep({ expired, first }: { expired: boolean; first: boolean }) {
   return (
-    <div className="app-migration__columns">
-      <div className="app-migration__main">
-        {expired && (
-          <p className="app-status" role="status">
-            Der letzte Prüflauf ist nach einer Stunde ohne Bestätigung verfallen. Gespeichert wurde
-            nichts. Bitte die Dateien erneut hochladen.
-          </p>
-        )}
-        <Card title="Dateien wählen">
-          <UploadForm submitLabel="Prüfen" />
-          {accounts.data && (
-            <p className={notEmpty ? "app-alert" : "app-migration__ok"}>
-              {notEmpty
-                ? "Es gibt schon Konten. Die Migration läuft nur in eine leere Datenbank: vorher zurücksetzen."
-                : "Die Datenbank ist leer. Die Migration kann laufen."}
-            </p>
-          )}
-        </Card>
-      </div>
-      <Card title="So läuft die Migration" className="app-migration__aside">
-        <ol className="app-migration__how">
-          <li>Export aus Money Manager und die Migrationsdatei hochladen.</li>
-          <li>Fehlende Zuordnungen in die Datei übernehmen und neu hochladen.</li>
-          <li>
-            Vorschau prüfen: Sie ist ein Probelauf des echten Imports, der danach zurückgerollt
-            wird.
-          </li>
-          <li>Ausführen. Alles wird in einem Schritt gespeichert oder gar nichts.</li>
-        </ol>
-        <p className="text-small ff-muted app-hint">
-          Vor dem Umstieg lässt sich alles beliebig oft wiederholen: Datenbank zurücksetzen und neu
-          starten.
+    <>
+      {expired && (
+        <p className="app-status" role="status">
+          Der letzte Prüflauf ist nach einer Stunde ohne Bestätigung verfallen. Gespeichert wurde
+          nichts. Bitte die Datei erneut hochladen.
         </p>
-      </Card>
-    </div>
+      )}
+      <div className="app-migration__columns">
+        <div className="app-migration__main">
+          <Card title={first ? "Dateien wählen" : "Export wählen"}>
+            <UploadForm submitLabel="Prüfen" first={first} />
+            {first ? (
+              <p className="app-migration__ok">
+                Die Datenbank ist leer. Der erste Import übernimmt die ganze Historie.
+              </p>
+            ) : (
+              <NextExportHint />
+            )}
+          </Card>
+        </div>
+        {first ? (
+          <Card title="So läuft der erste Import" className="app-migration__aside">
+            <ol className="app-migration__how">
+              <li>Export der ganzen Historie und die Migrationsdatei hochladen.</li>
+              <li>Fehlende Zuordnungen in die Datei übernehmen und neu hochladen.</li>
+              <li>
+                Vorschau prüfen: Sie ist ein Probelauf des echten Imports, der danach zurückgerollt
+                wird.
+              </li>
+              <li>Ausführen. Alles wird in einem Schritt gespeichert oder gar nichts.</li>
+            </ol>
+            <p className="text-small ff-muted app-hint">
+              Danach liegen die Zuordnungen in der Datenbank; jeder weitere Import braucht nur noch
+              den Export.
+            </p>
+          </Card>
+        ) : (
+          <Card title="So läuft der Import" className="app-migration__aside">
+            <ol className="app-migration__how">
+              <li>
+                In Money Manager ganze Monate exportieren. Der Dateiname enthält den Zeitraum und
+                bleibt, wie er ist.
+              </li>
+              <li>Neue Konten oder Kategorien hier zuordnen.</li>
+              <li>
+                Vorschau prüfen: Alle Buchungen im Zeitraum werden durch die Zeilen der Datei
+                ersetzt.
+              </li>
+              <li>Ausführen. Alles oder nichts.</li>
+            </ol>
+            <p className="text-small ff-muted app-hint">
+              Ein Monat lässt sich jederzeit erneut importieren; er wird dann ersetzt.
+            </p>
+          </Card>
+        )}
+      </div>
+      {!first && <RunsCard />}
+    </>
   );
 }
 
-/** Both files and "check". Used on the first step and again for every corrected upload. */
-function UploadForm({ submitLabel }: { submitLabel: string }) {
+function NextExportHint() {
+  const runs = useImportRuns();
+  const next = runs.data && nextStart(runs.data);
+  if (!next) return null;
+  return (
+    <p className="text-small ff-muted app-hint">
+      Der nächste Export beginnt am 1. {next.month}
+      {next.again && ": Dieser Monat war beim letzten Import unvollständig und wird ersetzt"}.
+    </p>
+  );
+}
+
+function RunsCard() {
+  const runs = useImportRuns();
+  if (runs.isPending) return null;
+  if (runs.isError) {
+    return (
+      <ErrorState title="Bisherige Importe nicht geladen">{errorMessage(runs.error)}</ErrorState>
+    );
+  }
+  if (runs.data.length === 0) return null;
+  return (
+    <Card title="Bisherige Importe" meta={number(runs.data.length)}>
+      <div className="ff-table-wrap">
+        <table className="ff-table">
+          <caption className="app-visually-hidden">Bisherige Importe</caption>
+          <thead>
+            <tr>
+              <th scope="col">Zeitraum</th>
+              <th scope="col">Datei</th>
+              <th scope="col" className="num">
+                Buchungen
+              </th>
+              <th scope="col" className="num">
+                Ersetzt
+              </th>
+              <th scope="col">Importiert am</th>
+            </tr>
+          </thead>
+          <tbody>
+            {runs.data.map((run) => {
+              const status = runStatus(run);
+              return (
+                <tr key={run.id} className={status === "replaced" ? "ff-muted" : undefined}>
+                  <td>
+                    {formatDate(run.from)} – {formatDate(run.to)}{" "}
+                    {run.incomplete && <Tag>unvollständig</Tag>}{" "}
+                    {status === "partly" && <Tag>teilweise ersetzt</Tag>}
+                    {status === "replaced" && <Tag>ersetzt</Tag>}
+                  </td>
+                  <td className="text-small app-migration__file">{run.fileName}</td>
+                  <td className="num">{number(run.bookings)}</td>
+                  <td className="num">{number(run.replaced)}</td>
+                  <td>{formatDateTime(run.importedAt)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
+/** Export (and for the first import the migration file) and "check". Also used for every corrected upload. */
+function UploadForm({ submitLabel, first }: { submitLabel: string; first: boolean }) {
   const analyze = useAnalyzeImport();
   const [csv, setCsv] = useState<File>();
   const [yaml, setYaml] = useState<File>();
@@ -145,11 +261,11 @@ function UploadForm({ submitLabel }: { submitLabel: string }) {
     event.preventDefault();
     const next = {
       csv: fileError(csv, "Der Export"),
-      yaml: fileError(yaml, "Die Migrationsdatei"),
+      yaml: first ? fileError(yaml, "Die Migrationsdatei") : undefined,
     };
     setErrors(next);
-    if (next.csv || next.yaml || !csv || !yaml) return;
-    analyze.mutate({ export: csv, migrationFile: yaml });
+    if (next.csv || next.yaml || !csv) return;
+    analyze.mutate({ export: csv, migrationFile: first ? yaml : undefined });
   };
 
   const pick = (set: (file?: File) => void) => (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -163,7 +279,11 @@ function UploadForm({ submitLabel }: { submitLabel: string }) {
       <Field
         label="Money-Manager-Export (CSV)"
         error={errors.csv}
-        help={csv && `${csv.name} · ${formatSize(csv.size)}`}
+        help={
+          csv
+            ? `${csv.name} · ${formatSize(csv.size)}`
+            : "Den Dateinamen nicht ändern: Er enthält den Zeitraum (CASHBOOK_<von>~<bis>.csv)."
+        }
       >
         {(control) => (
           <input
@@ -175,25 +295,27 @@ function UploadForm({ submitLabel }: { submitLabel: string }) {
           />
         )}
       </Field>
-      <Field
-        label="Migrationsdatei (YAML)"
-        error={errors.yaml}
-        help={
-          yaml
-            ? `${yaml.name} · ${formatSize(yaml.size)}`
-            : "Die Datei wird von Hand gepflegt. Die App prüft sie nur und ändert sie nie."
-        }
-      >
-        {(control) => (
-          <input
-            {...control}
-            className="ff-input app-file"
-            type="file"
-            accept=".yaml,.yml"
-            onChange={pick(setYaml)}
-          />
-        )}
-      </Field>
+      {first && (
+        <Field
+          label="Migrationsdatei (YAML)"
+          error={errors.yaml}
+          help={
+            yaml
+              ? `${yaml.name} · ${formatSize(yaml.size)}`
+              : "Die Datei wird von Hand gepflegt. Die App prüft sie nur und ändert sie nie."
+          }
+        >
+          {(control) => (
+            <input
+              {...control}
+              className="ff-input app-file"
+              type="file"
+              accept=".yaml,.yml"
+              onChange={pick(setYaml)}
+            />
+          )}
+        </Field>
+      )}
       {analyze.isError && (
         <p className="app-alert" role="alert">
           {errorMessage(analyze.error)}
@@ -213,13 +335,35 @@ function UploadForm({ submitLabel }: { submitLabel: string }) {
   );
 }
 
+function PeriodLine({ preview }: { preview: ImportPreview }) {
+  const period = preview.period;
+  if (!period) return null;
+  return (
+    <p className="app-migration__period">
+      <span className="text-body-strong">
+        Zeitraum {formatDate(period.from)} – {formatDate(period.to)}
+      </span>{" "}
+      {period.incomplete && <Tag>unvollständig</Tag>}
+      <span className="text-small ff-muted"> · {period.fileName}</span>
+      {period.incomplete && (
+        <span className="text-small ff-muted app-migration__period-note">
+          {monthLabel(period.to)} läuft noch. Der nächste Import muss mit diesem Monat beginnen und
+          ersetzt ihn.
+        </span>
+      )}
+    </p>
+  );
+}
+
 // --- 2. blocked ----------------------------------------------------------------------------------------------------
 
 function BlockedStep({ batch }: { batch: ImportBatch }) {
-  const { problems, unmappedYaml } = batch.preview;
+  const { problems, unmappedYaml, firstImport, unmappedAccounts, unmappedCategories } =
+    batch.preview;
   const { unmapped, other } = splitProblems(problems);
   const discard = useDiscardImport();
   const count = problems.length;
+  const mapHere = !firstImport && (unmappedAccounts.length > 0 || unmappedCategories.length > 0);
 
   return (
     <>
@@ -228,13 +372,23 @@ function BlockedStep({ batch }: { batch: ImportBatch }) {
           Blockiert: {number(count)} {count === 1 ? "Problem" : "Probleme"}
         </strong>
         <span>
-          Es wurde nichts gespeichert. Datei oder Quelle korrigieren, dann neu hochladen. Ein
-          blockierter Lauf lässt sich nicht an Ort und Stelle reparieren.
+          Es wurde nichts gespeichert.{" "}
+          {mapHere
+            ? "Fehlende Zuordnungen hier wählen; alles andere in Money Manager korrigieren und neu exportieren."
+            : "Datei oder Quelle korrigieren, dann neu hochladen."}
         </span>
       </div>
+      <PeriodLine preview={batch.preview} />
 
+      {mapHere && (
+        <MappingCard
+          batchId={batch.id}
+          accounts={unmappedAccounts}
+          categories={unmappedCategories}
+        />
+      )}
       <div className="app-migration__columns">
-        {(unmapped.length > 0 || unmappedYaml) && (
+        {firstImport && (unmapped.length > 0 || unmappedYaml) && (
           <Card title="Fehlende Zuordnungen" meta={unmappedSummary(unmapped)}>
             <UnmappedSnippet yaml={unmappedYaml} unmapped={unmapped} />
           </Card>
@@ -245,12 +399,14 @@ function BlockedStep({ batch }: { batch: ImportBatch }) {
           </Card>
         )}
       </div>
+      <ChosenCard preview={batch.preview} />
 
       <Card title="Korrigiert? Neu hochladen">
         <p className="text-small ff-muted app-migration__reupload-hint">
-          Beide Dateien neu wählen: Der Browser liest eine geänderte Datei nur bei erneuter Auswahl.
+          {firstImport ? "Beide Dateien" : "Den Export"} neu wählen: Der Browser liest eine
+          geänderte Datei nur bei erneuter Auswahl.
         </p>
-        <UploadForm submitLabel="Erneut prüfen" />
+        <UploadForm submitLabel="Erneut prüfen" first={firstImport} />
       </Card>
       <div className="app-form__actions app-form__actions--end">
         <Button onClick={() => discard.mutate(batch.id)} disabled={discard.isPending}>
@@ -258,6 +414,259 @@ function BlockedStep({ batch }: { batch: ImportBatch }) {
         </Button>
       </div>
     </>
+  );
+}
+
+type AccountDraft =
+  | { mode: "new"; name: string; kind: Account["kind"]; scope: Account["scope"] }
+  | { mode: "existing"; accountId: string };
+
+const KIND_OPTIONS: [Account["kind"], string][] = [
+  ["checking", "Girokonto"],
+  ["savings", "Sparkonto"],
+  ["cash", "Bargeld"],
+  ["brokerage", "Depot"],
+];
+
+/** Later imports (ADR-0013 §6): unmapped names onto existing accounts, new accounts or existing categories. */
+function MappingCard({
+  batchId,
+  accounts,
+  categories,
+}: {
+  batchId: string;
+  accounts: ImportUnmappedAccount[];
+  categories: ImportUnmappedCategory[];
+}) {
+  const choose = useChooseMappings();
+  const ledgerAccounts = useAccounts();
+  const tree = useCategories();
+  const [accountDrafts, setAccountDrafts] = useState<Record<string, AccountDraft>>(() =>
+    Object.fromEntries(
+      accounts.map((a) => [
+        a.sourceName,
+        { mode: "new", name: a.sourceName, kind: "checking", scope: "private" },
+      ]),
+    ),
+  );
+  const [categoryDrafts, setCategoryDrafts] = useState<Record<string, string>>({});
+
+  const openAccounts = (ledgerAccounts.data ?? []).filter((a) => !a.closedOn);
+  const missing =
+    accounts.some((a) => {
+      const d = accountDrafts[a.sourceName];
+      return !d || (d.mode === "new" ? !d.name.trim() : !d.accountId);
+    }) || categories.some((c) => !categoryDrafts[sourceLabel(c.source)]);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const choices: ImportMappingChoices = {
+      accounts: accounts.map((a) => {
+        const d = accountDrafts[a.sourceName]!;
+        return d.mode === "new"
+          ? {
+              sourceName: a.sourceName,
+              newAccount: { name: d.name.trim(), kind: d.kind, scope: d.scope },
+            }
+          : { sourceName: a.sourceName, accountId: Number(d.accountId) };
+      }),
+      categories: categories.map((c) => ({
+        source: c.source,
+        categoryId: Number(categoryDrafts[sourceLabel(c.source)]),
+      })),
+    };
+    choose.mutate({ id: batchId, choices });
+  };
+
+  const setAccount = (name: string, draft: AccountDraft) =>
+    setAccountDrafts((all) => ({ ...all, [name]: draft }));
+
+  return (
+    <Card
+      title="Neue Namen aus Money Manager zuordnen"
+      meta={[
+        accounts.length > 0 && `${accounts.length} ${accounts.length === 1 ? "Konto" : "Konten"}`,
+        categories.length > 0 &&
+          `${categories.length} ${categories.length === 1 ? "Kategorie" : "Kategorien"}`,
+      ]
+        .filter(Boolean)
+        .join(", ")}
+    >
+      <form className="app-form app-migration__mapping" onSubmit={submit} noValidate>
+        {accounts.map((a) => {
+          const d = accountDrafts[a.sourceName]!;
+          return (
+            <fieldset key={a.sourceName} className="app-migration__map-row">
+              <legend>
+                Konto <span className="text-body-strong">{a.sourceName}</span>{" "}
+                <span className="text-small ff-muted">
+                  ({number(a.rows)} {a.rows === 1 ? "Zeile" : "Zeilen"})
+                </span>
+              </legend>
+              <Field label="Zuordnen zu">
+                {(control) => (
+                  <Select
+                    {...control}
+                    value={d.mode === "new" ? "new" : d.accountId}
+                    onChange={(e) =>
+                      setAccount(
+                        a.sourceName,
+                        e.target.value === "new"
+                          ? { mode: "new", name: a.sourceName, kind: "checking", scope: "private" }
+                          : { mode: "existing", accountId: e.target.value },
+                      )
+                    }
+                  >
+                    <option value="new">Neues Konto anlegen</option>
+                    {openAccounts.map((acc) => (
+                      <option key={acc.id} value={String(acc.id)}>
+                        {acc.name}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+              {d.mode === "new" && (
+                <div className="app-migration__new-account">
+                  <Field label="Name">
+                    {(control) => (
+                      <Input
+                        {...control}
+                        value={d.name}
+                        maxLength={60}
+                        onChange={(e) => setAccount(a.sourceName, { ...d, name: e.target.value })}
+                      />
+                    )}
+                  </Field>
+                  <Field label="Art">
+                    {(control) => (
+                      <Select
+                        {...control}
+                        value={d.kind}
+                        onChange={(e) =>
+                          setAccount(a.sourceName, {
+                            ...d,
+                            kind: e.target.value as Account["kind"],
+                          })
+                        }
+                      >
+                        {KIND_OPTIONS.map(([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+                  </Field>
+                  <Field label="Bereich">
+                    {(control) => (
+                      <Select
+                        {...control}
+                        value={d.scope}
+                        onChange={(e) =>
+                          setAccount(a.sourceName, {
+                            ...d,
+                            scope: e.target.value as Account["scope"],
+                          })
+                        }
+                      >
+                        <option value="private">Privat</option>
+                        <option value="business">Geschäftlich</option>
+                      </Select>
+                    )}
+                  </Field>
+                </div>
+              )}
+            </fieldset>
+          );
+        })}
+        {categories.map((c) => {
+          const key = sourceLabel(c.source);
+          const options = categoryOptions(
+            tree.data,
+            c.source.type === "Income" ? "income" : "expense",
+          );
+          return (
+            <fieldset key={key} className="app-migration__map-row">
+              <legend>
+                Kategorie <span className="text-body-strong">{key}</span>{" "}
+                <span className="text-small ff-muted">
+                  ({number(c.rows)} {c.rows === 1 ? "Zeile" : "Zeilen"})
+                </span>
+              </legend>
+              <Field
+                label="Zuordnen zu"
+                help="Fehlt eine passende Kategorie? Erst unter Kategorien anlegen, dann hier wählen."
+              >
+                {(control) => (
+                  <Select
+                    {...control}
+                    value={categoryDrafts[key] ?? ""}
+                    onChange={(e) =>
+                      setCategoryDrafts((all) => ({ ...all, [key]: e.target.value }))
+                    }
+                  >
+                    <option value="">Bitte wählen …</option>
+                    {options.map(([id, label]) => (
+                      <option key={id} value={String(id)}>
+                        {label}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            </fieldset>
+          );
+        })}
+        {choose.isError && (
+          <p className="app-alert" role="alert">
+            {errorMessage(choose.error)}
+          </p>
+        )}
+        <div className="app-form__actions app-form__actions--end">
+          <Button variant="primary" type="submit" disabled={missing || choose.isPending}>
+            {choose.isPending ? "Wird geprüft …" : "Zuordnen und erneut prüfen"}
+          </Button>
+        </div>
+        <p className="text-small ff-muted app-hint">
+          Gespeichert werden die Zuordnungen und neuen Konten erst mit dem Import.
+        </p>
+      </form>
+    </Card>
+  );
+}
+
+/** Active categories of one kind as "Main" and "Main › Sub". */
+function categoryOptions(
+  tree: CategoryTrees | undefined,
+  kind: "income" | "expense",
+): [number, string][] {
+  const result: [number, string][] = [];
+  for (const main of tree?.[kind] ?? []) {
+    if (main.archived) continue;
+    result.push([main.id, main.name]);
+    for (const sub of main.subcategories) {
+      if (!sub.archived) result.push([sub.id, `${main.name} › ${sub.name}`]);
+    }
+  }
+  return result;
+}
+
+function ChosenCard({ preview }: { preview: ImportPreview }) {
+  if (preview.chosen.length === 0) return null;
+  return (
+    <Card title="Gewählte Zuordnungen" meta="werden mit dem Import gespeichert">
+      <ul className="app-migration__chosen text-small">
+        {preview.chosen.map((c) => (
+          <li key={c.source}>
+            <span>{c.source}</span> <span aria-hidden="true">→</span>
+            <span className="app-visually-hidden"> wird zu </span>{" "}
+            <span className="text-body-strong">{c.target}</span>{" "}
+            {c.newAccount && <Tag>neues Konto</Tag>}
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 
@@ -353,6 +762,10 @@ function PreviewStep({ batch }: { batch: ImportBatch }) {
           Vorschau verfällt eine Stunde nach der letzten Aktion.
         </span>
       </div>
+      <PeriodLine preview={preview} />
+
+      {!preview.firstImport && <ReplacedCard preview={preview} />}
+      <ChosenCard preview={preview} />
 
       <Card
         title="Zählung"
@@ -365,10 +778,10 @@ function PreviewStep({ batch }: { batch: ImportBatch }) {
 
       <div className="ff-table-wrap">
         <table className="ff-table">
-          <caption className="app-visually-hidden">Konten nach der Migration</caption>
+          <caption className="app-visually-hidden">Konten nach dem Import</caption>
           <thead>
             <tr>
-              <th scope="col">Konto nach der Migration</th>
+              <th scope="col">Konto nach dem Import</th>
               <th scope="col" className="num">
                 Saldo
               </th>
@@ -381,7 +794,9 @@ function PreviewStep({ batch }: { batch: ImportBatch }) {
           <tbody>
             {preview.accounts.map((account) => (
               <tr key={account.name}>
-                <td className={account.closedOn ? "ff-muted" : undefined}>{account.name}</td>
+                <td className={account.closedOn ? "ff-muted" : undefined}>
+                  {account.name} {account.created && !preview.firstImport && <Tag>neu</Tag>}
+                </td>
                 <td className="num">
                   <Amount value={cents(account.balance)} />
                 </td>
@@ -401,7 +816,7 @@ function PreviewStep({ batch }: { batch: ImportBatch }) {
         </table>
       </div>
       <p className="text-small ff-muted app-hint">
-        Die Salden mit Money Manager vergleichen, bevor die Migration ausgeführt wird.
+        Die Salden mit Money Manager vergleichen, bevor der Import ausgeführt wird.
       </p>
 
       {commit.isError && (
@@ -418,6 +833,74 @@ function PreviewStep({ batch }: { batch: ImportBatch }) {
         </Button>
       </div>
     </>
+  );
+}
+
+/** What a later import deletes first (ADR-0013 §4); bookings not from an import are listed (F7). */
+function ReplacedCard({ preview }: { preview: ImportPreview }) {
+  const replaced = preview.replaced;
+  if (!replaced) return null;
+  const total = replaced.imported + replaced.others.length;
+  return (
+    <Card title="Wird ersetzt" meta={`${formatDate(replaced.from)} – ${formatDate(replaced.to)}`}>
+      {total === 0 ? (
+        <p className="app-migration__ok">Im Zeitraum gibt es noch keine Buchungen.</p>
+      ) : (
+        <p>
+          {number(total)} {total === 1 ? "Buchung" : "Buchungen"} im Zeitraum werden gelöscht und
+          durch die Zeilen der Datei ersetzt: {number(replaced.imported)} aus früheren Importen
+          {replaced.others.length > 0 && (
+            <>
+              , <strong>{number(replaced.others.length)} nicht aus einem Import</strong>
+            </>
+          )}
+          .
+        </p>
+      )}
+      {replaced.others.length > 0 && (
+        <>
+          <p className="app-alert">
+            Diese Buchungen wurden in FinanceFlow erfasst oder erzeugt und gehen verloren. Money
+            Manager ist die Quelle: Fehlen sie dort, bitte erst dort nachtragen.
+          </p>
+          <div className="ff-table-wrap">
+            <table className="ff-table">
+              <caption className="app-visually-hidden">
+                Gelöschte Buchungen, die nicht aus einem Import stammen
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Datum</th>
+                  <th scope="col">Art</th>
+                  <th scope="col">Konto</th>
+                  <th scope="col">Kategorie / Ziel</th>
+                  <th scope="col">Notiz</th>
+                  <th scope="col" className="num">
+                    Betrag
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {replaced.others.map((b, i) => (
+                  <tr key={i}>
+                    <td>{formatDate(b.date)}</td>
+                    <td>
+                      <KindBadge kind={b.kind} />
+                    </td>
+                    <td>{b.account}</td>
+                    <td>{b.counterpart ?? "—"}</td>
+                    <td>{b.note ?? ""}</td>
+                    <td className="num">
+                      <Amount value={cents(b.amount)} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </Card>
   );
 }
 
@@ -458,6 +941,7 @@ function CountEquation({ batch }: { batch: ImportBatch }) {
 function ResultStep({ batch }: { batch: ImportBatch }) {
   const commit = useCommitImport();
   const discard = useDiscardImport();
+  const startOver = useStartOver();
   const p = batch.preview;
 
   if (batch.state === "committing") {
@@ -494,6 +978,8 @@ function ResultStep({ batch }: { batch: ImportBatch }) {
   }
 
   const closed = p.accounts.filter((account) => account.closedOn).length;
+  const created = p.accounts.filter((account) => account.created).length;
+  const replaced = p.replaced ? p.replaced.imported + p.replaced.others.length : 0;
   return (
     <Card className="app-migration__result">
       <div className="app-migration__done">
@@ -502,6 +988,7 @@ function ResultStep({ batch }: { batch: ImportBatch }) {
         </span>
         <h2 className="text-title">{number(bookingCount(p))} Buchungen importiert</h2>
       </div>
+      <PeriodLine preview={p} />
       <dl className="app-migration__totals">
         <dt>Einnahmen</dt>
         <dd>{number(p.income)}</dd>
@@ -513,20 +1000,32 @@ function ResultStep({ batch }: { batch: ImportBatch }) {
         <dd>{number(p.corrections)}</dd>
         <dt>Ignorierte Zeilen (mit Begründung gespeichert)</dt>
         <dd>{number(p.ignored)}</dd>
-        <dt className="app-migration__totals-sep">
-          Konten angelegt{closed > 0 && `, davon ${number(closed)} geschlossen`}
-        </dt>
-        <dd className="app-migration__totals-sep">{number(p.accounts.length)}</dd>
+        {p.firstImport ? (
+          <>
+            <dt className="app-migration__totals-sep">
+              Konten angelegt{closed > 0 && `, davon ${number(closed)} geschlossen`}
+            </dt>
+            <dd className="app-migration__totals-sep">{number(p.accounts.length)}</dd>
+          </>
+        ) : (
+          <>
+            <dt className="app-migration__totals-sep">Ersetzte Buchungen</dt>
+            <dd className="app-migration__totals-sep">{number(replaced)}</dd>
+            <dt>Neue Konten</dt>
+            <dd>{number(created)}</dd>
+          </>
+        )}
       </dl>
       <div className="app-form__actions">
         <ButtonLink variant="primary" to="/">
           Zur Übersicht
         </ButtonLink>
         <ButtonLink to="/konten">Kontensalden prüfen</ButtonLink>
+        <Button onClick={startOver}>Weiteren Export importieren</Button>
       </div>
       <p className="text-small ff-muted app-hint">
-        Ab jetzt ist FinanceFlow die Quelle. Eine zweite Migration geht nur nach Zurücksetzen der
-        Datenbank.
+        Der nächste Import braucht nur den Export aus Money Manager. Ein Monat lässt sich jederzeit
+        erneut importieren; er wird dann ersetzt.
       </p>
     </Card>
   );

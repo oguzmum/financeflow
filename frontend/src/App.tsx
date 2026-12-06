@@ -1,4 +1,4 @@
-import { Route, Routes } from "react-router";
+import { Navigate, Route, Routes } from "react-router";
 import { AppShell } from "./app/AppShell";
 import { ROUTES } from "./app/navigation";
 import { AccountsPage } from "./features/accounts/AccountsPage";
@@ -39,7 +39,8 @@ export function App() {
         <Route path={route(ROUTES.statistics)} element={<StatisticsPage />} />
         <Route path={route(ROUTES.accounts)} element={<AccountsPage />} />
         <Route path={route(ROUTES.categories)} element={<CategoriesPage />} />
-        <Route path={route(ROUTES.migration)} element={<MigrationPage />} />
+        <Route path={route(ROUTES.import)} element={<MigrationPage />} />
+        <Route path="migration" element={<Navigate to={ROUTES.import} replace />} />
         <Route path={route(ROUTES.export)} element={<ExportPage />} />
         <Route path={route(ROUTES.standingOrders)} element={<StandingOrdersPage />} />
         <Route path={`${route(ROUTES.standingOrders)}/:id`} element={<StandingOrderDetailPage />} />

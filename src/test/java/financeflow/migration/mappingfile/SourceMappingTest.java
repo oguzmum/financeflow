@@ -45,8 +45,7 @@ class SourceMappingTest {
     void resolvesAccountsAndCategories() {
         SourceMapping mapping = mapping(fixtureYaml);
 
-        assertThat(mapping.account("Altes Girokonto"))
-                .hasValueSatisfying(a -> assertThat(a.closedOn()).isNotNull());
+        assertThat(mapping.account("Altes Girokonto")).contains("Altes Girokonto");
         assertThat(mapping.category(new SourceKey(SourceType.EXPENSE, "Freizeit (alt)", "Friseur")))
                 .contains(new CategoryPath(CategoryKind.EXPENSE, "Gesundheit", "Friseur"));
         // a row without subcategory maps to the main category only (ADR-0004 rule 13)

@@ -274,7 +274,7 @@ function NoBookings({ filtered, onReset }: { filtered: boolean; onReset: () => v
         </Button>
       }
     >
-      Erfasse die erste Buchung oder übernimm die Historie über die Migration.
+      Erfasse die erste Buchung oder übernimm die Historie über den Import.
     </EmptyState>
   );
 }

@@ -1,14 +1,33 @@
 package financeflow.migration.domain;
 
-/** Port for the lineage table {@code import_source_row} (QA-2): every CSV data line, exactly once. */
+import java.time.LocalDate;
+import java.util.List;
+
+/**
+ * Port for the import records ({@code import_run}) and the lineage table {@code import_source_row} (QA-2, ADR-0013 §5):
+ * every CSV data line of an import, exactly once.
+ */
 public interface ImportLineage {
 
-    /** Serializes migration transactions (double-clicked Confirm, two tabs): the second waits for the first. */
+    /** Serializes import transactions (double-clicked Confirm, two tabs): the second waits for the first. */
     void lock();
 
-    void imported(int lineNo, String raw, long bookingId);
+    /** @return the new import's id */
+    long startRun(NewImportRun run);
 
-    void rejected(int lineNo, String raw, String reason);
+    void imported(long runId, int lineNo, String raw, LocalDate date, long bookingId);
 
-    int count();
+    void rejected(long runId, int lineNo, String raw, LocalDate date, String reason);
+
+    /** Lineage rows of one import. */
+    int count(long runId);
+
+    /** All imports, newest first. */
+    List<ImportRun> runs();
+
+    /** Every booking dated in the period, by date. */
+    List<BookingInPeriod> bookingsIn(ImportPeriod period);
+
+    /** Removes ignored lines of earlier imports dated in the period (their bookings' lines go by cascade). */
+    void deleteRejectedIn(ImportPeriod period);
 }

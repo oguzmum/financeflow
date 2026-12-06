@@ -1,4 +1,12 @@
-import type { ImportBatch, ImportPreview, ImportProblem, ImportProblemType } from "../../api/types";
+import type {
+  ImportBatch,
+  ImportPreview,
+  ImportProblem,
+  ImportProblemType,
+  ImportRun,
+  ImportSourceKey,
+} from "../../api/types";
+import { monthName } from "../../lib/format";
 
 /** Server limit per file (application.yaml, spring.servlet.multipart.max-file-size). */
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
@@ -55,13 +63,17 @@ export function linesExplained(preview: ImportPreview): boolean {
 
 export const PROBLEM_LABEL: Record<ImportProblemType, string> = {
   file: "Datei",
+  period: "Zeitraum",
+  gap: "Lücke",
   invalid_line: "Ungültige Zeile",
+  out_of_period: "Außerhalb des Zeitraums",
   unmapped_account: "Konto ohne Zuordnung",
   unmapped_category: "Kategorie ohne Zuordnung",
   unpaired_transfer: "Umbuchung ohne Gegenstück",
   transfer_to_self: "Umbuchung auf dasselbe Konto",
   stale_ignore: "Ignorier-Eintrag ohne Treffer",
   ledger_not_empty: "Datenbank nicht leer",
+  closed_account: "Geschlossenes Konto",
   ledger_rule: "Regel verletzt",
   database: "Datenbankfehler",
 };
@@ -103,4 +115,38 @@ export function fileError(file: File | undefined, label: string): string | undef
 export function formatSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / (1024 * 1024)).toLocaleString("de-DE", { maximumFractionDigits: 1 })} MB`;
+}
+
+/** "Exp. · Lebensmittel · Drogerie", the same label the server uses for chosen mappings. */
+export function sourceLabel(key: ImportSourceKey): string {
+  return [key.type, key.category, key.subcategory].filter(Boolean).join(" · ");
+}
+
+/** "November 2026" from an ISO date. */
+export function monthLabel(iso: string): string {
+  const [year, month] = iso.split("-").map(Number);
+  return `${monthName(month!)} ${year}`;
+}
+
+/**
+ * Where the next export has to start (ADR-0013 §3): the month after the latest import, or that month again if it
+ * was incomplete. `undefined` before the first import.
+ */
+export function nextStart(
+  runs: readonly ImportRun[],
+): { month: string; again: boolean } | undefined {
+  const latest = [...runs].sort((a, b) => b.to.localeCompare(a.to))[0];
+  if (!latest) return undefined;
+  if (latest.incomplete) return { month: monthLabel(latest.to), again: true };
+  const [year, month] = latest.to.split("-").map(Number);
+  const next =
+    month === 12 ? `${year! + 1}-01-01` : `${year}-${String(month! + 1).padStart(2, "0")}-01`;
+  return { month: monthLabel(next), again: false };
+}
+
+/** How much of an import is still in the ledger after later imports replaced its period. */
+export function runStatus(run: ImportRun): "ok" | "partly" | "replaced" {
+  if (run.remainingLines === 0 && run.dataLines > 0) return "replaced";
+  if (run.remainingLines < run.dataLines) return "partly";
+  return "ok";
 }

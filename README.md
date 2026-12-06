@@ -11,7 +11,7 @@ A self-hosted web app for my personal finances. It replaces the Money Manager mo
 
 | Area                                                                                         | Priority |
 | -------------------------------------------------------------------------------------------- | -------- |
-| One-time migration of the full Money Manager history (since 2019)                            | MVP      |
+| Import from Money Manager: the full history once (since 2019), then month by month           | MVP      |
 | Quick transaction capture on the phone, transfers between own accounts                       | MVP      |
 | Income & expenses per month and category (fixed / variable), private and business kept apart | MVP      |
 | Accounts with sub-accounts, balances calculated from transactions                            | MVP      |

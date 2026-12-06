@@ -479,44 +479,60 @@ class SchemaConstraintsIT {
                 () -> update("UPDATE booking SET description = ? WHERE id = ?", "x".repeat(2001), id));
     }
 
-    // --- import_source_row -------------------------------------------------------------------------------------------
+    // --- import_source_row (lineage per import, WP-52)
+    // ----------------------------------------------------------------
 
     @Test
     void i1_eachLineIsRecordedOnce() throws SQLException {
-        insert("INSERT INTO import_source_row (line_no, raw_line, rejection_reason) VALUES (2, 'a', 'bad date')");
+        long run = importRun();
+        insert(
+                "INSERT INTO import_source_row (import_run_id, line_no, raw_line, rejection_reason)"
+                        + " VALUES (?, 2, 'a', 'bad date')",
+                run);
         assertViolates(
                 "import_source_row_pkey",
-                () -> insert("INSERT INTO import_source_row (line_no, raw_line, rejection_reason)"
-                        + " VALUES (2, 'b', 'bad date')"));
+                () -> insert(
+                        "INSERT INTO import_source_row (import_run_id, line_no, raw_line, rejection_reason)"
+                                + " VALUES (?, 2, 'b', 'bad date')",
+                        run));
     }
 
     @Test
-    void i2_lineMustBeBookedOrRejected() {
+    void i2_lineMustBeBookedOrRejected() throws SQLException {
+        long run = importRun();
         assertViolates(
                 "import_source_row_booked_xor_rejected",
-                () -> insert("INSERT INTO import_source_row (line_no, raw_line) VALUES (2, 'a')"));
+                () -> insert(
+                        "INSERT INTO import_source_row (import_run_id, line_no, raw_line) VALUES (?, 2, 'a')", run));
     }
 
     @Test
     void i2_lineMustNotBeBookedAndRejected() throws SQLException {
+        long run = importRun();
         long booking = expense(account("Giro", "private"), mainCategory("Wohnen", "expense"));
         assertViolates(
                 "import_source_row_booked_xor_rejected",
                 () -> insert(
-                        "INSERT INTO import_source_row (line_no, raw_line, booking_id, rejection_reason)"
-                                + " VALUES (2, 'a', ?, 'bad date')",
+                        "INSERT INTO import_source_row (import_run_id, line_no, raw_line, booking_id, rejection_reason)"
+                                + " VALUES (?, 2, 'a', ?, 'bad date')",
+                        run,
                         booking));
     }
 
     @Test
     void i3_transferMayComeFromTwoLines() throws SQLException {
+        long run = importRun();
         long transfer = transfer(account("Giro", "private"), account("Bar", "private"));
         assertThatCode(() -> {
                     insert(
-                            "INSERT INTO import_source_row (line_no, raw_line, booking_id) VALUES (2, 'out', ?)",
+                            "INSERT INTO import_source_row (import_run_id, line_no, raw_line, booking_id)"
+                                    + " VALUES (?, 2, 'out', ?)",
+                            run,
                             transfer);
                     insert(
-                            "INSERT INTO import_source_row (line_no, raw_line, booking_id) VALUES (3, 'in', ?)",
+                            "INSERT INTO import_source_row (import_run_id, line_no, raw_line, booking_id)"
+                                    + " VALUES (?, 3, 'in', ?)",
+                            run,
                             transfer);
                 })
                 .doesNotThrowAnyException();
@@ -524,12 +540,23 @@ class SchemaConstraintsIT {
 
     @Test
     void i4_deletingMigratedBookingRemovesItsLineage() throws SQLException {
+        long run = importRun();
         long booking = expense(account("Giro", "private"), mainCategory("Wohnen", "expense"));
-        insert("INSERT INTO import_source_row (line_no, raw_line, booking_id) VALUES (2, 'a', ?)", booking);
+        insert(
+                "INSERT INTO import_source_row (import_run_id, line_no, raw_line, booking_id) VALUES (?, 2, 'a', ?)",
+                run,
+                booking);
 
         update("DELETE FROM booking WHERE id = ?", booking);
 
         assertThat(queryString("SELECT count(*)::text FROM import_source_row")).isEqualTo("0");
+    }
+
+    private long importRun() throws SQLException {
+        return insert("INSERT INTO import_run (file_name, period_from, period_to, incomplete, first_import, data_lines,"
+                + " income, expenses, transfers, corrections, ignored, replaced)"
+                + " VALUES ('CASHBOOK_2026-11-01~2026-11-30.csv', DATE '2026-11-01', DATE '2026-11-30', false, false,"
+                + " 0, 0, 0, 0, 0, 0, 0)");
     }
 
     // --- technical columns -------------------------------------------------------------------------------------------

@@ -17,7 +17,7 @@
 | Decision | Today | Afterwards |
 | --- | --- | --- |
 | [ADR-0007](../adr/0007-backup-and-restore.md) Backup | Sidecar container (nightly + pre-start dump, restore check), MacBook pulls a copy over SSH, marker file, banner in the app | Superseded by [ADR-0012](../adr/0012-backup-on-the-mac-mini.md): plain `pg_dump` on the Mac mini, no sidecar, no MacBook pull, monthly dump, slim warning in the app (details: WP-51) |
-| [ADR-0008](../adr/0008-migration-pipeline.md) Migration | **One-time** import, empty-ledger guard, module meant to be deleted after cutover | Superseded in parts by a new ADR: recurring import per period, module stays (WP-52) |
+| [ADR-0008](../adr/0008-migration-pipeline.md) Migration | **One-time** import, empty-ledger guard, module meant to be deleted after cutover | Superseded in parts by [ADR-0013](../adr/0013-recurring-import.md): recurring import per period, module stays (WP-52) |
 | [ADR-0009](../adr/0009-standing-orders.md) / [ADR-0010](../adr/0010-financing.md) | Standing orders and financings **book automatically** (`BookingGenerator`) | Would duplicate the bookings that come from Money Manager → must not book while capture is off (WP-53) |
 | FR-IMP-3, FR-IMP-5, QA-2 | "Re-runnable before cutover", no duplicate detection, no undo of a single import | Rewritten for a recurring import (WP-52) |
 | FR-TX-1/2 (capture), QA-11 | MVP | Inactive behind the toggle (WP-53) |
@@ -33,7 +33,7 @@ WP-54 doesn't depend on the others and can run any time.
 | --- | --- | --- | --- |
 | [WP-50](WP-50-mac-mini.md) | Run on the Mac mini | `claude` | — |
 | [WP-51](WP-51-mac-mini-backups.md) | Simple backups on the Mac mini (sidecar and MacBook pull removed) | `claude` | WP-50 |
-| [WP-52](#wp-52-recurring-money-manager-import) | Recurring Money Manager import (monthly) | `claude` | WP-24, WP-30 |
+| [WP-52](WP-52-recurring-import.md) | Recurring Money Manager import (monthly) | `claude` | WP-24, WP-30 |
 | [WP-53](#wp-53-capture-behind-a-feature-toggle) | Capture behind a feature toggle | `claude` | WP-37, WP-39, WP-42 |
 | [WP-54](#wp-54-all-time-figures) | All-time figures in overview, evaluation and statistics | `claude` | WP-25, WP-31, WP-44 |
 

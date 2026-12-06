@@ -248,17 +248,14 @@ describe("statistics page", () => {
     expect(within(wohnen).getAllByText("–")).toHaveLength(3);
   });
 
-  it("points to capture and migration without any bookings", async () => {
+  it("points to capture and import without any bookings", async () => {
     const api = statisticsApi({ "GET /reports/years": () => Response.json([]) });
     renderAt("/statistik");
 
     expect(
       await screen.findByText("Noch keine Einnahmen oder Ausgaben (privat)."),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Zur Migration" })).toHaveAttribute(
-      "href",
-      "/migration",
-    );
+    expect(screen.getByRole("link", { name: "Zum Import" })).toHaveAttribute("href", "/import");
     expect(requestsTo(api, "GET", "/statistics/year")).toHaveLength(0);
   });
 

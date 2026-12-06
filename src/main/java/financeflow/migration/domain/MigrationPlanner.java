@@ -34,20 +34,43 @@ public final class MigrationPlanner {
 
     private MigrationPlanner() {}
 
+    /** The first import (ADR-0008): mappings and ignore list from the file, no period check. */
     public static PlanResult plan(SourceReadResult source, MigrationFile file) {
+        return plan(source, new SourceMapping(file), file, file.ignore(), true, null);
+    }
+
+    /**
+     * Plans an import (ADR-0013).
+     *
+     * @param file the migration file of a first import, {@code null} for a later one
+     * @param ignore lines to skip with a reason
+     * @param reportStaleIgnores whether an ignore entry without a matching line is a problem (only for the file, where
+     *     the export is the full history)
+     * @param period the file's period: rows outside are problems; {@code null} for no check
+     */
+    public static PlanResult plan(
+            SourceReadResult source,
+            SourceMapping mapping,
+            MigrationFile file,
+            List<IgnoreRule> ignore,
+            boolean reportStaleIgnores,
+            ImportPeriod period) {
         List<ImportProblem> problems = new ArrayList<>();
-        SourceMapping mapping = new SourceMapping(file);
 
         // 8. Ignore list (applied first: an ignored line needs no mapping, and may even be invalid)
         Map<String, IgnoreRule> ignoreByRaw = new LinkedHashMap<>();
-        file.ignore().forEach(rule -> ignoreByRaw.put(rule.raw(), rule));
+        ignore.forEach(rule -> ignoreByRaw.put(rule.raw(), rule));
         Set<String> usedIgnores = new HashSet<>();
         List<IgnoredLine> ignored = new ArrayList<>();
         List<SourceRow> rows = new ArrayList<>();
         for (SourceRow row : source.rows()) {
             IgnoreRule rule = ignoreByRaw.get(row.raw());
             if (rule != null) {
-                ignored.add(new IgnoredLine(row.lineNo(), row.raw(), rule.reason()));
+                ignored.add(new IgnoredLine(
+                        row.lineNo(),
+                        row.raw(),
+                        rule.reason(),
+                        row.record().period().toLocalDate()));
                 usedIgnores.add(row.raw());
             } else {
                 rows.add(row);
@@ -56,7 +79,7 @@ public final class MigrationPlanner {
         for (SourceProblem problem : source.problems()) {
             IgnoreRule rule = problem.raw() == null ? null : ignoreByRaw.get(problem.raw());
             if (rule != null) {
-                ignored.add(new IgnoredLine(problem.lineNo(), problem.raw(), rule.reason()));
+                ignored.add(new IgnoredLine(problem.lineNo(), problem.raw(), rule.reason(), null));
                 usedIgnores.add(problem.raw());
             } else if (problem.isWholeFile()) {
                 problem.reasons().forEach(r -> problems.add(ImportProblem.general(Type.FILE, "CSV: " + r)));
@@ -66,14 +89,44 @@ public final class MigrationPlanner {
             }
         }
         ignoreByRaw.keySet().stream()
-                .filter(raw -> !usedIgnores.contains(raw))
+                .filter(raw -> reportStaleIgnores && !usedIgnores.contains(raw))
                 .forEach(raw -> problems.add(ImportProblem.general(
                         Type.STALE_IGNORE,
                         "an ignore entry matches no line of this export (reason: '"
                                 + ignoreByRaw.get(raw).reason() + "'); remove it or fix its raw text")));
 
+        // Period (ADR-0013 §2): the file is the truth for its period, so every row must lie inside it
+        if (period != null) {
+            rows.removeIf(row -> {
+                if (period.contains(row.record().period().toLocalDate())) {
+                    return false;
+                }
+                problems.add(new ImportProblem(
+                        Type.OUT_OF_PERIOD,
+                        row.lineNo(),
+                        "Die Zeile vom " + Months.date(row.record().period().toLocalDate())
+                                + " liegt außerhalb des Zeitraums " + Months.date(period.from()) + " bis "
+                                + Months.date(period.to()) + " aus dem Dateinamen."));
+                return true;
+            });
+        }
+
         // 6. Map: unmapped names are reported once each, with YAML to paste
         Unmapped unmapped = mapping.unmapped(rows);
+        Map<String, Integer> accountRows = new LinkedHashMap<>();
+        Map<SourceKey, Integer> categoryRows = new LinkedHashMap<>();
+        for (SourceRow row : rows) {
+            SourceRecord r = row.record();
+            if (unmapped.accounts().contains(r.account())) {
+                accountRows.merge(r.account(), 1, Integer::sum);
+            }
+            if (r.isTransfer() && unmapped.accounts().contains(r.category())) {
+                accountRows.merge(r.category(), 1, Integer::sum);
+            }
+            if (r.needsCategoryMapping() && unmapped.categories().contains(SourceKey.of(r))) {
+                categoryRows.merge(SourceKey.of(r), 1, Integer::sum);
+            }
+        }
         unmapped.accounts()
                 .forEach(name -> problems.add(
                         ImportProblem.general(Type.UNMAPPED_ACCOUNT, "account '" + name + "' isn't mapped")));
@@ -103,7 +156,7 @@ public final class MigrationPlanner {
         pairTransfers(outs, ins, mapping, bookings, problems);
 
         if (!problems.isEmpty()) {
-            return new PlanResult(null, sorted(problems), unmapped.toYaml());
+            return new PlanResult(null, sorted(problems), unmapped.toYaml(), unmapped, accountRows, categoryRows);
         }
         bookings.sort(Comparator.comparingInt(b -> b.sources().getFirst().lineNo()));
         ignored.sort(Comparator.comparingInt(IgnoredLine::lineNo));
@@ -115,15 +168,18 @@ public final class MigrationPlanner {
                     List.of(ImportProblem.general(
                             Type.FILE,
                             "internal: " + plan.coveredLines() + " of " + plan.dataLines() + " lines accounted for")),
-                    "");
+                    "",
+                    unmapped,
+                    Map.of(),
+                    Map.of());
         }
-        return new PlanResult(plan, List.of(), "");
+        return new PlanResult(plan, List.of(), "", unmapped, Map.of(), Map.of());
     }
 
     /** Income, expense or correction; empty if a name is unmapped (already reported). */
     private static Optional<PlannedBooking> single(SourceRow row, SourceMapping mapping) {
         SourceRecord r = row.record();
-        Optional<AccountDef> account = mapping.account(r.account());
+        Optional<String> account = mapping.account(r.account());
         if (account.isEmpty()) {
             return Optional.empty();
         }
@@ -133,7 +189,7 @@ public final class MigrationPlanner {
                     BookingKind.CORRECTION,
                     r.period().toLocalDate(),
                     r.amount(),
-                    account.get().name(),
+                    account.get(),
                     null,
                     null,
                     up ? CorrectionDirection.INCREASE : CorrectionDirection.DECREASE,
@@ -146,7 +202,7 @@ public final class MigrationPlanner {
                         r.type() == SourceType.INCOME ? BookingKind.INCOME : BookingKind.EXPENSE,
                         r.period().toLocalDate(),
                         r.amount(),
-                        account.get().name(),
+                        account.get(),
                         null,
                         category,
                         null,
@@ -183,25 +239,25 @@ public final class MigrationPlanner {
             SourceRow out, SourceRow in, SourceMapping mapping, List<ImportProblem> problems) {
         SourceRecord o = out.record();
         SourceRecord i = in.record();
-        Optional<AccountDef> from = mapping.account(o.account());
-        Optional<AccountDef> to = mapping.account(o.category());
+        Optional<String> from = mapping.account(o.account());
+        Optional<String> to = mapping.account(o.category());
         if (from.isEmpty() || to.isEmpty()) {
             return Optional.empty(); // unmapped, already reported
         }
-        if (from.get().name().equals(to.get().name())) {
+        if (from.get().equals(to.get())) {
             problems.add(new ImportProblem(
                     Type.TRANSFER_TO_SELF,
                     out.lineNo(),
                     "transfer from '" + o.account() + "' to '" + o.category() + "' ends up on the same account '"
-                            + from.get().name() + "'"));
+                            + from.get() + "'"));
             return Optional.empty();
         }
         return Optional.of(new PlannedBooking(
                 BookingKind.TRANSFER,
                 o.period().toLocalDate(),
                 o.amount(),
-                from.get().name(),
-                to.get().name(),
+                from.get(),
+                to.get(),
                 null,
                 null,
                 firstNonNull(o.note(), i.note()),

@@ -108,7 +108,7 @@ export function AccountsPage() {
                 </Button>
               }
             >
-              Konten legt sonst die Migration an.
+              Konten legt sonst der Import aus Money Manager an.
             </EmptyState>
           ) : (
             <>

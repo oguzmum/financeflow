@@ -45,8 +45,8 @@ export function ExportPage() {
       </div>
       <p className="text-small ff-muted app-footnote">
         Enthalten sind alle Konten (auch geschlossene), alle Kategorien (auch archivierte) und alle
-        Buchungen mit ihren IDs. Nicht enthalten sind der Änderungsverlauf und die Herkunft aus der
-        Migration. Der Export ersetzt die nächtliche Datensicherung nicht.
+        Buchungen mit ihren IDs. Nicht enthalten sind der Änderungsverlauf und die Herkunft aus dem
+        Import. Der Export ersetzt die Datensicherung nicht.
       </p>
     </>
   );

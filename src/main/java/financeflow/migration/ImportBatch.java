@@ -4,8 +4,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * One analyzed upload (ADR-0008 §5, state diagram state-import-batch.md). Immutable after analysis: a change to the
- * file or the export means a new upload. Held in memory only.
+ * One analyzed upload (ADR-0008 §5, ADR-0013 §7, state diagram state-import-batch.md). A changed export or migration
+ * file means a new upload; mappings chosen in the wizard analyze the same upload again under the same id. Held in
+ * memory only.
  */
 public record ImportBatch(UUID id, State state, Preview preview, String failure, Instant lastUsed) {
 

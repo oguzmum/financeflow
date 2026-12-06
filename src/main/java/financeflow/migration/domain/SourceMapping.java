@@ -9,26 +9,37 @@ import java.util.SortedSet;
 import java.util.TreeSet;
 
 /**
- * Resolves Money Manager names onto the target accounts and categories of a valid migration file (FR-IMP-2, ADR-0008
- * step 6). Stateless apart from the file: every run reads the file again, so a mapping added there applies to every
- * later import, and nothing about Money Manager is ever stored in the ledger (ADR-0004 rule 15).
+ * Resolves Money Manager names onto target accounts (by name) and categories (by name path) (FR-IMP-2, ADR-0008 step
+ * 6). The first import takes them from the migration file; later imports from the mappings stored in the database plus
+ * the ones chosen in the wizard (ADR-0013 §6). Nothing about Money Manager is stored in the ledger itself (ADR-0004
+ * rule 15).
  *
  * <p>Names match exactly (after the trimming and NFC normalization both the CSV reader and the file parser apply).
  */
 public final class SourceMapping {
 
-    private final Map<String, AccountDef> accountsBySourceName = new HashMap<>();
+    private final Map<String, String> accountsBySourceName = new HashMap<>();
     private final Map<SourceKey, CategoryPath> categoriesBySource = new HashMap<>();
 
     /** @param file a file without {@link MigrationFileValidator} problems */
     public SourceMapping(MigrationFile file) {
         for (AccountDef account : file.accounts()) {
-            account.sourceNames().forEach(name -> accountsBySourceName.put(name, account));
+            account.sourceNames().forEach(name -> accountsBySourceName.put(name, account.name()));
         }
         file.mappings().forEach(rule -> categoriesBySource.put(rule.source(), rule.target()));
     }
 
-    public Optional<AccountDef> account(String sourceName) {
+    /**
+     * @param accounts Money Manager account name → FinanceFlow account name
+     * @param categories Money Manager combination → FinanceFlow category
+     */
+    public SourceMapping(Map<String, String> accounts, Map<SourceKey, CategoryPath> categories) {
+        accountsBySourceName.putAll(accounts);
+        categoriesBySource.putAll(categories);
+    }
+
+    /** @return the FinanceFlow account name */
+    public Optional<String> account(String sourceName) {
         return Optional.ofNullable(accountsBySourceName.get(sourceName));
     }
 

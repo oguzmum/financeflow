@@ -26,7 +26,8 @@ erDiagram
     account ||--o{ booking : "account"
     account |o--o{ booking : "to_account (transfers)"
     category |o--o{ booking : "category (income/expense)"
-    booking ||--o{ import_source_row : "migrated from"
+    booking ||--o{ import_source_row : "imported from"
+    import_run ||--|{ import_source_row : "lines of"
 
     account {
         bigint id PK
@@ -69,8 +70,19 @@ erDiagram
         timestamptz updated_at
     }
 
+    import_run {
+        bigint id PK
+        text file_name "CASHBOOK_<from>~<to>.csv"
+        date period_from
+        date period_to
+        boolean incomplete "last month not over (WP-52)"
+        int data_lines "plus counts per kind, replaced"
+    }
+
     import_source_row {
+        bigint import_run_id PK, FK "WP-52"
         int line_no PK "line in the CSV file"
+        date row_date "the row's date, for replacing"
         text raw_line "exactly as exported"
         bigint booking_id FK "NULL if rejected"
         text rejection_reason "NULL if imported"
@@ -123,12 +135,12 @@ erDiagram
 
 | # | Invariant | Enforced by |
 |---|---|---|
-| I1 | Every CSV data line is recorded exactly once | PK `line_no` |
+| I1 | Every CSV data line of an import is recorded exactly once | PK `(import_run_id, line_no)` (WP-52) |
 | I2 | A line became a booking **xor** was rejected with a reason | `CHECK ((booking_id IS NULL) <> (rejection_reason IS NULL))` |
 | I3 | A transfer comes from two lines | Two rows with the same `booking_id` (no constraint needed) |
 | I4 | Deleting a migrated booking later doesn't block | FK `booking_id → booking ON DELETE CASCADE` (lineage only, Import context) |
 
-Completeness check (QA-2): `count(*) = number of data lines in the CSV`, and every booking created by the import run has ≥ 1 source row. The whole table can be dropped after cutover, and Core never reads it. Whether rejected lines can be committed at all is decided in WP-16. It contains personal data like every other table, so it's never exported to git.
+Completeness check (QA-2): per import, `count(*) = number of data lines in the CSV`, and every booking created by the import has ≥ 1 source row. Since WP-52 (ADR-0013) imports recur, so the table stays; the stored mappings (`import_account_mapping`, `import_category_mapping`, `import_ignore_rule`) live next to it, all owned by the migration module. Core never reads them. Whether rejected lines can be committed at all is decided in WP-16. It contains personal data like every other table, so it's never exported to git.
 
 ## Derived data (no tables)
 

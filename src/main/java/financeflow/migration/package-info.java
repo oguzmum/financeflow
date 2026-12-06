@@ -1,6 +1,7 @@
 /**
- * Migration module (ADR-0005): one-time Money Manager migration. Creates data only through ledger's public API.
- * Nothing may depend on this module, so it can be deleted after cutover.
+ * Migration module (ADR-0005, ADR-0013): the Money Manager import, called "Import" in the UI. The full history once,
+ * then one month at a time. Creates and deletes ledger data only through ledger's public API. Nothing may depend on
+ * this module.
  */
 @ApplicationModule(
         displayName = "Migration",

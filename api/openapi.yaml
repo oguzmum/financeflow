@@ -42,7 +42,7 @@ tags:
   - name: standing-orders
     description: Standing orders and recurring income/expenses, monthly overview (ADR-0009, FR-OV-1, FR-OV-2)
   - name: import
-    description: One-time Money Manager migration as an import batch (ADR-0008, FR-IMP-*)
+    description: Money Manager import as an import batch, the full history once, then month by month (ADR-0008, ADR-0013, FR-IMP-*)
   - name: export
     description: Full data export in open formats (FR-X-4); the format is described in docs/export/export-format.md
   - name: wishlist
@@ -1024,27 +1024,29 @@ paths:
     post:
       tags: [import]
       operationId: analyzeImport
-      summary: Upload export and migration file, get the preview (FR-IMP-1, FR-IMP-4)
+      summary: Upload the export (and for the first import the migration file), get the preview (FR-IMP-1, FR-IMP-4)
       description: |
-        Runs the whole migration as a dry run; nothing is written. Replaces the current batch (one at a time, in
+        Runs the whole import as a dry run; nothing is written. Replaces the current batch (one at a time, in
         memory, expires after 1 h). The result is `ready` or `blocked`; problems and unmapped names are in the preview.
-        Mappings live in the private migration file (ADR-0008): fix the file, upload again.
+        The export's file name carries the period (`CASHBOOK_<from>~<to>.csv`, ADR-0013 §2).
+        First import (empty ledger): export + migration file, mappings from the file (ADR-0008). Later imports: export
+        only; mappings are stored in the database, unmapped names are chosen with `chooseImportMappings`.
       requestBody:
         required: true
         content:
           multipart/form-data:
             schema:
               type: object
-              required: [export, migrationFile]
+              required: [export]
               properties:
                 export:
                   type: string
                   format: binary
-                  description: Money Manager CSV export
+                  description: Money Manager CSV export, with its original file name
                 migrationFile:
                   type: string
                   format: binary
-                  description: Private migration file (YAML)
+                  description: Private migration file (YAML), only for the first import
       responses:
         "201":
           description: Analyzed
@@ -1056,6 +1058,53 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "409":
           $ref: "#/components/responses/Conflict"
+
+  /import/batches/{batchId}/mappings:
+    parameters:
+      - $ref: "#/components/parameters/BatchId"
+    post:
+      tags: [import]
+      operationId: chooseImportMappings
+      summary: Map unmapped names of a later import, analyze again (ADR-0013 §6)
+      description: |
+        Adds the choices to the batch (a choice for a name that already has one replaces it) and runs the dry run
+        again on the kept export. Nothing is written: the mappings and new accounts are written with the commit.
+        Only for `blocked` or `ready` batches of a later import (`409` otherwise). `400` for a missing, archived or
+        wrong-kind target.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportMappingChoices"
+      responses:
+        "200":
+          description: Analyzed again
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportBatch"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /import/runs:
+    get:
+      tags: [import]
+      operationId: listImportRuns
+      summary: All committed imports, newest first ("Bisherige Importe", ADR-0013 §5)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ImportRun"
 
   /import/batches/current:
     get:
@@ -1083,7 +1132,7 @@ paths:
         Writes everything in one transaction, or nothing. Returns the batch as `committed`, or `failed` with the
         reason (nothing written, e.g. the ledger changed since the analysis). Calling it again for a committing or
         committed batch returns it unchanged (double click). A `blocked` or `discarded` batch is `409`.
-        Undo is the reset script (ADR-0008 §6), not an API.
+        A wrong month is fixed by importing it again (ADR-0013 §4), not by an undo.
       responses:
         "200":
           description: Committed or failed
@@ -3682,7 +3731,20 @@ components:
         Count check (S-2.1): `dataLines = income + expenses + 2 × transfers + corrections + ignored` when there are no
         problems. Counts are 0 while planning has problems.
       type: object
-      required: [dataLines, income, expenses, transfers, corrections, ignored, accounts, problems, unmappedYaml]
+      required:
+        - dataLines
+        - income
+        - expenses
+        - transfers
+        - corrections
+        - ignored
+        - accounts
+        - problems
+        - unmappedYaml
+        - firstImport
+        - unmappedAccounts
+        - unmappedCategories
+        - chosen
       properties:
         dataLines: { type: integer, format: int32 }
         income: { type: integer, format: int64 }
@@ -3699,11 +3761,169 @@ components:
           items:
             $ref: "#/components/schemas/ImportProblem"
         unmappedYaml:
-          description: Paste-ready snippets for the migration file; empty if everything is mapped
+          description: Paste-ready snippets for the migration file (first import); empty if everything is mapped
           type: string
+        period:
+          $ref: "#/components/schemas/ImportPeriod"
+        firstImport:
+          description: Into the empty ledger, with the migration file (ADR-0013 §1)
+          type: boolean
+        replaced:
+          $ref: "#/components/schemas/ImportReplaced"
+        unmappedAccounts:
+          description: Money Manager account names without a mapping (later imports), for the mapping form
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportUnmappedAccount"
+        unmappedCategories:
+          description: Combinations without a mapping (later imports), for the mapping form
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportUnmappedCategory"
+        chosen:
+          description: Mappings chosen in the wizard; written with the commit
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportChosenMapping"
+    ImportPeriod:
+      description: From the file name; absent if it carries none
+      type: object
+      required: [fileName, from, to, incomplete]
+      properties:
+        fileName: { type: string }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        incomplete:
+          description: The last month hadn't ended on the import day ("unvollständig", the next import must include it)
+          type: boolean
+    ImportReplaced:
+      description: Bookings dated in the period that the import deletes before booking (ADR-0013 §4)
+      type: object
+      required: [from, to, imported, others]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        imported:
+          description: How many came from earlier imports
+          type: integer
+          format: int32
+        others:
+          description: Bookings not from an import (captured, generated), deleted too (F7)
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportReplacedBooking"
+    ImportReplacedBooking:
+      type: object
+      required: [date, kind, amount, account]
+      properties:
+        date: { type: string, format: date }
+        kind:
+          $ref: "#/components/schemas/BookingKind"
+        amount:
+          $ref: "#/components/schemas/Cents"
+        account: { type: string }
+        counterpart:
+          description: Category path, or the target account of a transfer
+          type: string
+        note: { type: string }
+    ImportSourceKey:
+      description: A Money Manager combination (CSV spec §4.2)
+      type: object
+      required: [type, category]
+      properties:
+        type:
+          type: string
+          enum: [Exp., Income]
+        category: { type: string }
+        subcategory:
+          description: Absent for rows without subcategory
+          type: string
+    ImportUnmappedAccount:
+      type: object
+      required: [sourceName, rows]
+      properties:
+        sourceName: { type: string }
+        rows: { type: integer, format: int32 }
+    ImportUnmappedCategory:
+      type: object
+      required: [source, rows]
+      properties:
+        source:
+          $ref: "#/components/schemas/ImportSourceKey"
+        rows: { type: integer, format: int32 }
+    ImportChosenMapping:
+      type: object
+      required: [source, target, newAccount]
+      properties:
+        source: { type: string }
+        target: { type: string }
+        newAccount: { type: boolean }
+    ImportMappingChoices:
+      type: object
+      required: [accounts, categories]
+      properties:
+        accounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportAccountChoice"
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportCategoryChoice"
+    ImportAccountChoice:
+      description: Exactly one of `accountId` (existing account) and `newAccount`
+      type: object
+      required: [sourceName]
+      properties:
+        sourceName: { type: string, minLength: 1 }
+        accountId: { type: integer, format: int64 }
+        newAccount:
+          $ref: "#/components/schemas/ImportNewAccount"
+    ImportNewAccount:
+      type: object
+      required: [name, kind, scope]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        kind:
+          $ref: "#/components/schemas/AccountKind"
+        scope:
+          $ref: "#/components/schemas/Scope"
+        parentId: { type: integer, format: int64 }
+    ImportCategoryChoice:
+      type: object
+      required: [source, categoryId]
+      properties:
+        source:
+          $ref: "#/components/schemas/ImportSourceKey"
+        categoryId: { type: integer, format: int64 }
+    ImportRun:
+      type: object
+      required: [id, fileName, from, to, incomplete, firstImport, dataLines, bookings, ignored, replaced, importedAt, remainingLines]
+      properties:
+        id: { type: integer, format: int64 }
+        fileName: { type: string }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        incomplete: { type: boolean }
+        firstImport: { type: boolean }
+        dataLines: { type: integer, format: int32 }
+        bookings:
+          description: Bookings written (a transfer is one booking from two lines)
+          type: integer
+          format: int32
+        ignored: { type: integer, format: int32 }
+        replaced:
+          description: Bookings in the period deleted before booking
+          type: integer
+          format: int32
+        importedAt: { type: string, format: date-time }
+        remainingLines:
+          description: Lineage rows still there; less than `dataLines` once a later import replaced part of the period
+          type: integer
+          format: int32
     ImportAccountPreview:
       type: object
-      required: [name, balance]
+      required: [name, balance, created]
       properties:
         name: { type: string }
         balance:
@@ -3711,6 +3931,9 @@ components:
         closedOn: { type: string, format: date }
         balanceAtClose:
           $ref: "#/components/schemas/Cents"
+        created:
+          description: The import creates this account
+          type: boolean
     ImportProblem:
       type: object
       required: [type, message]
@@ -3719,13 +3942,17 @@ components:
           type: string
           enum:
             - file
+            - period
+            - gap
             - invalid_line
+            - out_of_period
             - unmapped_account
             - unmapped_category
             - unpaired_transfer
             - transfer_to_self
             - stale_ignore
             - ledger_not_empty
+            - closed_account
             - ledger_rule
             - database
         lineNo:

@@ -3,6 +3,8 @@ package financeflow.migration;
 import static financeflow.ledger.schema.Tables.ACCOUNT;
 import static financeflow.ledger.schema.Tables.BOOKING;
 import static financeflow.ledger.schema.Tables.CATEGORY;
+import static financeflow.ledger.schema.Tables.IMPORT_ACCOUNT_MAPPING;
+import static financeflow.ledger.schema.Tables.IMPORT_CATEGORY_MAPPING;
 import static financeflow.ledger.schema.Tables.IMPORT_SOURCE_ROW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -48,6 +50,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @Import({PostgresTestConfiguration.class, MigrationServiceIT.Clocks.class})
 class MigrationServiceIT {
 
+    /** The fixture's period (the clock is in November 2026, so February 2025 is complete). */
+    static final String FEBRUARY = "CASHBOOK_2025-02-01~2025-02-28.csv";
+
     private static final String BALANCING_LINE =
             "\r\n01.02.2025, 08:00:00;Altes Girokonto;Sonstige;;;80,98;Income;;;80,98;EUR;80,98";
 
@@ -67,7 +72,8 @@ class MigrationServiceIT {
     @BeforeEach
     void setUp() throws IOException {
         dsl.execute(
-                "TRUNCATE holding_valuation_line, holding_valuation, holding_position, financing_occurrence, financing_balance_check, financing_extra_payment, financing_terms, financing, savings_plan_etf, standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, booking, wish_item, wishlist_settings, car_custom_value, car_custom_field, car_cost_item, car_candidate, car_comparison_settings, category, account RESTART IDENTITY");
+                "TRUNCATE holding_valuation_line, holding_valuation, holding_position, financing_occurrence, financing_balance_check, financing_extra_payment, financing_terms, financing, savings_plan_etf, standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, import_run, import_account_mapping, import_category_mapping, import_ignore_rule, booking, wish_item, wishlist_settings, car_custom_value, car_custom_field, car_cost_item, car_candidate, car_comparison_settings, category, account RESTART IDENTITY");
+        clock.set(Instant.parse("2026-11-15T10:00:00Z"));
         String fixture = Files.readString(Path.of("docs/import/fixtures/money-manager-sample.csv"));
         csv = fixture.getBytes(StandardCharsets.UTF_8);
         balancedCsv = (fixture + BALANCING_LINE).getBytes(StandardCharsets.UTF_8);
@@ -85,7 +91,7 @@ class MigrationServiceIT {
 
     @Test
     void dryRunShowsTheResultAndWritesNothing() {
-        ImportBatch batch = service.analyze(balancedCsv, yaml);
+        ImportBatch batch = service.analyze(balancedCsv, FEBRUARY, yaml);
 
         assertThat(batch.state()).isEqualTo(State.READY);
         Preview preview = batch.preview();
@@ -113,7 +119,7 @@ class MigrationServiceIT {
 
     @Test
     void closedAccountNotAtZeroBlocksTheImport() {
-        ImportBatch batch = service.analyze(csv, yaml);
+        ImportBatch batch = service.analyze(csv, FEBRUARY, yaml);
 
         assertThat(batch.state()).isEqualTo(State.BLOCKED);
         assertThat(batch.preview().problems()).singleElement().satisfies(p -> {
@@ -126,7 +132,7 @@ class MigrationServiceIT {
 
     @Test
     void fileProblemsBlockWithoutTouchingTheDatabase() {
-        ImportBatch batch = service.analyze(csv, "version: 2\n".getBytes(StandardCharsets.UTF_8));
+        ImportBatch batch = service.analyze(csv, FEBRUARY, "version: 2\n".getBytes(StandardCharsets.UTF_8));
 
         assertThat(batch.state()).isEqualTo(State.BLOCKED);
         assertThat(batch.preview().problems()).extracting(ImportProblem::type).containsOnly(Type.FILE);
@@ -141,7 +147,7 @@ class MigrationServiceIT {
                                 + "    target: Ausgabe/Essen & Trinken/Café\n",
                         "");
 
-        ImportBatch batch = service.analyze(balancedCsv, withoutCafe.getBytes(StandardCharsets.UTF_8));
+        ImportBatch batch = service.analyze(balancedCsv, FEBRUARY, withoutCafe.getBytes(StandardCharsets.UTF_8));
 
         assertThat(batch.state()).isEqualTo(State.BLOCKED);
         assertThat(batch.preview().unmappedYaml()).contains("Café");
@@ -151,7 +157,7 @@ class MigrationServiceIT {
 
     @Test
     void commitWritesEverythingWithLineageForEveryLine() {
-        ImportBatch batch = service.analyze(balancedCsv, yaml);
+        ImportBatch batch = service.analyze(balancedCsv, FEBRUARY, yaml);
 
         ImportBatch committed = service.commit(batch.id());
 
@@ -170,11 +176,21 @@ class MigrationServiceIT {
         assertThat(Set.copyOf(transferHalves)).hasSize(1);
         assertThat(dsl.fetchValue(ACCOUNT.CLOSED_ON, ACCOUNT.NAME.eq("Altes Girokonto")))
                 .isEqualTo(LocalDate.of(2025, 2, 28));
+        // ADR-0013: the import is recorded, the file's mappings now live in the database
+        assertThat(service.runs()).singleElement().satisfies(run -> {
+            assertThat(run.fileName()).isEqualTo(FEBRUARY);
+            assertThat(run.firstImport()).isTrue();
+            assertThat(run.incomplete()).isFalse();
+            assertThat(run.dataLines()).isEqualTo(31);
+            assertThat(run.remainingLines()).isEqualTo(31);
+        });
+        assertThat(dsl.fetchCount(IMPORT_ACCOUNT_MAPPING)).isEqualTo(6);
+        assertThat(dsl.fetchCount(IMPORT_CATEGORY_MAPPING)).isEqualTo(19);
     }
 
     @Test
     void archivedCategoriesKeepTheirHistoricalBookings() {
-        service.commit(service.analyze(balancedCsv, yaml).id());
+        service.commit(service.analyze(balancedCsv, FEBRUARY, yaml).id());
 
         assertThat(dsl.fetchValue(CATEGORY.ARCHIVED, CATEGORY.NAME.eq("Einkaufen (alt)")))
                 .isTrue();
@@ -194,8 +210,9 @@ class MigrationServiceIT {
         String ignoring = new String(yaml, StandardCharsets.UTF_8)
                 .replace("ignore: []\n", "ignore:\n  - raw: \"" + salary + "\"\n    reason: Testeintrag\n");
 
-        ImportBatch batch = service.commit(service.analyze(balancedCsv, ignoring.getBytes(StandardCharsets.UTF_8))
-                .id());
+        ImportBatch batch =
+                service.commit(service.analyze(balancedCsv, FEBRUARY, ignoring.getBytes(StandardCharsets.UTF_8))
+                        .id());
 
         assertThat(batch.state()).isEqualTo(State.COMMITTED);
         assertThat(batch.preview().ignored()).isEqualTo(1);
@@ -206,7 +223,7 @@ class MigrationServiceIT {
 
     @Test
     void confirmingTwiceWritesOnce() {
-        ImportBatch batch = service.analyze(balancedCsv, yaml);
+        ImportBatch batch = service.analyze(balancedCsv, FEBRUARY, yaml);
 
         service.commit(batch.id());
         ImportBatch again = service.commit(batch.id());
@@ -217,9 +234,9 @@ class MigrationServiceIT {
 
     @Test
     void secondImportIsBlockedAsAWhole() {
-        service.commit(service.analyze(balancedCsv, yaml).id());
+        service.commit(service.analyze(balancedCsv, FEBRUARY, yaml).id());
 
-        ImportBatch second = service.analyze(balancedCsv, yaml);
+        ImportBatch second = service.analyze(balancedCsv, FEBRUARY, yaml);
 
         assertThat(second.state()).isEqualTo(State.BLOCKED);
         assertThat(second.preview().problems()).extracting(ImportProblem::type).containsExactly(Type.LEDGER_NOT_EMPTY);
@@ -229,7 +246,7 @@ class MigrationServiceIT {
 
     @Test
     void ledgerChangedAfterAnalysisFailsTheCommitAndWritesNothing() {
-        ImportBatch batch = service.analyze(balancedCsv, yaml);
+        ImportBatch batch = service.analyze(balancedCsv, FEBRUARY, yaml);
         dsl.execute("INSERT INTO account (name, kind, scope, is_top_level) VALUES ('Neu', 'cash', 'private', true)");
 
         ImportBatch failed = service.commit(batch.id());
@@ -243,7 +260,7 @@ class MigrationServiceIT {
 
     @Test
     void failedBatchCanBeRetriedOnceTheCauseIsGone() {
-        ImportBatch batch = service.analyze(balancedCsv, yaml);
+        ImportBatch batch = service.analyze(balancedCsv, FEBRUARY, yaml);
         dsl.execute("INSERT INTO account (name, kind, scope, is_top_level) VALUES ('Neu', 'cash', 'private', true)");
         assertThat(service.commit(batch.id()).state()).isEqualTo(State.FAILED);
 
@@ -256,7 +273,7 @@ class MigrationServiceIT {
 
     @Test
     void failedBatchCanBeDiscarded() {
-        ImportBatch batch = service.analyze(balancedCsv, yaml);
+        ImportBatch batch = service.analyze(balancedCsv, FEBRUARY, yaml);
         dsl.execute("INSERT INTO account (name, kind, scope, is_top_level) VALUES ('Neu', 'cash', 'private', true)");
         service.commit(batch.id());
 
@@ -268,7 +285,7 @@ class MigrationServiceIT {
 
     @Test
     void discardedBatchCanNotBeCommitted() {
-        ImportBatch batch = service.analyze(balancedCsv, yaml);
+        ImportBatch batch = service.analyze(balancedCsv, FEBRUARY, yaml);
 
         assertThat(service.discard(batch.id()).state()).isEqualTo(State.DISCARDED);
         assertThatThrownBy(() -> service.commit(batch.id())).isInstanceOf(IllegalStateException.class);
@@ -277,8 +294,8 @@ class MigrationServiceIT {
 
     @Test
     void newUploadReplacesTheCurrentBatch() {
-        ImportBatch first = service.analyze(balancedCsv, yaml);
-        service.analyze(balancedCsv, yaml);
+        ImportBatch first = service.analyze(balancedCsv, FEBRUARY, yaml);
+        service.analyze(balancedCsv, FEBRUARY, yaml);
 
         assertThatThrownBy(() -> service.commit(first.id())).isInstanceOf(NoSuchElementException.class);
         assertThatThrownBy(() -> service.commit(UUID.randomUUID())).isInstanceOf(NoSuchElementException.class);
@@ -286,7 +303,7 @@ class MigrationServiceIT {
 
     @Test
     void unconfirmedBatchExpires() {
-        ImportBatch batch = service.analyze(balancedCsv, yaml);
+        ImportBatch batch = service.analyze(balancedCsv, FEBRUARY, yaml);
 
         clock.advance(MigrationService.EXPIRY.plus(Duration.ofSeconds(1)));
 
@@ -328,6 +345,10 @@ class MigrationServiceIT {
 
         synchronized void advance(Duration duration) {
             now = now.plus(duration);
+        }
+
+        synchronized void set(Instant instant) {
+            now = instant;
         }
 
         @Override

@@ -7,6 +7,9 @@ import {
   formatSize,
   hasExpired,
   linesExplained,
+  nextStart,
+  runStatus,
+  sourceLabel,
   splitProblems,
   stepOf,
   unmappedSummary,
@@ -22,6 +25,10 @@ const preview = (partial: Partial<ImportPreview> = {}): ImportPreview => ({
   accounts: [],
   problems: [],
   unmappedYaml: "",
+  firstImport: true,
+  unmappedAccounts: [],
+  unmappedCategories: [],
+  chosen: [],
   ...partial,
 });
 
@@ -89,5 +96,45 @@ describe("files", () => {
     expect(formatSize(18 * 1024)).toBe("18 KB");
     expect(formatSize(12)).toBe("1 KB");
     expect(formatSize(1.2 * 1024 * 1024)).toBe("1,2 MB");
+  });
+});
+
+describe("later imports (ADR-0013)", () => {
+  const run = (to: string, incomplete: boolean, remainingLines = 10) => ({
+    id: 1,
+    fileName: "CASHBOOK.csv",
+    from: "2026-01-01",
+    to,
+    incomplete,
+    firstImport: false,
+    dataLines: 10,
+    bookings: 9,
+    ignored: 0,
+    replaced: 0,
+    importedAt: "2026-12-06T10:00:00Z",
+    remainingLines,
+  });
+
+  it("names the month the next export starts with", () => {
+    expect(nextStart([])).toBeUndefined();
+    expect(nextStart([run("2026-10-31", false), run("2026-11-30", false)])).toEqual({
+      month: "Dezember 2026",
+      again: false,
+    });
+    expect(nextStart([run("2026-12-31", false)])).toEqual({ month: "Januar 2027", again: false });
+    expect(nextStart([run("2026-12-31", true)])).toEqual({ month: "Dezember 2026", again: true });
+  });
+
+  it("tells how much of an import is left", () => {
+    expect(runStatus(run("2026-11-30", false, 10))).toBe("ok");
+    expect(runStatus(run("2026-11-30", false, 4))).toBe("partly");
+    expect(runStatus(run("2026-11-30", false, 0))).toBe("replaced");
+  });
+
+  it("labels a combination like the server", () => {
+    expect(sourceLabel({ type: "Exp.", category: "Lebensmittel", subcategory: "Drogerie" })).toBe(
+      "Exp. · Lebensmittel · Drogerie",
+    );
+    expect(sourceLabel({ type: "Income", category: "Gehalt" })).toBe("Income · Gehalt");
   });
 });

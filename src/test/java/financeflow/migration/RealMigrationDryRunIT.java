@@ -46,11 +46,12 @@ class RealMigrationDryRunIT {
     @Test
     void dryRun() throws IOException {
         dsl.execute(
-                "TRUNCATE holding_valuation_line, holding_valuation, holding_position, financing_occurrence, financing_balance_check, financing_extra_payment, financing_terms, financing, savings_plan_etf, standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, booking, wish_item, wishlist_settings, car_custom_value, car_custom_field, car_cost_item, car_candidate, car_comparison_settings, category, account RESTART IDENTITY");
+                "TRUNCATE holding_valuation_line, holding_valuation, holding_position, financing_occurrence, financing_balance_check, financing_extra_payment, financing_terms, financing, savings_plan_etf, standing_order_occurrence, standing_order_amount, standing_order, booking_history, import_source_row, import_run, import_account_mapping, import_category_mapping, import_ignore_rule, booking, wish_item, wishlist_settings, car_custom_value, car_custom_field, car_cost_item, car_candidate, car_comparison_settings, category, account RESTART IDENTITY");
         byte[] csv = Files.readAllBytes(Path.of(System.getenv("MM_EXPORT")));
         byte[] file = Files.readAllBytes(Path.of(System.getenv("MM_MIGRATION_FILE")));
 
-        ImportBatch batch = service.analyze(csv, file);
+        ImportBatch batch = service.analyze(
+                csv, Path.of(System.getenv("MM_EXPORT")).getFileName().toString(), file);
         Preview p = batch.preview();
 
         StringBuilder report = new StringBuilder()

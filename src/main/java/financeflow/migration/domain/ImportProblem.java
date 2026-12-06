@@ -10,13 +10,17 @@ public record ImportProblem(Type type, Integer lineNo, String message) {
 
     public enum Type {
         FILE,
+        PERIOD,
+        GAP,
         INVALID_LINE,
+        OUT_OF_PERIOD,
         UNMAPPED_ACCOUNT,
         UNMAPPED_CATEGORY,
         UNPAIRED_TRANSFER,
         TRANSFER_TO_SELF,
         STALE_IGNORE,
         LEDGER_NOT_EMPTY,
+        CLOSED_ACCOUNT,
         LEDGER_RULE,
         DATABASE
     }

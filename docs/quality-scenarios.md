@@ -23,9 +23,10 @@ Importance and difficulty: **H**igh / **M**edium / **L**ow. Ranked by importance
 | | My own mistake (bad edit, broken migration) | [S-7.3](#s-73-i-destroy-data-myself) | H | L |
 | QA-1 Money correctness | Exact amounts end to end | [S-1.1](#s-11-amounts-are-exact-end-to-end) | H | L |
 | | Totals always agree | [S-1.2](#s-12-totals-always-agree) | H | L |
-| QA-2 Correct migration | Completeness | [S-2.1](#s-21-nothing-lost-nothing-invented) | H | H |
+| QA-2 Correct import | Completeness | [S-2.1](#s-21-nothing-lost-nothing-invented) | H | H |
 | | Balances match Money Manager | [S-2.2](#s-22-balances-match-money-manager) | H | H |
 | | Reproducible | [S-2.3](#s-23-re-run-gives-the-same-result) | H | M |
+| | Month by month without duplicates or gaps | [S-2.4](#s-24-a-month-imported-again-replaces-itself) | H | M |
 | QA-3 Transfers ≠ expenses | | [S-3.1](#s-31-a-transfer-never-changes-income-or-expenses) | H | L |
 | QA-11 Mobile capture | | [S-11.1](#s-111-capture-on-the-phone) | H | M |
 | QA-12 Capture availability | Retry/double tap | [S-12.1](#s-121-double-tap-or-retry) | M | M |
@@ -101,11 +102,11 @@ Reading the tree: the **H/H** cells (migration completeness and balances) are wh
 | Part | |
 |---|---|
 | Source | Me |
-| Stimulus | I run the migration on the full Money Manager export |
-| Environment | Before cutover, empty database seeded from the migration file (ADR-0004) |
-| Artifact | Migration pipeline (WP-16, WP-22–24) |
+| Stimulus | I import a Money Manager export: the full history (first import) or one month |
+| Environment | First import: empty database seeded from the migration file (ADR-0004). Later: mappings in the database (ADR-0013) |
+| Artifact | Import pipeline (WP-16, WP-22–24, WP-52) |
 | Response | Every data line becomes part of a booking or a rejected row with a reason; nothing is persisted before I confirm the preview |
-| Response measure | **Data lines in the CSV = rows in `import_source_row`** (exactly). Every imported booking has ≥ 1 source line; every transfer has exactly 2. 0 unexplained rejections at cutover. |
+| Response measure | **Data lines in the CSV = rows in `import_source_row` of that import** (exactly). Every imported booking has ≥ 1 source line; every transfer has exactly 2. 0 unexplained rejections. |
 
 ### S-2.2 Balances match Money Manager
 
@@ -123,11 +124,22 @@ Reading the tree: the **H/H** cells (migration completeness and balances) are wh
 | Part | |
 |---|---|
 | Source | Me |
-| Stimulus | Reset the database and run the migration again with the same CSV and migration file |
-| Environment | Before cutover |
-| Artifact | Migration pipeline |
+| Stimulus | Reset the database and run the first import again with the same CSV and migration file |
+| Environment | Trial runs on the empty database |
+| Artifact | Import pipeline |
 | Response | Same bookings are created |
 | Response measure | Identical booking count, identical balance per account, identical year totals per category (IDs may differ). |
+
+### S-2.4 A month imported again replaces itself
+
+| Part | |
+|---|---|
+| Source | Me |
+| Stimulus | I import a month that is already imported (corrected in Money Manager, or the running month again), or skip a month |
+| Environment | After the first import (ADR-0013) |
+| Artifact | Import pipeline, period and gap rules |
+| Response | The bookings dated in the file's period are replaced; a gap blocks the import and names the missing months |
+| Response measure | Importing the same file twice gives the **same booking count and balances** as once. A gap is never committed. Tested in `RecurringImportIT`. |
 
 ### S-3.1 A transfer never changes income or expenses
 

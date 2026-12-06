@@ -8,5 +8,6 @@ import java.time.LocalDate;
  *
  * @param closedOn {@code null} for open accounts
  * @param balanceAtClose balance on {@code closedOn}, {@code null} for open accounts
+ * @param created the import creates it
  */
-public record AccountPreview(String name, Money balance, LocalDate closedOn, Money balanceAtClose) {}
+public record AccountPreview(String name, Money balance, LocalDate closedOn, Money balanceAtClose, boolean created) {}
