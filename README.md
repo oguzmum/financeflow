@@ -44,7 +44,7 @@ Each work package says who owns it (`me` / `claude`).
 ## Tech stack
 
 Decided in [ADR-0005](docs/adr/0005-architectural-style.md) (modular monolith) and [ADR-0006](docs/adr/0006-tech-stack.md):
-Java 25 + Spring Boot + Spring Modulith, jOOQ + Flyway on PostgreSQL, React + TypeScript + Vite, contract-first OpenAPI, one app container + a backup sidecar.
+Java 25 + Spring Boot + Spring Modulith, jOOQ + Flyway on PostgreSQL, React + TypeScript + Vite, contract-first OpenAPI, one app container + its own PostgreSQL; a monthly dump script on the host.
 
 ## Development
 
@@ -95,12 +95,11 @@ cd frontend && npm install && npm run dev        # optional: Vite dev server wit
 ### Run the production-like stack
 
 ```sh
-cp .env.example .env    # fill in passwords; keep a copy in your password manager (ADR-0007)
-mkdir -p backups        # or the directory set in BACKUP_DIR
+cp .env.example .env    # fill in passwords and BACKUP_DIR; keep a copy in your password manager (ADR-0012)
 docker compose pull     # images from GHCR, published by CI on every push to main
 docker compose up -d
 ```
 
 To run local code instead of the published images: `./mvnw verify` (builds the jar), then `docker compose up -d --build`.
 
-Compose starts its own PostgreSQL (no exposed port), takes a verified dump (`backup-prestart`), then starts the app and the nightly backup sidecar. Installation on a server, the MacBook copy, upgrades and restores: [docs/operations/runbook.md](docs/operations/runbook.md).
+Compose starts its own PostgreSQL (no exposed port) and the app; `BACKUP_DIR` in `.env` must name the dump folder. Installation on the Mac mini, the monthly dump (`deploy/mac/backup.sh`), upgrades (`deploy/mac/upgrade.sh`) and restores: [docs/operations/runbook.md](docs/operations/runbook.md).

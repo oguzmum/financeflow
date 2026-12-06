@@ -11,7 +11,7 @@ Drawn by me, reviewed by Claude.
 | `c4-container.md`       | C4 level 2: containers                                     | WP-13        |
 | `seq-csv-import.md`     | Sequence: migration (upload → dry-run preview → commit)    | WP-16        |
 | `state-import-batch.md` | State: lifecycle of an import batch                        | WP-16        |
-| `backup-flow.md`        | Flow: dump, restore check, Mac copy, status banner         | WP-32        |
+| `backup-flow.md`        | Flow: monthly dump on the Mac mini, status banner          | WP-32, WP-51 |
 
 Rules of thumb:
 

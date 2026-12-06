@@ -1,8 +1,8 @@
 # CI (WP-19): build, lint, test. Runs on GitHub Actions; Gitea/Forgejo Actions use the same syntax.
 # Docker is available on the hosted runner, so jOOQ codegen and Testcontainers integration tests run here.
-# A push to main also publishes the app and backup images to GHCR (ghcr.io/<owner>/financeflow[-backup]), tagged
-# `latest` and `sha-<commit>`; the host pulls them (docs/operations/runbook.md). The app image is multi-arch:
-# linux/amd64 and linux/arm64 (Mac mini, WP-50).
+# A push to main also publishes the app image to GHCR (ghcr.io/<owner>/financeflow), tagged `latest` and
+# `sha-<commit>`; the host pulls it (docs/operations/runbook.md). Multi-arch: linux/amd64 and linux/arm64 (Mac mini,
+# WP-50). Backups are a host script since WP-51, no image.
 name: CI
 
 on:
@@ -15,7 +15,6 @@ permissions:
 
 env:
   APP_IMAGE: ghcr.io/${{ github.repository }}
-  BACKUP_IMAGE: ghcr.io/${{ github.repository }}-backup
   IMAGE_SOURCE: ${{ github.server_url }}/${{ github.repository }}
 
 jobs:
@@ -46,16 +45,14 @@ jobs:
       - name: Build, lint and test
         run: ./mvnw -B verify
 
-      # WP-32: backup sidecar and deployment scripts (the sidecar runs BusyBox ash, the others POSIX sh)
+      # Deployment scripts: DB init (in the postgres container) and the Mac mini's dump/upgrade scripts (WP-51), POSIX sh
       - name: Check deployment scripts
         run: |
-          docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.10.0 -x deploy/backup/*.sh
-          docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.10.0 -s sh \
-            deploy/db/init/*.sh deploy/server/financeflow-backup-ssh deploy/mac/pull-backup.sh
+          docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.10.0 -s sh deploy/db/init/*.sh deploy/mac/*.sh
 
       # WP-50: multi-arch app image. QEMU runs the few per-platform steps of the runtime stage for arm64; the jar
-      # extraction runs natively (Dockerfile: --platform=$BUILDPLATFORM). Own builder, so the plain `docker build`
-      # of the backup image below keeps using the local image store.
+      # extraction runs natively (Dockerfile: --platform=$BUILDPLATFORM). Own builder (`use: false`), so the
+      # default docker context keeps its local image store for the checks below.
       - uses: docker/setup-qemu-action@v3
         with:
           platforms: arm64
@@ -107,15 +104,9 @@ jobs:
         if: failure()
         run: docker logs ff-app || true
 
-      - name: Build the backup sidecar image
-        run: |
-          docker build -q -t financeflow-backup:ci \
-            --label org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }} \
-            --label org.opencontainers.image.revision=${{ github.sha }} deploy/backup
-
       # Only what passed every step above, and only from main (never from pull requests). The app image is pushed as
       # one multi-arch manifest (amd64 + arm64) from the builder cache, so nothing is rebuilt.
-      - name: Push images to GHCR
+      - name: Push the app image to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -126,11 +117,7 @@ jobs:
           labels=(--label "org.opencontainers.image.source=$IMAGE_SOURCE" --label "org.opencontainers.image.revision=$GITHUB_SHA")
           docker buildx build --builder "$BUILDER" --platform linux/amd64,linux/arm64 "${labels[@]}" --push \
             -t "$APP_IMAGE:$tag" -t "$APP_IMAGE:latest" .
-          for t in "$tag" latest; do
-            docker tag financeflow-backup:ci "$BACKUP_IMAGE:$t"
-            docker push -q "$BACKUP_IMAGE:$t"
-          done
-          echo "Pushed $APP_IMAGE:$tag (linux/amd64, linux/arm64) and $BACKUP_IMAGE:$tag (also :latest)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Pushed $APP_IMAGE:$tag (linux/amd64, linux/arm64, also :latest)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Spring Modulith docs
         if: always()

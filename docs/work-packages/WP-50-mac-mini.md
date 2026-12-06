@@ -24,7 +24,7 @@ FinanceFlow runs on the Mac mini (Apple Silicon, arm64), which is now my main wo
 ## Out of scope
 
 - Auth (WP-14 stays deferred), TLS/reverse proxy, VPN or other remote access (Q2)
-- Automated backups, upgrade script, slim backup warning, deleting the sidecar code: [WP-51](PLAN-2026-12-mac-mini-and-monthly-import.md#wp-51-simple-backups-on-the-mac-mini)
+- Automated backups, upgrade script, slim backup warning, deleting the sidecar code: [WP-51](WP-51-mac-mini-backups.md)
 
 ## Log
 

@@ -2,11 +2,11 @@
 
 > Makes the quality attributes from [requirements §4](requirements.md#4-quality-attributes) concrete and testable (WP-03), and ranks them.
 > Format: SEI six-part scenario (Bass, Clements, Kazman, _Software Architecture in Practice_, ch. 3–4): **source → stimulus → environment → artifact → response → response measure**.
-> Status: 2026-11-10. Written by Claude from a Q&A session, reviewed by me.
+> Status: 2026-11-10. Written by Claude from a Q&A session, reviewed by me. **S-7.x updated 2026-12-06 (WP-51, ADR-0012):** Money Manager stays the source, monthly dump on the Mac mini, no MacBook copy, no restore check.
 
 ## Top 3
 
-1. **QA-7 Data safety.** After cutover, FinanceFlow is the only copy of my financial history.
+1. **QA-7 Data safety.** ~~After cutover, FinanceFlow is the only copy of my financial history.~~ Since 2026-12 Money Manager stays the source of the bookings (PLAN-2026-12); what only FinanceFlow holds is the import history and the planning data.
 2. **QA-1 Money correctness.** Every cent right, every sum consistent.
 3. **QA-2 Correct migration.** It happens once, and everything builds on it.
 
@@ -18,7 +18,7 @@ Importance and difficulty: **H**igh / **M**edium / **L**ow. Ranked by importance
 
 | Attribute | Refinement | Scenario | Importance | Difficulty |
 |---|---|---|---|---|
-| QA-7 Data safety | Server disk dies | [S-7.1](#s-71-server-disk-dies) | H | M |
+| QA-7 Data safety | Host disk dies | [S-7.1](#s-71-server-disk-dies) | H | M |
 | | Backups silently broken | [S-7.2](#s-72-a-backup-is-broken) | H | M |
 | | My own mistake (bad edit, broken migration) | [S-7.3](#s-73-i-destroy-data-myself) | H | L |
 | QA-1 Money correctness | Exact amounts end to end | [S-1.1](#s-11-amounts-are-exact-end-to-end) | H | L |
@@ -41,27 +41,27 @@ Reading the tree: the **H/H** cells (migration completeness and balances) are wh
 
 ## Scenarios
 
-### S-7.1 Server disk dies
+### S-7.1 Host disk dies
 
 | Part | |
 |---|---|
 | Source | Hardware |
-| Stimulus | The home server's disk fails completely |
-| Environment | Normal operation after cutover |
-| Artifact | Database and all on-server backups |
-| Response | FinanceFlow is restored on another machine with Docker from the newest dump on the MacBook, following the restore runbook |
-| Response measure | **Data loss ≤ bookings since the last off-machine copy**, normally ≤ 1 day. The MacBook pulls the newest dump automatically (scheduled job, rsync/scp over SSH) whenever it's reachable. **No cloud copy** (C-4 stays strict; the dump folder is excluded from iCloud). The app shows the age of the last off-machine copy and **warns when it's > 3 days old**. **Usable again within a few days** (RTO ≤ 3 days). |
+| Stimulus | The Mac mini's disk fails completely, or Docker Desktop is reset |
+| Environment | Normal operation, Money Manager is the source of the bookings |
+| Artifact | Database and the dump folder (same disk) |
+| Response | Fresh installation following the runbook; restore the dump if one survived (e.g. Time Machine), else import the full Money Manager history again and re-enter the planning data |
+| Response measure | **No booking lost** (Money Manager). Planning data: at most the changes since the last monthly dump, or all of it if no dump survived. **No cloud copy** (C-4). **Usable again within one evening.** |
 
 ### S-7.2 A backup is broken
 
 | Part | |
 |---|---|
 | Source | Backup job |
-| Stimulus | A nightly dump is incomplete or can't be restored |
+| Stimulus | The monthly dump fails, stops running, or is unreadable |
 | Environment | Normal operation |
-| Artifact | Backup job |
-| Response | After each backup, the job restores the dump into a throwaway PostgreSQL and checks it: row count per table and the sum of all account balances must match the live database at dump time |
-| Response measure | A broken backup is **visible within 24 h** (status in the app, plus the job's exit status). Once a year: a manual full restore onto another machine from the MacBook copy (also proves S-14.1). |
+| Artifact | Dump script (`deploy/mac/backup.sh`) |
+| Response | The script checks each dump with `pg_restore --list` and writes a status file; the app warns when the last run failed or the newest dump is older than 35 days. No automatic restore (ADR-0012, Q8) |
+| Response measure | A failed or missing dump is **visible in the app** at the next run, at the latest after 35 days. Once a year: a manual restore into a separate compose project (also proves S-14.1). |
 
 ### S-7.3 I destroy data myself
 
@@ -71,8 +71,8 @@ Reading the tree: the **H/H** cells (migration completeness and balances) are wh
 | Stimulus | I delete or overwrite bookings by mistake, or a migration script corrupts data |
 | Environment | Normal operation |
 | Artifact | Database |
-| Response | Restore the previous night's dump (from the server, or the MacBook) |
-| Response measure | Data loss ≤ 24 h of bookings. Nightly dumps kept for **≥ 30 days** (exact retention in WP-15). |
+| Response | Restore the last dump (monthly, or the one taken before the upgrade), then import the months since from Money Manager |
+| Response measure | Bookings: none lost. Planning data: ≤ 1 month of changes; **0 for an upgrade** (dump right before). Only the newest dump is kept (F3), so a mistake older than a month can't be undone from a dump. |
 
 ### S-1.1 Amounts are exact end to end
 

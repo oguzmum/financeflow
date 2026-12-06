@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  launchd job for the monthly dump on the Mac mini (ADR-0012). Runbook: docs/operations/runbook.md › Backup.
+  Replace /Users/YOU/Selfhost/financeflow with the folder of compose.yaml (twice) and /Users/YOU with your home
+  directory, copy to ~/Library/LaunchAgents/ and load it:
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.financeflow.backup.plist
+  Checks once a day at 12:00 and at login; backup.sh auto dumps only if the newest dump is older than 30 days. If the
+  Mac is asleep at 12:00, launchd runs the job on wake; if it is switched off, the next login or noon catches up.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>local.financeflow.backup</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/sh</string>
+        <string>/Users/YOU/Selfhost/financeflow/deploy/mac/backup.sh</string>
+        <string>auto</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/Users/YOU/Selfhost/financeflow</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>12</integer>
+        <key>Minute</key>
+        <integer>0</integer>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>/Users/YOU/Library/Logs/financeflow-backup.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/YOU/Library/Logs/financeflow-backup.log</string>
+    <key>ProcessType</key>
+    <string>Background</string>
+</dict>
+</plist>

@@ -105,21 +105,18 @@ describe("App shell", () => {
       "GET /system/backup": () =>
         Response.json({
           state: "warning",
-          warnings: [
-            "Die Kopie auf dem MacBook ist vom 10.11.2026, 20:00 Uhr, also älter als 3 Tage.",
-          ],
-          lastVerifiedAt: "2026-11-17T02:31:00+01:00",
-          lastRunAt: "2026-11-17T02:31:00+01:00",
+          warnings: ["Die letzte Sicherung ist vom 17.10.2026, 12:31 Uhr, also älter als 35 Tage."],
+          lastDumpAt: "2026-10-17T12:31:00+02:00",
+          lastRunAt: "2026-10-17T12:31:00+02:00",
           lastRunOk: true,
-          offsiteCopyAt: "2026-11-10T19:00:00Z",
         }),
     });
     renderAt("/mehr");
 
     const banner = await screen.findByRole("region", { name: "Datensicherung prüfen" });
-    expect(banner).toHaveTextContent("älter als 3 Tage");
-    expect(screen.getByText("Letzte geprüfte Sicherung").nextElementSibling).toHaveTextContent(
-      /17\.11\.2026, \d\d:31 Uhr/,
+    expect(banner).toHaveTextContent("älter als 35 Tage");
+    expect(screen.getByText("Letzte Sicherung").nextElementSibling).toHaveTextContent(
+      /17\.10\.2026, \d\d:31 Uhr/,
     );
     expect(screen.getByText("Letzter Lauf").nextElementSibling).toHaveTextContent("erfolgreich");
   });

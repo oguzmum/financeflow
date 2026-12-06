@@ -4,8 +4,8 @@
 #
 # Start / upgrade:  docker compose pull && docker compose up -d
 #   Images come from GHCR, built and tested by CI on every push to main (FINANCEFLOW_VERSION in .env picks the tag).
-#   Backups: no container any more (the sidecar of ADR-0007 is out); a dump script on the host does it (WP-51, until
-#   then by hand: runbook).
+#   Upgrade on the Mac mini: deploy/mac/upgrade.sh (dump first, then pull + up).
+#   Backups: no container; deploy/mac/backup.sh on the host dumps monthly into BACKUP_DIR (launchd, ADR-0012).
 # Build locally instead (needs the jar from ./mvnw -B verify): docker compose up -d --build
 #
 # External PostgreSQL instead of the bundled one: point DB_HOST/DB_PORT at it, run deploy/db/app-role.sql there once,
@@ -28,10 +28,15 @@ services:
       DB_OWNER_USER: ${POSTGRES_USER}
       DB_OWNER_PASSWORD: ${POSTGRES_PASSWORD}
       TZ: ${TZ:-Europe/Berlin}
+      # status.json of deploy/mac/backup.sh, for the "Datensicherung prüfen" warning (ADR-0012 §4)
+      BACKUP_STATUS_DIR: /backups
       # JAVA_TOOL_OPTIONS: override the JVM flags from the Dockerfile if a memory measurement requires it
     ports:
       # Plain HTTP, home network only (C-9, WP-50 Q2). APP_BIND=127.0.0.1 keeps it on the host only.
       - "${APP_BIND:-0.0.0.0}:${APP_PORT:-8090}:8080"
+    volumes:
+      # The dump folder on the host, read-only: the app only reads status.json
+      - ${BACKUP_DIR:?set BACKUP_DIR in .env (absolute path of the dump folder)}:/backups:ro
     # ADR-0006 budget: measured (WP-32) app <= 245 MiB under load. The limit is a ceiling, not use.
     mem_limit: 280m
 

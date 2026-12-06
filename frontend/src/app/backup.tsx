@@ -4,7 +4,7 @@ import { call } from "../api/errors";
 import type { BackupStatus } from "../api/types";
 import { formatDateTime } from "../lib/format";
 
-/** Backup state (ADR-0007 §5). Refetched every 5 minutes, so a page left open still notices a failed night. */
+/** Backup state (ADR-0012 §4). Refetched every 5 minutes, so a page left open still notices a failed run. */
 export function useBackupStatus() {
   return useQuery({
     queryKey: ["backup-status"],
@@ -15,8 +15,8 @@ export function useBackupStatus() {
 }
 
 /**
- * Warning on every page when the last verified backup is too old, the last run failed or the MacBook copy is too old
- * (ADR-0007 §5). Nothing when all is fine, when backups are off (development) or the status can't be loaded (the
+ * Warning on every page when there is no dump yet, the last monthly dump is too old or the last run failed
+ * (ADR-0012 §4). Nothing when all is fine, when backups are off (development) or the status can't be loaded (the
  * shell already says when the server is unreachable).
  */
 export function BackupBanner() {
@@ -36,25 +36,23 @@ export function BackupBanner() {
   );
 }
 
-/** Details for the more page: last verified dump, last run, last MacBook copy. */
+/** Details for the more page: last dump and last run. */
 export function BackupDetails() {
   const status = useBackupStatus();
   if (!status.data || status.data.state === "off") return null;
-  const { lastVerifiedAt, lastRunAt, lastRunOk, offsiteCopyAt } = status.data;
+  const { lastDumpAt, lastRunAt, lastRunOk } = status.data;
   const when = (value?: string) => (value ? formatDateTime(value) : "noch nie");
   return (
     <section className="app-more">
       <h2 className="text-label ff-muted app-more__title">Datensicherung</h2>
       <dl className="ff-card app-backup-details">
-        <dt>Letzte geprüfte Sicherung</dt>
-        <dd>{when(lastVerifiedAt)}</dd>
+        <dt>Letzte Sicherung</dt>
+        <dd>{when(lastDumpAt)}</dd>
         <dt>Letzter Lauf</dt>
         <dd>
           {when(lastRunAt)}
           {lastRunAt && (lastRunOk ? ", erfolgreich" : ", fehlgeschlagen")}
         </dd>
-        <dt>Kopie auf dem MacBook</dt>
-        <dd>{when(offsiteCopyAt)}</dd>
       </dl>
     </section>
   );

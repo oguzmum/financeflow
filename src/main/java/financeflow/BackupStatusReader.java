@@ -23,20 +23,18 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Reads the backup state for the warning banner (ADR-0007 §5): the sidecar's {@code status.json} and the MacBook's
- * {@code last-offsite-copy} marker, both in the dump directory (mounted read-only). Read on every request: two tiny
- * files, and the banner must never show a stale "all fine".
+ * Reads the backup state for the warning banner (ADR-0012 §4): the {@code status.json} that the host's dump script
+ * ({@code deploy/mac/backup.sh}) writes into the dump folder, mounted read-only. Read on every request: one tiny file,
+ * and the banner must never show a stale "all fine".
  *
- * <p>Warns when the last verified dump is older than 26 h, the last run failed, or the Mac's copy is older than 3 days.
- * Without a configured directory (development) the state is {@code off} and nothing is shown.
+ * <p>Warns when there is no dump yet, the newest dump is older than 35 days (monthly dump + a few days for a Mac that
+ * was off), or the last run failed. Without a configured directory (development) the state is {@code off}.
  */
 @Component
 class BackupStatusReader {
 
-    static final Duration MAX_VERIFIED_AGE = Duration.ofHours(26);
-    static final Duration MAX_OFFSITE_AGE = Duration.ofDays(3);
+    static final Duration MAX_DUMP_AGE = Duration.ofDays(35);
     static final String STATUS_FILE = "status.json";
-    static final String OFFSITE_MARKER = "last-offsite-copy";
 
     private static final DateTimeFormatter GERMAN = DateTimeFormatter.ofPattern("dd.MM.yyyy, HH:mm 'Uhr'");
 
@@ -56,39 +54,32 @@ class BackupStatusReader {
             return new BackupStatus(BackupStatus.StateEnum.OFF, List.of());
         }
         var status = new BackupStatus(BackupStatus.StateEnum.OK, new ArrayList<>());
-        var now = OffsetDateTime.now(clock);
-
-        readStatusFile(dir.get().resolve(STATUS_FILE), status);
-        if (status.getLastVerifiedAt() == null) {
-            warn(status, "Es gibt noch keine geprüfte Sicherung.");
-        } else if (Duration.between(status.getLastVerifiedAt(), now).compareTo(MAX_VERIFIED_AGE) > 0) {
-            warn(
-                    status,
-                    "Die letzte geprüfte Sicherung ist vom " + german(status.getLastVerifiedAt())
-                            + ", also älter als 26 Stunden.");
+        if (!readStatusFile(dir.get().resolve(STATUS_FILE), status)) {
+            return status;
         }
-
-        readOffsiteMarker(dir.get().resolve(OFFSITE_MARKER), status);
-        if (status.getOffsiteCopyAt() == null) {
-            warn(status, "Es gibt noch keine Kopie auf dem MacBook.");
-        } else if (Duration.between(status.getOffsiteCopyAt(), now).compareTo(MAX_OFFSITE_AGE) > 0) {
+        if (status.getLastDumpAt() == null) {
+            warn(status, "Es gibt noch keine Sicherung.");
+        } else if (Duration.between(status.getLastDumpAt(), OffsetDateTime.now(clock))
+                        .compareTo(MAX_DUMP_AGE)
+                > 0) {
             warn(
                     status,
-                    "Die Kopie auf dem MacBook ist vom " + german(status.getOffsiteCopyAt())
-                            + ", also älter als 3 Tage.");
+                    "Die letzte Sicherung ist vom " + german(status.getLastDumpAt()) + ", also älter als "
+                            + MAX_DUMP_AGE.toDays() + " Tage.");
         }
         return status;
     }
 
-    private void readStatusFile(Path file, BackupStatus status) {
+    /** False if the file is unreadable (already warned); a missing file just means no dump yet. */
+    private boolean readStatusFile(Path file, BackupStatus status) {
         JsonNode root;
         try {
             root = json.readTree(Files.readString(file, StandardCharsets.UTF_8));
         } catch (NoSuchFileException e) {
-            return;
+            return true;
         } catch (IOException | JacksonException e) {
             warn(status, "Der Sicherungsstatus ist nicht lesbar (" + STATUS_FILE + ").");
-            return;
+            return false;
         }
         var lastRun = root.path("lastRun");
         status.setLastRunAt(time(lastRun.path("finishedAt")));
@@ -101,24 +92,12 @@ class BackupStatusReader {
                 warn(status, ("Die letzte Sicherung ist fehlgeschlagen. " + message).strip());
             }
         }
-        var verified = root.path("lastVerified");
-        status.setLastVerifiedAt(time(verified.path("at")));
-        if (verified.path("file").isString()) {
-            status.setLastVerifiedFile(verified.path("file").stringValue());
+        var dump = root.path("lastDump");
+        status.setLastDumpAt(time(dump.path("at")));
+        if (dump.path("file").isString()) {
+            status.setLastDumpFile(dump.path("file").stringValue());
         }
-    }
-
-    /** The marker is one line written by the Mac's pull job: {@code <ISO-8601 time> <dump file name>}. */
-    private void readOffsiteMarker(Path file, BackupStatus status) {
-        try {
-            var line = Files.readString(file, StandardCharsets.UTF_8).strip();
-            var timestamp = line.split("\\s+", 2)[0];
-            status.setOffsiteCopyAt(OffsetDateTime.parse(timestamp));
-        } catch (NoSuchFileException e) {
-            // no copy yet
-        } catch (IOException | DateTimeParseException e) {
-            warn(status, "Die Markierung der MacBook-Kopie ist nicht lesbar (" + OFFSITE_MARKER + ").");
-        }
+        return true;
     }
 
     private static OffsetDateTime time(JsonNode node) {

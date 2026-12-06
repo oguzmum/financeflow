@@ -1,6 +1,6 @@
 # Runbook: install, upgrade, back up, restore
 
-Operations for FinanceFlow on the **Mac mini** (WP-50; before that a Linux home server, WP-32). Decisions behind it: [ADR-0006](../adr/0006-tech-stack.md) (stack, memory budget), [c4-container.md](../diagrams/c4-container.md) (what runs where), [PLAN-2026-12](../work-packages/PLAN-2026-12-mac-mini-and-monthly-import.md) (Q1–Q5). Backups are being rebuilt in WP-51 (a dump script on the Mac instead of the sidecar of [ADR-0007](../adr/0007-backup-and-restore.md)); until then [by hand](#backup-and-restore).
+Operations for FinanceFlow on the **Mac mini** (WP-50; before that a Linux home server, WP-32). Decisions behind it: [ADR-0006](../adr/0006-tech-stack.md) (stack, memory budget), [c4-container.md](../diagrams/c4-container.md) (what runs where), [PLAN-2026-12](../work-packages/PLAN-2026-12-mac-mini-and-monthly-import.md) (Q1–Q5), [ADR-0012](../adr/0012-backup-on-the-mac-mini.md) (backups: monthly dump by a script on the Mac, WP-51).
 
 Nothing here is specific to the Mac mini except the macOS settings: the same `compose.yaml` runs on any host with Docker (Linux, or macOS with Docker Desktop), and the app image is built for `linux/amd64` and `linux/arm64` (QA-14).
 
@@ -36,7 +36,7 @@ On the Mac mini, as my normal user. Example path `~/Selfhost/financeflow`; any w
    cp .env.example .env && chmod 600 .env
    ```
 
-   Fill in `.env`: two different strong passwords. Keep `APP_PORT=8090` (8080 belongs to the dev setup). **Store all `.env` values in the password manager now**: without them a restore onto another machine stalls.
+   Fill in `.env`: two different strong passwords, and `BACKUP_DIR` = absolute path of the dump folder (e.g. `/Users/<me>/FinanceFlow-Backup`; no `~`, not inside iCloud Drive). Compose refuses to start without it. Keep `APP_PORT=8090` (8080 belongs to the dev setup). **Store all `.env` values in the password manager now**: without them a restore onto another machine stalls.
 
 3. **Images.** CI builds, tests and publishes the app image on every push to `main`: `ghcr.io/oguzmum/financeflow`, tagged `latest` and `sha-<commit>`, for `linux/amd64` and `linux/arm64` (Docker picks arm64 on the Mac mini by itself). `FINANCEFLOW_VERSION` in `.env` picks the tag. If the GHCR package is private, log in once with a token that has `read:packages`:
 
@@ -62,7 +62,9 @@ On the Mac mini, as my normal user. Example path `~/Selfhost/financeflow`; any w
    - **macOS firewall** (*System Settings → Network → Firewall*): if it is on, allow incoming connections for Docker Desktop (*Options… → Docker*: "Allow incoming connections"). macOS asks once on the first connection; say yes.
    - The router forwards nothing from the internet (C-9). No reverse proxy, no TLS. `APP_BIND=127.0.0.1` in `.env` restricts the port to the Mac mini itself.
 
-6. **Old MacBook stack:** once the Mac mini runs, stop the stack on the MacBook (`docker compose down` in its folder; add `-v` only when its data is definitely not needed any more) and unload its backup pull job (`launchctl bootout gui/$(id -u)/local.financeflow.backup-pull`). The Mac mini starts from scratch (F1): bookings come from the Money Manager import (WP-52), planning data is entered again.
+6. **Monthly dump** (launchd job, see [Backup](#backup)): set it up now, then take the first dump by hand.
+
+7. **Old MacBook stack:** once the Mac mini runs, stop the stack on the MacBook (`docker compose down` in its folder; add `-v` only when its data is definitely not needed any more) and unload its backup pull job (`launchctl bootout gui/$(id -u)/local.financeflow.backup-pull`). The Mac mini starts from scratch (F1): bookings come from the Money Manager import (WP-52), planning data is entered again.
 
 ## After a reboot, and while the Mac sleeps
 
@@ -78,52 +80,67 @@ On the Mac mini, as my normal user. Example path `~/Selfhost/financeflow`; any w
 ```sh
 cd ~/Selfhost/financeflow
 git pull                                            # compose.yaml and deploy scripts
-# dump first (until WP-51 brings deploy/mac/upgrade.sh): see "Backup and restore" below
-docker compose pull                                 # images of FINANCEFLOW_VERSION (CI must be green for that commit)
-docker compose up -d
+deploy/mac/upgrade.sh                               # dump → docker compose pull → up -d --remove-orphans
 docker compose logs app | grep -i flyway            # "Successfully applied …" or "Schema … is up to date"
 ```
 
-To know exactly what runs, pin `FINANCEFLOW_VERSION=sha-<commit>` in `.env` instead of `latest`.
+`upgrade.sh` stops before pulling anything if the dump fails. It pulls the images of `FINANCEFLOW_VERSION` (CI must be green for that commit). To know exactly what runs, pin `FINANCEFLOW_VERSION=sha-<commit>` in `.env` instead of `latest`.
 
-If the new version broke something, roll back: [restore](#restore) the dump taken before the upgrade, then set `FINANCEFLOW_VERSION` to the previous `sha-<commit>` (`git log` shows the commits), `docker compose pull` and `docker compose up -d`.
+If the new version broke something, roll back: [restore](#restore) the dump `upgrade.sh` just took, then set `FINANCEFLOW_VERSION` to the previous `sha-<commit>` (`git log` shows the commits), `docker compose pull` and `docker compose up -d`.
 
-Coming from the old `compose.yaml` with the backup services: `docker compose up -d --remove-orphans` removes the containers `backup` and `backup-prestart`.
+Coming from the old `compose.yaml` with the backup services: `--remove-orphans` removes the containers `backup` and `backup-prestart`. Add `BACKUP_DIR` to `.env` first (see `.env.example`).
 
 ## Backup and restore
 
-WP-51 replaces this with `deploy/mac/backup.sh` (monthly via launchd, status file for the app's warning) and `deploy/mac/upgrade.sh`. Until then, by hand. The app shows no backup banner for now (no `BACKUP_STATUS_DIR`).
+[ADR-0012](../adr/0012-backup-on-the-mac-mini.md): **one dump per month**, plus one before every upgrade, in `BACKUP_DIR` on the Mac. Only the newest is kept (`BACKUP_KEEP`, default 1). Money Manager holds the bookings anyway; the dump saves the import history and the planning data entered in FinanceFlow.
 
-### Dump
+| File in `BACKUP_DIR` | What |
+| --- | --- |
+| `financeflow-<yyyyMMdd-HHmmss>.dump` (+ `.sha256`) | `pg_dump -Fc` of the whole database |
+| `status.json` | Last run and last dump; the app reads it (mounted read-only) |
+| `.last-dump.json` | Internal: keeps the last good dump in the status when a run fails |
+
+The folder is `700`, dumps `600`. It stays outside iCloud Drive (C-4); FileVault protects it. It lives on the same disk as the database: Time Machine on an external disk is the only copy elsewhere, and that's fine (the dump is a normal file, unlike the Docker VM disk).
+
+### Backup
+
+Set up once (replace `/Users/YOU` in the plist with your home directory and the path of `compose.yaml`):
 
 ```sh
 cd ~/Selfhost/financeflow
-mkdir -p ~/FinanceFlow-Backup
-docker compose exec -T db sh -c 'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
-  > ~/FinanceFlow-Backup/financeflow-$(date +%Y%m%d-%H%M%S).dump
-shasum -a 256 ~/FinanceFlow-Backup/financeflow-*.dump > ~/FinanceFlow-Backup/SHA256SUMS
+cp deploy/mac/local.financeflow.backup.plist ~/Library/LaunchAgents/
+open -e ~/Library/LaunchAgents/local.financeflow.backup.plist    # fix the paths
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.financeflow.backup.plist
+deploy/mac/backup.sh now                            # first dump right away
 ```
 
-The dump folder stays outside iCloud Drive (C-4); FileVault protects it. A dump of an empty-ish database takes well under a second.
+- launchd starts `backup.sh auto` **daily at 12:00 and at login**. It dumps only if the newest dump is older than **30 days**; asleep at noon → runs on wake; switched off → next login. At login it waits up to 5 minutes for Docker Desktop.
+- **Warning in the app** ("Datensicherung prüfen" on every page) when there is no dump yet, the newest is older than **35 days**, or the last run failed. Details under *Mehr → Datensicherung*.
+- Log: `~/Library/Logs/financeflow-backup.log`. Job state: `launchctl print gui/$(id -u)/local.financeflow.backup`.
+- A dump by hand at any time: `deploy/mac/backup.sh now`.
+- Moving `BACKUP_DIR`: change `.env`, move the files, `docker compose up -d` (new mount).
 
 ### Restore
 
-Into an **empty** database (fresh machine, or after deleting the volume). `--exit-on-error` makes a broken dump fail loudly instead of half-restoring.
+Into an **empty** database (fresh machine, or after deleting the volume). `--exit-on-error` makes a broken dump fail loudly instead of half-restoring. `B` = your `BACKUP_DIR`.
 
 ```sh
 cd ~/Selfhost/financeflow
-shasum -a 256 -c ~/FinanceFlow-Backup/SHA256SUMS    # only the dump you restore must say OK
+B=/Users/YOU/FinanceFlow-Backup
+(cd "$B" && shasum -a 256 -c financeflow-<date>.dump.sha256)   # must say OK
 docker compose down -v                              # only if the current database is to be thrown away!
 docker compose up -d --wait db                      # empty volume: creates the app role
 docker compose exec -T db sh -c 'pg_restore --exit-on-error -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
-  < ~/FinanceFlow-Backup/financeflow-<date>.dump
+  < "$B/financeflow-<date>.dump"
 docker compose up -d
 docker compose logs app | grep -i flyway            # "Schema … is up to date" (the dump contains its history)
 ```
 
-Then compare the account balances in the app with Money Manager.
+Then compare the account balances in the app with Money Manager, and import the months since the dump (WP-52).
 
-**Onto a fresh machine** (Mac mini lost, or moving hosts: QA-14, S-14.1): any machine with Docker (Linux, or a Mac with Docker Desktop): [first installation](#first-installation) steps 1–3 with the `.env` from the password manager (same role names and passwords), then the restore above. Use the `FINANCEFLOW_VERSION` of the dump's era if `latest` is newer than the schema should be. Target: usable again within one evening. If no dump is left: install from scratch and import the full Money Manager history again (WP-52).
+**Onto a fresh machine** (Mac mini lost, or moving hosts: QA-14, S-14.1): any machine with Docker (Linux, or a Mac with Docker Desktop): [first installation](#first-installation) steps 1–3 with the `.env` from the password manager (same role names and passwords), then the restore above. Use the `FINANCEFLOW_VERSION` of the dump's era if `latest` is newer than the schema should be. Target: usable again within one evening. If no dump is left: install from scratch, import the full Money Manager history again (WP-52) and re-enter the planning data.
+
+**Once a year:** restore the current dump into a separate compose project (`docker compose -p ff-restore-test …` with its own `APP_PORT`) and look at it. There is no automatic restore check (Q8).
 
 ### Restore tests
 
@@ -131,4 +148,5 @@ Then compare the account balances in the app with Money Manager.
 | --- | --- | --- |
 | 2026-11-17 | WP-32, sidecar procedure B (fresh compose project) and A (`--replace`) on the MacBook with fictional data | Values equal the recorded ones, 23 s from empty volume to running app. Procedure retired with the sidecar (WP-50/51) |
 | 2026-12-06 | WP-50, on the MacBook (arm64, Docker Desktop, image built from the multi-arch Dockerfile): separate compose project, one account created, manual dump as above, `down -v`, restore into the empty volume | Restore 0.3 s, Flyway "up to date" (version 14), account back, app role writes (new account got id 2) |
-| _open_ | Fresh installation on the Mac mini, reboot, app back after login, phone reaches it (WP-50) | My hands on the Mac mini |
+| 2026-12-06 | WP-51, on the MacBook (separate compose project, fictional data): `backup.sh now`, `.sha256` check, `down -v`, restore as above | Restore 0.3 s, Flyway "up to date", accounts back, app role writes; banner `ok` with the new status file |
+| _open_ | Fresh installation on the Mac mini, reboot, app back after login, phone reaches it (WP-50); launchd job runs there (WP-51) | My hands on the Mac mini |

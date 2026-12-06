@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Technical endpoints ({@code api/openapi.yaml}, tag {@code system}): app version and backup status (ADR-0007 §5).
+ * Technical endpoints ({@code api/openapi.yaml}, tag {@code system}): app version and backup status (ADR-0012 §4).
  * Lives in the root package because it belongs to no domain module.
  */
 @RestController

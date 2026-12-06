@@ -178,7 +178,7 @@ Concrete, testable **quality attribute scenarios** and the utility tree: [`quali
 | QA-4  | **Category evolution** | Rename, split, merge without breaking history. Does history get re-categorized, or does it keep the old category? | WP-07 |
 | QA-5  | **Projections** | Computed on the fly or persisted? | P2 ADR |
 | QA-6  | **Extensible import sources** | Low priority: only one source, imported once. Other sources (e.g. Excel) only P3. | WP-16 |
-| QA-7  | **Data safety / backups** | **Critical:** FinanceFlow is the only copy of my financial history after cutover. Backup strategy, off-machine copy, retention, _tested_ restore. **Measures (S-7.x):** loss ≤ 1 day on disk failure (nightly dump, automatic pull to the MacBook, no cloud); warning if the off-machine copy is > 3 days old; every backup restore-checked; usable again within a few days. | WP-15 |
+| QA-7  | **Data safety / backups** | Since 2026-12 Money Manager stays the source of the bookings (PLAN-2026-12); FinanceFlow alone holds the import history and the planning data. **Measures (S-7.x, ADR-0012):** monthly dump on the Mac mini + one before every upgrade, latest kept; warning in the app if the dump is > 35 days old or the last run failed; no cloud; documented manual restore, once a year tested; usable again within one evening. | WP-15, WP-51 |
 | QA-8  | **Security** | Network exposure (LAN/VPN only) for the MVP; login and session handling from P2 (FR-X-1). | WP-14 |
 | QA-9  | **Performance** | Reports stay fast: **p95 < 300 ms server time** on the reference machine with 10× today's data (~150k bookings) (S-9.1). | WP-03 / WP-25 |
 | QA-10 | **Maintainability** | I'm a solo maintainer with limited evenings. Simple to run, simple to upgrade. | WP-11 / WP-12 |

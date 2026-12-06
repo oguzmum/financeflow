@@ -83,6 +83,7 @@ Plan and decisions: [PLAN-2026-12](PLAN-2026-12-mac-mini-and-monthly-import.md).
 | WP                                  | Title                           | Owner | Phase | Depends on          | Status |
 | ----------------------------------- | ------------------------------- | ----- | ----- | ------------------- | ------ |
 | [WP-50](WP-50-mac-mini.md) | Run on the Mac mini | `claude` | 7 | — | in progress |
+| [WP-51](WP-51-mac-mini-backups.md) | Simple backups on the Mac mini | `claude` | 7 | WP-50 | in progress |
 
 ## Backlog after the MVP (to be broken into packages later)
 

@@ -1,6 +1,6 @@
 # ADR-0007: Backup & restore
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0012](0012-backup-on-the-mac-mini.md) (2026-12-06, WP-51: Mac mini, monthly dump, no sidecar, no MacBook pull)
 - **Date:** 2026-11-10
 - **Related:** QA-7 (top 1), QA-14, C-1, C-4, S-7.1, S-7.2, S-7.3, S-14.1, ADR-0005, ADR-0006, [c4-container.md](../diagrams/c4-container.md), WP-15, WP-32, WP-33
 

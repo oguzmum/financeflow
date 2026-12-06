@@ -78,11 +78,11 @@ paths:
     get:
       tags: [system]
       operationId: getBackupStatus
-      summary: State of the backups, for the warning banner (ADR-0007 §5)
+      summary: State of the monthly dump, for the warning banner (ADR-0012 §4)
       description: |
-        Read from the backup sidecar's status file and the MacBook's marker in the dump directory. `warnings` is empty
-        when everything is fine; otherwise each entry is a German sentence for the banner. `state` is `off` when the app
-        runs without a dump directory (development).
+        Read from the status file that the host's dump script writes into the dump folder. `warnings` is empty when
+        everything is fine; otherwise each entry is a German sentence for the banner (last dump older than 35 days, or
+        the last run failed). `state` is `off` when the app runs without a dump folder (development).
       responses:
         "200":
           description: OK
@@ -2489,24 +2489,20 @@ components:
           type: array
           items:
             type: string
-          example: ["Die Kopie auf dem MacBook ist älter als 3 Tage."]
-        lastVerifiedAt:
-          description: When the newest dump that passed the restore check was made
+          example: ["Die letzte Sicherung ist vom 01.10.2026, 12:00 Uhr, also älter als 35 Tage."]
+        lastDumpAt:
+          description: When the newest dump was made
           type: string
           format: date-time
-        lastVerifiedFile:
+        lastDumpFile:
           type: string
-          example: daily-20261117-023000.dump
+          example: financeflow-20261206-120000.dump
         lastRunAt:
-          description: End of the last backup run, successful or not
+          description: End of the last dump run, successful or not
           type: string
           format: date-time
         lastRunOk:
           type: boolean
-        offsiteCopyAt:
-          description: When the MacBook last stored a verified copy
-          type: string
-          format: date-time
 
     # --- shared ----------------------------------------------------------------------------------------------------
 

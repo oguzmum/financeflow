@@ -698,7 +698,7 @@
   }
 }
 
-/* ---------- Backup warning (WP-32, ADR-0007 §5) ---------- */
+/* ---------- Backup warning (WP-32, slimmed in WP-51: ADR-0012 §4) ---------- */
 .app-backup-banner {
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--danger);
