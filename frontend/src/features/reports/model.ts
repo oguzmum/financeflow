@@ -89,6 +89,10 @@ export type CellRef = {
   until?: string;
   /** The planned wishlist row (WP-48): its drill-down lists the counted wishes instead of bookings. */
   planned?: boolean;
+  /** A value of a period (WP-54): the bookings of these years up to today; `year` narrows to one of them. */
+  period?: { from: number; to: number };
+  /** With `period`: one year of it, absent for the whole period. */
+  year?: number;
 };
 
 export type LineType = "group" | "main" | "sub" | "planned" | "total";
@@ -210,7 +214,7 @@ export function foldableMains(report: YearReport): number[] {
   return report.groups.flatMap((group) => group.mains.filter(hasSubRows).map((main) => main.id));
 }
 
-/** The query of the drill-down request for a cell. */
+/** The query of the drill-down request for a cell of a year. */
 export function cellQuery(cell: CellRef) {
   return {
     month: cell.month,
@@ -230,6 +234,7 @@ export function cellKey(cell: CellRef | undefined): string {
     cell.mainCategoryId ?? "",
     cell.categoryId ?? "",
     ...(cell.until ? [cell.until] : []),
+    ...(cell.period ? [`${cell.period.from}-${cell.period.to}`, cell.year ?? "all"] : []),
   ].join(":");
   // The planned row shares its category ID with the category's own row
   return cell.planned ? `p:${key}` : key;

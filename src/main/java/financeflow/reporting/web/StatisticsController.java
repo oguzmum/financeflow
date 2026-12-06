@@ -2,6 +2,8 @@ package financeflow.reporting.web;
 
 import financeflow.reporting.CostType;
 import financeflow.reporting.InvalidStatisticsRequest;
+import financeflow.reporting.Period;
+import financeflow.reporting.PeriodStatistics;
 import financeflow.reporting.ReportKind;
 import financeflow.reporting.SavingsRateYear;
 import financeflow.reporting.Scope;
@@ -20,6 +22,7 @@ import generated.financeflow.api.model.KeyFigure;
 import generated.financeflow.api.model.KeyFigures;
 import generated.financeflow.api.model.MainShare;
 import generated.financeflow.api.model.MonthlyComparison;
+import generated.financeflow.api.model.PeriodFigure;
 import generated.financeflow.api.model.Shares;
 import generated.financeflow.api.model.TrendMonth;
 import generated.financeflow.api.model.TrendSummary;
@@ -70,17 +73,7 @@ class StatisticsController implements StatisticsApi {
                         .map(t -> new ComparisonCostType(costType(t.costType()), values(t.values())))
                         .toList(),
                 values(c.total()));
-        YearStatistics.Shares s = y.shares();
-        Shares shares = new Shares(
-                s.total().cents(),
-                s.mains().stream()
-                        .map(m -> new MainShare(m.id(), m.name(), m.amount().cents(), number(m.percent()))
-                                .costType(costType(m.costType())))
-                        .toList(),
-                s.costTypes().stream()
-                        .map(t -> new CostTypeShare(
-                                costType(t.costType()), t.amount().cents(), number(t.percent())))
-                        .toList());
+        Shares shares = shares(y.shares());
         return new generated.financeflow.api.model.YearStatistics(
                 y.year(),
                 kind,
@@ -119,6 +112,46 @@ class StatisticsController implements StatisticsApi {
                                 .map(y -> new TrendYear(y.year(), y.sum().cents(), y.current()))
                                 .toList())
                 .categoryId(t.categoryId());
+    }
+
+    @Override
+    public generated.financeflow.api.model.PeriodStatistics getPeriodStatistics(
+            generated.financeflow.api.model.Scope scope, Integer from, Integer to) {
+        PeriodStatistics p = answer(() -> statistics.period(scope(scope), new Period(from, to)));
+        return new generated.financeflow.api.model.PeriodStatistics(
+                        p.period().from(),
+                        p.period().to(),
+                        scope,
+                        p.cutoff(),
+                        p.current(),
+                        p.months(),
+                        figure(p.income()),
+                        figure(p.expense()),
+                        figure(p.fixed()),
+                        figure(p.variable()),
+                        p.years().stream()
+                                .map(StatisticsController::savingsRate)
+                                .toList(),
+                        shares(p.expenseShares()),
+                        shares(p.incomeShares()))
+                .savingsRate(number(p.savingsRate()));
+    }
+
+    private static PeriodFigure figure(PeriodStatistics.Figure f) {
+        return new PeriodFigure(f.sum().cents()).average(cents(f.average())).yearAverage(cents(f.yearAverage()));
+    }
+
+    private static Shares shares(YearStatistics.Shares s) {
+        return new Shares(
+                s.total().cents(),
+                s.mains().stream()
+                        .map(m -> new MainShare(m.id(), m.name(), m.amount().cents(), number(m.percent()))
+                                .costType(costType(m.costType())))
+                        .toList(),
+                s.costTypes().stream()
+                        .map(t -> new CostTypeShare(
+                                costType(t.costType()), t.amount().cents(), number(t.percent())))
+                        .toList());
     }
 
     @Override

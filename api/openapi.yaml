@@ -719,6 +719,70 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
 
+  /reports/{reportKind}/period:
+    parameters:
+      - $ref: "#/components/parameters/ReportKind"
+      - $ref: "#/components/parameters/Scope"
+      - $ref: "#/components/parameters/PeriodFrom"
+      - $ref: "#/components/parameters/PeriodTo"
+    get:
+      tags: [reports]
+      operationId: getPeriodReport
+      summary: Income or expenses of a range of whole years, one column per year (WP-54)
+      description: |
+        The tree of the year matrix (same rows, subtotals, cost types and visibility rules) with one sum per year of
+        the period and the period sum. Bookings dated after today (`Europe/Berlin`) don't count (`cutoff`); the
+        planned wishlist line is never part of a period. `400` for `from > to` or more than 100 years.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PeriodReport"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /reports/{reportKind}/period/bookings:
+    parameters:
+      - $ref: "#/components/parameters/ReportKind"
+      - $ref: "#/components/parameters/Scope"
+      - $ref: "#/components/parameters/PeriodFrom"
+      - $ref: "#/components/parameters/PeriodTo"
+    get:
+      tags: [reports]
+      operationId: getPeriodCellBookings
+      summary: The bookings behind one value of a period, oldest first (WP-54)
+      description: |
+        Without filters: the period total up to today. `year` narrows to one year of the period. At most one of
+        `costType`, `mainCategoryId` and `categoryId` selects the row, as in `/reports/{reportKind}/{year}/bookings`.
+        The amounts always add up to the shown value. `400` for a year outside the period.
+      parameters:
+        - name: year
+          in: query
+          schema: { type: integer, format: int32, minimum: 1900, maximum: 9999 }
+        - name: costType
+          in: query
+          schema:
+            $ref: "#/components/schemas/CostType"
+        - name: mainCategoryId
+          in: query
+          schema: { type: integer, format: int64 }
+        - name: categoryId
+          in: query
+          schema: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Booking"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
   # --- statistics ------------------------------------------------------------------------------------------------------
 
   /statistics/year:
@@ -809,6 +873,30 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/SavingsRateYear"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /statistics/period:
+    get:
+      tags: [statistics]
+      operationId: getPeriodStatistics
+      summary: Key figures, year totals and shares of a range of whole years, both kinds (WP-54)
+      description: |
+        Same base rules as `/statistics/year`; bookings dated after today don't count. Ø per month = sum of the full
+        months ÷ `months` (the running month is in the sums, not in the Ø; the scope's first month counts from its
+        first booking); Ø per year = Ø per month × 12. `years` has one row per year of the period up to the current
+        year, oldest first. `400` for `from > to` or more than 100 years.
+      parameters:
+        - $ref: "#/components/parameters/Scope"
+        - $ref: "#/components/parameters/PeriodFrom"
+        - $ref: "#/components/parameters/PeriodTo"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PeriodStatistics"
         "400":
           $ref: "#/components/responses/BadRequest"
 
@@ -2522,6 +2610,18 @@ components:
       in: path
       required: true
       schema: { type: integer, format: int32, minimum: 1900, maximum: 9999 }
+    PeriodFrom:
+      name: from
+      in: query
+      required: true
+      description: First year of the period
+      schema: { type: integer, format: int32, minimum: 1900, maximum: 9999 }
+    PeriodTo:
+      name: to
+      in: query
+      required: true
+      description: Last year of the period (included)
+      schema: { type: integer, format: int32, minimum: 1900, maximum: 9999 }
     Scope:
       name: scope
       in: query
@@ -3128,6 +3228,83 @@ components:
         amounts:
           $ref: "#/components/schemas/Amounts"
 
+    YearAmounts:
+      description: One row of a period report; signed sums in cents
+      type: object
+      required: [years, sum]
+      properties:
+        years:
+          description: One per year of the period, in the order of `PeriodReport.years`
+          type: array
+          items:
+            $ref: "#/components/schemas/Cents"
+        sum:
+          $ref: "#/components/schemas/Cents"
+    PeriodReport:
+      type: object
+      required: [from, to, kind, scope, cutoff, years, groups, total]
+      properties:
+        from: { type: integer, format: int32 }
+        to: { type: integer, format: int32 }
+        kind:
+          $ref: "#/components/schemas/ReportKind"
+        scope:
+          $ref: "#/components/schemas/Scope"
+        cutoff:
+          description: The last day that counts (today, or 31 December of `to`)
+          type: string
+          format: date
+        years:
+          description: The columns, oldest first
+          type: array
+          items: { type: integer, format: int32 }
+        groups:
+          description: "Expenses: `fixed`, then `variable` (empty groups left out). Income: one group without `costType`."
+          type: array
+          items:
+            $ref: "#/components/schemas/PeriodGroup"
+        total:
+          $ref: "#/components/schemas/YearAmounts"
+    PeriodGroup:
+      type: object
+      required: [mains, subtotal]
+      properties:
+        costType:
+          $ref: "#/components/schemas/CostType"
+        mains:
+          type: array
+          items:
+            $ref: "#/components/schemas/PeriodMainCategory"
+        subtotal:
+          $ref: "#/components/schemas/YearAmounts"
+    PeriodMainCategory:
+      type: object
+      required: [id, name, archived, rows, subtotal]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        archived: { type: boolean }
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/PeriodRow"
+        subtotal:
+          $ref: "#/components/schemas/YearAmounts"
+    PeriodRow:
+      type: object
+      required: [categoryId, archived, amounts]
+      properties:
+        categoryId:
+          description: The subcategory, or the main category for "(ohne Unterkategorie)"
+          type: integer
+          format: int64
+        name:
+          description: Absent for the "(ohne Unterkategorie)" row
+          type: string
+        archived: { type: boolean }
+        amounts:
+          $ref: "#/components/schemas/YearAmounts"
+
     # --- statistics ------------------------------------------------------------------------------------------------
 
     Percent:
@@ -3412,6 +3589,61 @@ components:
           format: double
         current:
           type: boolean
+
+    PeriodStatistics:
+      type: object
+      required:
+        [from, to, scope, cutoff, current, months, income, expense, fixed, variable, years, expenseShares, incomeShares]
+      properties:
+        from: { type: integer, format: int32 }
+        to: { type: integer, format: int32 }
+        scope:
+          $ref: "#/components/schemas/Scope"
+        cutoff:
+          description: The last day that counts (today, or 31 December of `to`)
+          type: string
+          format: date
+        current:
+          description: The period contains the current year
+          type: boolean
+        months:
+          description: The Ø basis, full months of the period with data
+          type: integer
+          format: int32
+          example: 94
+        income:
+          $ref: "#/components/schemas/PeriodFigure"
+        expense:
+          $ref: "#/components/schemas/PeriodFigure"
+        fixed:
+          $ref: "#/components/schemas/PeriodFigure"
+        variable:
+          $ref: "#/components/schemas/PeriodFigure"
+        savingsRate:
+          description: (income − expenses) ÷ income over the period in percent; absent when income is not positive
+          type: number
+          format: double
+        years:
+          description: One row per year of the period up to the current year, oldest first
+          type: array
+          items:
+            $ref: "#/components/schemas/SavingsRateYear"
+        expenseShares:
+          $ref: "#/components/schemas/Shares"
+        incomeShares:
+          $ref: "#/components/schemas/Shares"
+    PeriodFigure:
+      type: object
+      required: [sum]
+      properties:
+        sum:
+          $ref: "#/components/schemas/Cents"
+        average:
+          description: Ø per month over the full months; absent without one
+          $ref: "#/components/schemas/Cents"
+        yearAverage:
+          description: Ø per month × 12
+          $ref: "#/components/schemas/Cents"
 
     # --- export ----------------------------------------------------------------------------------------------------
 

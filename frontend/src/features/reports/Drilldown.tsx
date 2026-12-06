@@ -65,7 +65,15 @@ export function Drilldown({ kind, year, scope, cell, planned, onClose }: Props) 
 }
 
 function contextLine(kind: ReportKind, year: number, scope: Scope, cell: CellRef): string {
-  const whole = cell.month ? `${monthName(cell.month)} ${year}` : `Jahr ${year}`;
+  const whole = cell.period
+    ? cell.year !== undefined
+      ? `Jahr ${cell.year}`
+      : cell.period.from === cell.period.to
+        ? `Jahr ${cell.period.from}`
+        : `${cell.period.from}–${cell.period.to}`
+    : cell.month
+      ? `${monthName(cell.month)} ${year}`
+      : `Jahr ${year}`;
   const period = cell.until ? `${whole} bis ${formatDate(cell.until)}` : whole;
   const group = cell.group && !cell.costType ? COST_TYPE_LABEL[cell.group] : REPORT_TITLE[kind];
   return [period, SCOPE_LABEL[scope], group].join(" · ");

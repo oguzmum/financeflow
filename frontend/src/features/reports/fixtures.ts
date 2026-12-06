@@ -1,4 +1,5 @@
 import type { Amounts, YearReport } from "./model";
+import type { PeriodReport, PeriodStatistics, YearAmounts } from "./period";
 
 /** Month values (January first, missing months 0) with their year sum. */
 export function amounts(...months: number[]): Amounts {
@@ -147,3 +148,87 @@ export function withPlanned(month = 3): YearReport {
     },
   };
 }
+
+// --- periods (WP-54) --------------------------------------------------------------------------------------------------
+
+/** Year values (oldest first) with their sum. */
+export function yearAmounts(...years: number[]): YearAmounts {
+  return { years, sum: years.reduce((sum, value) => sum + value, 0) };
+}
+
+/** Expenses 2025–2026, private: Wohnen (fixed) and Lebensmittel (variable) with Supermarkt and a direct row. */
+export const PERIOD_EXPENSES: PeriodReport = {
+  from: 2025,
+  to: 2026,
+  kind: "expense",
+  scope: "private",
+  cutoff: "2026-11-18",
+  years: [2025, 2026],
+  groups: [
+    {
+      costType: "fixed",
+      mains: [
+        {
+          id: 20,
+          name: "Wohnen",
+          archived: false,
+          rows: [{ categoryId: 20, archived: false, amounts: yearAmounts(900000, 960000) }],
+          subtotal: yearAmounts(900000, 960000),
+        },
+      ],
+      subtotal: yearAmounts(900000, 960000),
+    },
+    {
+      costType: "variable",
+      mains: [
+        {
+          id: 30,
+          name: "Lebensmittel",
+          archived: false,
+          rows: [
+            { categoryId: 30, archived: false, amounts: yearAmounts(1000, 0) },
+            {
+              categoryId: 31,
+              name: "Supermarkt",
+              archived: false,
+              amounts: yearAmounts(300000, 280000),
+            },
+          ],
+          subtotal: yearAmounts(301000, 280000),
+        },
+      ],
+      subtotal: yearAmounts(301000, 280000),
+    },
+  ],
+  total: yearAmounts(1201000, 1240000),
+};
+
+export const PERIOD_STATISTICS: PeriodStatistics = {
+  from: 2025,
+  to: 2026,
+  scope: "private",
+  cutoff: "2026-11-18",
+  current: true,
+  months: 22,
+  income: { sum: 6000000, average: 260000, yearAverage: 3120000 },
+  expense: { sum: 2441000, average: 105000, yearAverage: 1260000 },
+  fixed: { sum: 1860000, average: 80000, yearAverage: 960000 },
+  variable: { sum: 581000, average: 25000, yearAverage: 300000 },
+  savingsRate: 59.3,
+  years: [
+    { year: 2025, income: 3000000, expense: 1201000, result: 1799000, rate: 60, current: false },
+    { year: 2026, income: 3000000, expense: 1240000, result: 1760000, rate: 58.7, current: true },
+  ],
+  expenseShares: {
+    total: 2441000,
+    mains: [
+      { id: 20, name: "Wohnen", costType: "fixed", amount: 1860000, percent: 76.2 },
+      { id: 30, name: "Lebensmittel", costType: "variable", amount: 581000, percent: 23.8 },
+    ],
+    costTypes: [
+      { costType: "fixed", amount: 1860000, percent: 76.2 },
+      { costType: "variable", amount: 581000, percent: 23.8 },
+    ],
+  },
+  incomeShares: { total: 6000000, mains: [], costTypes: [] },
+};

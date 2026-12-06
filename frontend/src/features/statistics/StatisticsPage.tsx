@@ -36,7 +36,17 @@ import {
   REPORT_TITLE,
   type ReportKind,
 } from "../reports/model";
-import { useReportParams } from "../reports/useReports";
+import {
+  type Period,
+  type PeriodLine,
+  type PeriodReport,
+  type PeriodStatistics,
+  monthBasis,
+  periodCell,
+  periodLabel,
+  periodLines,
+} from "../reports/period";
+import { usePeriodReport, usePeriodStatistics, useReportParams } from "../reports/useReports";
 import { existingChoice } from "../categories/restructuring";
 import { TrendBars, YearLines } from "./charts";
 import {
@@ -73,11 +83,11 @@ type Target = { year: number; cell: CellRef };
  * all computed from the bookings. Every amount that stands for a (category, period) opens the WP-31 drill-down.
  */
 export function StatisticsPage() {
-  const { scope, year, years, update } = useReportParams();
+  const { scope, year, period, years, update } = useReportParams();
   const [params, setParams] = useSearchParams();
   const kind = parseKind(params.get("art"));
   const hasData = (years.data?.length ?? 0) > 0;
-  const stats = useYearStatistics(kind, scope, hasData ? year : undefined);
+  const stats = useYearStatistics(kind, scope, hasData && !period ? year : undefined);
   const [target, setTarget] = useState<Target>();
 
   const setKind = (next: ReportKind) => {
@@ -104,7 +114,13 @@ export function StatisticsPage() {
             onChange={setKind}
           />
           {year !== undefined && years.data && (
-            <ReportControls year={year} years={years.data} scope={scope} onChange={update} />
+            <ReportControls
+              year={year}
+              years={years.data}
+              scope={scope}
+              period={period}
+              onChange={update}
+            />
           )}
         </>
       }
@@ -128,6 +144,19 @@ export function StatisticsPage() {
       </>
     );
   }
+  if (period) {
+    return (
+      <>
+        {header}
+        <PeriodView
+          key={`${kind}-${scope}-${period.from}-${period.to}`}
+          kind={kind}
+          scope={scope}
+          period={period}
+        />
+      </>
+    );
+  }
   if (!stats.data || year === undefined) {
     return (
       <>
@@ -143,7 +172,23 @@ export function StatisticsPage() {
       {header}
       <KeyFigures stats={data} />
       <Comparison key={`${kind}-${scope}-${year}`} stats={data} onCell={setTarget} />
-      <Shares stats={data} onCell={setTarget} />
+      <Shares
+        shares={data.shares}
+        kind={kind}
+        period={yearLabel(data)}
+        short={String(data.year)}
+        onShare={(share) =>
+          setTarget({
+            year: data.year,
+            cell: {
+              mainCategoryId: share.id,
+              label: share.name,
+              group: share.costType,
+              until: data.current ? data.cutoff : undefined,
+            },
+          })
+        }
+      />
       <Trend key={`${kind}-${scope}`} kind={kind} scope={scope} onCell={setTarget} />
       <SavingsRates scope={scope} />
       <p className="text-small ff-muted app-footnote">
@@ -230,6 +275,309 @@ function CellButton({
     >
       <Amount value={cents(value)} />
     </button>
+  );
+}
+
+// --- a period (WP-54) -------------------------------------------------------------------------------------------------
+
+/**
+ * Statistics of a period: key figures over its full months, the years compared per category, shares, the trend and
+ * the year totals with a row over the whole period (Q24, F5).
+ */
+function PeriodView({ kind, scope, period }: { kind: ReportKind; scope: Scope; period: Period }) {
+  const stats = usePeriodStatistics(period, scope);
+  const report = usePeriodReport(kind, period, scope);
+  const [target, setTarget] = useState<Target>();
+  const failed = stats.error ?? report.error;
+  if (failed) {
+    return <ErrorState title="Statistik nicht geladen">{errorMessage(failed)}</ErrorState>;
+  }
+  if (!stats.data || !report.data) return <LoadingState />;
+  const label = periodLabel(period);
+  const shares = kind === "expense" ? stats.data.expenseShares : stats.data.incomeShares;
+  return (
+    <>
+      <PeriodKeyFigures stats={stats.data} kind={kind} label={label} />
+      <YearsByCategory report={report.data} period={period} onCell={setTarget} />
+      <Shares
+        shares={shares}
+        kind={kind}
+        period={label}
+        onShare={(share) =>
+          setTarget({
+            year: period.to,
+            cell: periodCell(
+              { cell: { mainCategoryId: share.id, label: share.name, group: share.costType } },
+              period,
+            ),
+          })
+        }
+      />
+      <Trend key={`${kind}-${scope}`} kind={kind} scope={scope} onCell={setTarget} />
+      <PeriodRates stats={stats.data} label={label} />
+      <p className="text-small ff-muted app-footnote">
+        Berechnet aus den Buchungen. Umbuchungen und Saldokorrekturen zählen nicht, Buchungen nach
+        heute auch nicht.
+      </p>
+      <Drilldown
+        kind={kind}
+        year={target?.year ?? period.to}
+        scope={scope}
+        cell={target?.cell}
+        onClose={() => setTarget(undefined)}
+      />
+    </>
+  );
+}
+
+function PeriodKeyFigures({
+  stats,
+  kind,
+  label,
+}: {
+  stats: PeriodStatistics;
+  kind: ReportKind;
+  label: string;
+}) {
+  const basis = monthBasis(stats.months);
+  const own = kind === "expense" ? stats.expense : stats.income;
+  return (
+    <section className="ff-card app-stat-figures" aria-label="Kennzahlen">
+      <Figure label={`Ø Ausgaben / Monat ${label}`}>
+        {stats.expense.average === undefined ? (
+          "–"
+        ) : (
+          <Amount value={cents(stats.expense.average)} />
+        )}
+        {basis}
+      </Figure>
+      <Figure label={`Ø Einnahmen / Monat ${label}`}>
+        {stats.income.average === undefined ? "–" : <Amount value={cents(stats.income.average)} />}
+        {basis}
+      </Figure>
+      <Figure label={`${rateLabel(stats.scope)} ${label}`}>
+        {stats.savingsRate === undefined ? "–" : formatPercent(stats.savingsRate)}
+        <>
+          <Amount value={cents(stats.income.sum - stats.expense.sum)} plus /> übrig
+        </>
+      </Figure>
+      <Figure label={`${REPORT_TITLE[kind]} ${label}`}>
+        <Amount value={cents(own.sum)} />
+        {own.yearAverage === undefined ? (
+          stats.current ? (
+            `bis ${dayMonth(stats.cutoff)}`
+          ) : (
+            ""
+          )
+        ) : (
+          <>
+            Ø <Amount value={cents(own.yearAverage)} /> / Jahr
+            {stats.current && ` · bis ${dayMonth(stats.cutoff)}`}
+          </>
+        )}
+      </Figure>
+    </section>
+  );
+}
+
+/** Rows = categories, columns = the years of the period and its sum (F5); every amount opens its bookings. */
+function YearsByCategory({
+  report,
+  period,
+  onCell,
+}: {
+  report: PeriodReport;
+  period: Period;
+  onCell: (t: Target) => void;
+}) {
+  const wide = useMediaQuery("(min-width: 900px)");
+  const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
+  const title = REPORT_TITLE[report.kind];
+  const label = periodLabel(period);
+  const lines = periodLines(report, open);
+  const toggle = (id: number) =>
+    setOpen((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const drill = (line: PeriodLine, year?: number) =>
+    onCell({ year: year ?? period.to, cell: periodCell(line, period, year) });
+  const current = new Date().getFullYear();
+
+  return (
+    <Card className="app-stat-card" title="Jahre im Vergleich" meta={`${title} je Kategorie`}>
+      {wide ? (
+        <div className="ff-table-wrap">
+          <table className="ff-table app-stat-table app-stat-years-table">
+            <caption className="app-visually-hidden">
+              {title} {label} nach Kategorie und Jahr
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Kategorie</th>
+                {report.years.map((year) => (
+                  <th key={year} scope="col" className="num">
+                    {year}
+                    {year === current && " *"}
+                  </th>
+                ))}
+                <th scope="col" className="num">
+                  Summe
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map((line) => (
+                <tr key={line.key} className={`app-stat-row--${line.type}`}>
+                  <th scope="row" className="app-th-plain">
+                    <PeriodLabel line={line} onToggle={toggle} />
+                  </th>
+                  {report.years.map((year, index) => (
+                    <td key={year} className="num">
+                      <CellButton
+                        value={line.amounts.years[index] ?? 0}
+                        label={`${line.cell.label}, ${year}`}
+                        onClick={() => drill(line, year)}
+                      />
+                    </td>
+                  ))}
+                  <td className="num text-body-strong">
+                    <CellButton
+                      value={line.amounts.sum}
+                      label={`${line.cell.label}, ${label}`}
+                      onClick={() => drill(line)}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <ul className="ff-rows app-rows" aria-label={`${title} ${label} nach Kategorie`}>
+          <li className="ff-rows__day">
+            <span>Kategorie</span>
+            <span>Summe</span>
+          </li>
+          {lines
+            .filter((line) => line.amounts.sum !== 0)
+            .map((line) => (
+              <li key={line.key}>
+                <button
+                  type="button"
+                  className={`app-mrow app-stat-mrow app-stat-mrow--${line.type}`}
+                  aria-expanded={line.open}
+                  onClick={() =>
+                    line.open !== undefined && line.cell.mainCategoryId !== undefined
+                      ? toggle(line.cell.mainCategoryId)
+                      : drill(line)
+                  }
+                >
+                  <span className="app-mrow__label">{line.label}</span>
+                  <Amount value={cents(line.amounts.sum)} />
+                  <span className="app-mrow__chev" aria-hidden="true">
+                    {line.open === undefined ? "›" : line.open ? "▾" : "▸"}
+                  </span>
+                </button>
+              </li>
+            ))}
+        </ul>
+      )}
+      <p className="text-small ff-muted app-footnote">
+        {report.years.includes(current) && `* ${current} bis ${dayMonth(report.cutoff)}. `}
+        {wide
+          ? "Jeder Betrag öffnet die Buchungen dahinter."
+          : "Ein Betrag öffnet die Buchungen dahinter; die Jahre einzeln zeigt die breite Ansicht."}
+      </p>
+    </Card>
+  );
+}
+
+function PeriodLabel({ line, onToggle }: { line: PeriodLine; onToggle: (id: number) => void }) {
+  const archived = line.archived && <Tag>archiviert</Tag>;
+  if (line.type === "main" && line.open !== undefined && line.cell.mainCategoryId !== undefined) {
+    const id = line.cell.mainCategoryId;
+    return (
+      <span className="app-mx__label">
+        <button
+          type="button"
+          className="app-mx__toggle"
+          aria-expanded={line.open}
+          onClick={() => onToggle(id)}
+        >
+          <Icon name="chevron" className={line.open ? "is-open" : undefined} />
+          {line.label}
+        </button>
+        {archived}
+      </span>
+    );
+  }
+  return (
+    <span className={`app-mx__label app-stat-label--${line.type}`}>
+      <span className="app-mx__text">{line.label}</span>
+      {archived}
+    </span>
+  );
+}
+
+/** Income, expenses, result and rate per year of the period, newest first, and over the whole period. */
+function PeriodRates({ stats, label }: { stats: PeriodStatistics; label: string }) {
+  const rate = rateLabel(stats.scope);
+  return (
+    <Card className="app-stat-card" title={`${rate} je Jahr`} meta={label}>
+      <div className="ff-table-wrap">
+        <table className="ff-table">
+          <caption className="app-visually-hidden">
+            {rate} je Jahr {label}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Jahr</th>
+              <th scope="col" className="num">
+                Einnahmen
+              </th>
+              <th scope="col" className="num">
+                Ausgaben
+              </th>
+              <th scope="col" className="num">
+                Übrig
+              </th>
+              <th scope="col" className="num">
+                {rate}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {[...stats.years].reverse().map((row) => (
+              <RateRow key={row.year} row={row} />
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row" className="app-th-plain">
+                <span className="text-body-strong">{label}</span>
+              </th>
+              <td className="num">
+                <Amount value={cents(stats.income.sum)} />
+              </td>
+              <td className="num">
+                <Amount value={cents(stats.expense.sum)} />
+              </td>
+              <td className="num">
+                <Amount value={cents(stats.income.sum - stats.expense.sum)} plus />
+              </td>
+              <td className="num text-body-strong">
+                {stats.savingsRate === undefined ? "–" : formatPercent(stats.savingsRate)}
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <p className="text-small ff-muted app-footnote">
+        {rate} = (Einnahmen − Ausgaben) ÷ Einnahmen, die letzte Zeile über den ganzen Zeitraum.
+      </p>
+    </Card>
   );
 }
 
@@ -524,13 +872,28 @@ function RowLabel({ row, onToggle }: { row: ComparisonLine; onToggle: (id: numbe
 
 // --- shares -----------------------------------------------------------------------------------------------------------
 
-function Shares({ stats, onCell }: { stats: YearStatistics; onCell: (t: Target) => void }) {
+type ShareList = YearStatistics["shares"];
+
+function Shares({
+  shares,
+  kind,
+  period,
+  short = period,
+  onShare,
+}: {
+  shares: ShareList;
+  kind: ReportKind;
+  /** In the title: "2026 bis 18.11." or "Gesamt 2019–2026" */
+  period: string;
+  /** In the list name and the empty text: "2026"; the title's period if absent. */
+  short?: string;
+  onShare: (share: ShareList["mains"][number]) => void;
+}) {
   const [showRest, setShowRest] = useState(false);
-  const { shown, rest, restAmount, restPercent } = foldShares(stats.shares.mains);
-  const total = stats.shares.total;
-  const largest = Math.max(...stats.shares.mains.map((share) => share.percent), 0);
+  const { shown, rest, restAmount, restPercent } = foldShares(shares.mains);
+  const total = shares.total;
+  const largest = Math.max(...shares.mains.map((share) => share.percent), 0);
   const width = (percent: number) => (largest > 0 ? `${(percent / largest) * 100}%` : "0%");
-  const until = stats.current ? stats.cutoff : undefined;
   const color = (costType: CostType | undefined) =>
     costType ? COST_TYPE_COLOR[costType] : "var(--income)";
 
@@ -540,17 +903,7 @@ function Shares({ stats, onCell }: { stats: YearStatistics; onCell: (t: Target) 
         type="button"
         className="app-share__button"
         aria-label={`${share.name}: ${formatPercent(share.percent)}, ${formatAmount(cents(share.amount))}`}
-        onClick={() =>
-          onCell({
-            year: stats.year,
-            cell: {
-              mainCategoryId: share.id,
-              label: share.name,
-              group: share.costType,
-              until,
-            },
-          })
-        }
+        onClick={() => onShare(share)}
       >
         <span className="app-share__label">{share.name}</span>
         <span className="app-share__bar">
@@ -564,35 +917,35 @@ function Shares({ stats, onCell }: { stats: YearStatistics; onCell: (t: Target) 
   return (
     <Card
       className="app-stat-card"
-      title={`Anteile ${yearLabel(stats)}`}
+      title={`Anteile ${period}`}
       meta={<>von {formatAmount(cents(total))}</>}
     >
-      {stats.kind === "expense" && stats.shares.costTypes.length > 0 && total > 0 && (
+      {kind === "expense" && shares.costTypes.length > 0 && total > 0 && (
         <>
           <Meter
-            label={stats.shares.costTypes
+            label={shares.costTypes
               .map((t) => `${COST_TYPE_LABEL[t.costType]} ${formatPercent(t.percent)}`)
               .join(", ")}
-            parts={stats.shares.costTypes.map((t) => ({
+            parts={shares.costTypes.map((t) => ({
               label: COST_TYPE_LABEL[t.costType],
               value: t.amount,
               color: COST_TYPE_COLOR[t.costType],
             }))}
           />
           <Legend
-            items={stats.shares.costTypes.map((t) => ({
+            items={shares.costTypes.map((t) => ({
               label: `${t.costType === "fixed" ? "Fixkosten" : "Variabel"} ${formatPercent(t.percent)}`,
               color: COST_TYPE_COLOR[t.costType],
             }))}
           />
         </>
       )}
-      {stats.shares.mains.length === 0 ? (
+      {shares.mains.length === 0 ? (
         <p className="ff-muted app-card-text">
-          Keine {REPORT_TITLE[stats.kind]} in {stats.year}.
+          Keine {REPORT_TITLE[kind]} in {short}.
         </p>
       ) : (
-        <ul className="app-shares" aria-label={`Anteile ${stats.year}`}>
+        <ul className="app-shares" aria-label={`Anteile ${short}`}>
           {shown.map((share) => bar(share))}
           {rest.length > 0 && (
             <li className="app-share">
@@ -620,7 +973,7 @@ function Shares({ stats, onCell }: { stats: YearStatistics; onCell: (t: Target) 
         </ul>
       )}
       <p className="text-small ff-muted app-footnote">
-        {stats.kind === "expense" ? "Farbe nach Kostenart wie in der Matrix. " : ""}
+        {kind === "expense" ? "Farbe nach Kostenart wie in der Matrix. " : ""}
         Unter 2 % unter „Übrige“. Gerundet, die Summe kann 99,9 oder 100,1 % ergeben.
       </p>
     </Card>

@@ -42,7 +42,9 @@ import {
   periodMains,
   valueIn,
 } from "./model";
-import { plannedApplies, useReportParams, useYearReport } from "./useReports";
+import { PeriodMatrix } from "./PeriodMatrix";
+import { periodLabel, periodTitle } from "./period";
+import { plannedApplies, usePeriodReport, useReportParams, useYearReport } from "./useReports";
 
 const ROUTE: Record<ReportKind, string> = { expense: ROUTES.expenses, income: ROUTES.income };
 
@@ -51,8 +53,9 @@ const ROUTE: Record<ReportKind, string> = { expense: ROUTES.expenses, income: RO
  * phones. Every non-empty cell opens the drill-down (FR-IE-4). Private and business stay apart (FR-ACC-5/6).
  */
 export function ReportPage({ kind }: { kind: ReportKind }) {
-  const { scope, year, years, planned, update, search } = useReportParams();
-  const report = useYearReport(kind, year, scope, planned);
+  const { scope, year, period, years, planned, update, search } = useReportParams();
+  const report = useYearReport(kind, period ? undefined : year, scope, planned);
+  const periodReport = usePeriodReport(kind, period, scope);
   const wide = useMediaQuery("(min-width: 900px)");
   const navigate = useNavigate();
   const [cell, setCell] = useState<CellRef>();
@@ -60,12 +63,22 @@ export function ReportPage({ kind }: { kind: ReportKind }) {
 
   const header = (
     <PageHeader
-      title={year === undefined ? title : `${title} ${year}`}
-      context={wide ? `${SCOPE_LABEL[scope]} · Jahresmatrix` : SCOPE_LABEL[scope]}
+      title={period ? periodTitle(kind, period) : year === undefined ? title : `${title} ${year}`}
+      context={
+        wide
+          ? `${SCOPE_LABEL[scope]} · ${period ? "Summe je Kategorie" : "Jahresmatrix"}`
+          : SCOPE_LABEL[scope]
+      }
       actions={
         year !== undefined &&
         years.data && (
-          <ReportControls year={year} years={years.data} scope={scope} onChange={update} />
+          <ReportControls
+            year={year}
+            years={years.data}
+            scope={scope}
+            period={period}
+            onChange={update}
+          />
         )
       }
     />
@@ -83,6 +96,41 @@ export function ReportPage({ kind }: { kind: ReportKind }) {
       onChange={(next) => navigate(`${ROUTE[next]}${search}`)}
     />
   );
+
+  if (period) {
+    const failedPeriod = years.error ?? periodReport.error;
+    return (
+      <>
+        {header}
+        {kindSwitch}
+        {failedPeriod ? (
+          <ErrorState title={`${title} nicht geladen`}>{errorMessage(failedPeriod)}</ErrorState>
+        ) : !periodReport.data ? (
+          <LoadingState />
+        ) : (
+          <PeriodMatrix
+            key={`${period.from}-${period.to}-${scope}`}
+            report={periodReport.data}
+            period={period}
+            wide={wide}
+            selected={cell}
+            onCell={setCell}
+          />
+        )}
+        <p className="text-small ff-muted app-footnote">
+          Summe {periodLabel(period)} bis heute. Archivierte Kategorien erscheinen, solange sie im
+          Zeitraum Buchungen haben. Umbuchungen und Saldokorrekturen sind nicht enthalten.
+        </p>
+        <Drilldown
+          kind={kind}
+          year={period.to}
+          scope={scope}
+          cell={cell}
+          onClose={() => setCell(undefined)}
+        />
+      </>
+    );
+  }
 
   const failed = years.error ?? report.error;
   if (failed || !report.data || year === undefined) {

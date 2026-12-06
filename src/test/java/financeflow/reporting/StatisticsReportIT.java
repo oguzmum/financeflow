@@ -348,6 +348,117 @@ class StatisticsReportIT {
             assertThat(statistics.savingsRates(PRIVATE)).isEmpty();
         }
 
+        @Test
+        void periodHasOneColumnPerYearUpToToday() {
+            PeriodReport p = report.period(EXPENSE, PRIVATE, new Period(2024, 2026));
+
+            assertThat(p.cutoff()).isEqualTo(TODAY);
+            assertThat(p.years()).containsExactly(2024, 2025, 2026);
+            assertThat(p.total().years()).containsExactlyElementsOf(cents(50_000, 176_000, 179_900));
+            assertThat(p.total().sum()).isEqualTo(Money.ofCents(405_900)); // not the 20 November rent
+            PeriodReport.MainCategory w = periodMain(p, "Wohnen");
+            assertThat(w.subtotal().years()).containsExactlyElementsOf(cents(50_000, 160_000, 170_000));
+            PeriodReport.MainCategory e = periodMain(p, "Essen");
+            assertThat(e.rows())
+                    .extracting(PeriodReport.Row::name, r -> r.amounts().sum().cents())
+                    .containsExactly(
+                            org.assertj.core.groups.Tuple.tuple(null, 1_000L),
+                            org.assertj.core.groups.Tuple.tuple("Café", 5_500L));
+            assertThat(periodMain(p, "Alt").archived()).isTrue();
+            assertThat(p.groups())
+                    .extracting(
+                            PeriodReport.Group::costType,
+                            g -> g.subtotal().sum().cents())
+                    .containsExactly(
+                            org.assertj.core.groups.Tuple.tuple(CostType.FIXED, 380_000L),
+                            org.assertj.core.groups.Tuple.tuple(CostType.VARIABLE, 25_900L));
+
+            // archived without bookings in the period: gone; a past period ends on 31 December
+            PeriodReport only2026 = report.period(EXPENSE, PRIVATE, new Period(2026, 2026));
+            assertThat(only2026.groups().stream().flatMap(g -> g.mains().stream()))
+                    .extracting(PeriodReport.MainCategory::name)
+                    .doesNotContain("Alt");
+            assertThat(report.period(EXPENSE, PRIVATE, new Period(2025, 2025)).cutoff())
+                    .isEqualTo(LocalDate.of(2025, 12, 31));
+        }
+
+        @Test
+        void periodDrillDownAddsUpToTheShownValue() {
+            Period period = new Period(2024, 2026);
+            PeriodReport p = report.period(EXPENSE, PRIVATE, period);
+
+            assertThat(sum(report.periodCell(new PeriodCell(EXPENSE, PRIVATE, period, null, null, wohnen, null))))
+                    .isEqualTo(periodMain(p, "Wohnen").subtotal().sum());
+            assertThat(sum(report.periodCell(new PeriodCell(EXPENSE, PRIVATE, period, 2025, null, wohnen, null))))
+                    .isEqualTo(Money.ofCents(160_000));
+            assertThat(sum(report.periodCell(new PeriodCell(EXPENSE, PRIVATE, period, null, null, null, cafe))))
+                    .isEqualTo(Money.ofCents(5_500));
+            assertThat(sum(report.periodCell(
+                            new PeriodCell(EXPENSE, PRIVATE, period, null, CostType.VARIABLE, null, null))))
+                    .isEqualTo(Money.ofCents(25_900));
+            assertThatThrownBy(() -> new PeriodCell(EXPENSE, PRIVATE, period, 2023, null, null, null))
+                    .isInstanceOf(InvalidStatisticsRequest.class);
+            assertThatThrownBy(() -> new Period(2026, 2024)).isInstanceOf(InvalidStatisticsRequest.class);
+        }
+
+        @Test
+        void periodStatisticsAverageOverFullMonthsOnly() {
+            PeriodStatistics s = statistics.period(PRIVATE, new Period(2024, 2026));
+
+            assertThat(s.current()).isTrue();
+            assertThat(s.cutoff()).isEqualTo(TODAY);
+            assertThat(s.months()).isEqualTo(32); // March 2024 to October 2026
+            assertThat(s.expense().sum()).isEqualTo(Money.ofCents(405_900));
+            // November 2026 (90 500) is in the sum, not in the Ø: 315 400 ÷ 32
+            assertThat(s.expense().average()).isEqualTo(Money.ofCents(9_856));
+            assertThat(s.expense().yearAverage()).isEqualTo(Money.ofCents(118_272));
+            assertThat(s.income().sum()).isEqualTo(Money.ofCents(1_310_000));
+            assertThat(s.income().average()).isEqualTo(Money.ofCents(40_938));
+            assertThat(s.fixed().sum()).isEqualTo(Money.ofCents(380_000));
+            assertThat(s.variable().sum()).isEqualTo(Money.ofCents(25_900));
+            assertThat(s.savingsRate()).isEqualTo(pct("69.0"));
+            assertThat(s.years())
+                    .extracting(SavingsRateYear::year, y -> y.expense().cents(), SavingsRateYear::current)
+                    .containsExactly(
+                            org.assertj.core.groups.Tuple.tuple(2024, 50_000L, false),
+                            org.assertj.core.groups.Tuple.tuple(2025, 176_000L, false),
+                            org.assertj.core.groups.Tuple.tuple(2026, 179_900L, true));
+            assertThat(s.expenseShares().mains())
+                    .extracting(MainShare::name, MainShare::percent)
+                    .containsExactly(
+                            org.assertj.core.groups.Tuple.tuple("Wohnen", pct("93.6")),
+                            org.assertj.core.groups.Tuple.tuple("Freizeit", pct("3.4")),
+                            org.assertj.core.groups.Tuple.tuple("Essen", pct("1.6")),
+                            org.assertj.core.groups.Tuple.tuple("Alt", pct("0.7")),
+                            org.assertj.core.groups.Tuple.tuple("Bildung", pct("0.6")));
+            assertThat(s.expenseShares().costTypes())
+                    .extracting(YearStatistics.CostTypeShare::percent)
+                    .containsExactly(pct("93.6"), pct("6.4"));
+            assertThat(s.incomeShares().total()).isEqualTo(Money.ofCents(1_310_000));
+        }
+
+        @Test
+        void periodStatisticsOfAPastRangeAndOfTheOtherScope() {
+            PeriodStatistics past = statistics.period(PRIVATE, new Period(2025, 2025));
+            assertThat(past.current()).isFalse();
+            assertThat(past.months()).isEqualTo(12);
+            assertThat(past.expense().average()).isEqualTo(Money.ofCents(14_667));
+            assertThat(past.expense().sum()).isEqualTo(Money.ofCents(176_000));
+
+            PeriodStatistics business = statistics.period(BUSINESS, new Period(2024, 2026));
+            assertThat(business.months()).isEqualTo(8); // first booking in March 2026, November running
+            assertThat(business.expense().sum()).isEqualTo(Money.ofCents(7_777));
+            assertThat(business.income().sum()).isEqualTo(Money.ofCents(12_345));
+        }
+
+        private PeriodReport.MainCategory periodMain(PeriodReport p, String name) {
+            return p.groups().stream()
+                    .flatMap(g -> g.mains().stream())
+                    .filter(m -> m.name().equals(name))
+                    .findFirst()
+                    .orElseThrow();
+        }
+
         private ComparisonMain main(YearStatistics y, String name) {
             return y.comparison().mains().stream()
                     .filter(m -> m.name().equals(name))
@@ -468,6 +579,63 @@ class StatisticsReportIT {
                                     .subList(t.months().size() - 12, t.months().size()));
                 }
             }
+        }
+
+        @Test
+        void periodAddsUpToTheYearsAndToItsDrillDowns() {
+            Period period = new Period(2023, 2025);
+            int checked = 0;
+            for (ReportKind kind : ReportKind.values()) {
+                for (Scope scope : Scope.values()) {
+                    PeriodReport p = report.period(kind, scope, period);
+                    YearReport[] years = {
+                        report.year(kind, scope, 2023), report.year(kind, scope, 2024), report.year(kind, scope, 2025)
+                    };
+                    for (int i = 0; i < 3; i++) {
+                        assertThat(p.total().years().get(i))
+                                .isEqualTo(years[i].total().year());
+                    }
+                    assertThat(p.total().sum()).isEqualTo(Money.sum(p.total().years()));
+                    for (PeriodReport.Group g : p.groups()) {
+                        assertThat(g.subtotal().sum())
+                                .isEqualTo(Money.sum(g.subtotal().years()));
+                        for (PeriodReport.MainCategory m : g.mains()) {
+                            assertThat(m.subtotal().sum())
+                                    .isEqualTo(Money.sum(m.subtotal().years()));
+                            for (int i = 0; i < 3; i++) {
+                                assertThat(m.subtotal().years().get(i)).isEqualTo(mainOf(years[i], m.id()));
+                            }
+                            assertThat(sum(report.periodCell(
+                                            new PeriodCell(kind, scope, period, null, null, m.id(), null))))
+                                    .isEqualTo(m.subtotal().sum());
+                            for (PeriodReport.Row r : m.rows()) {
+                                assertThat(r.amounts().sum())
+                                        .isEqualTo(Money.sum(r.amounts().years()));
+                                assertThat(r.amounts().years().get(1)).isEqualTo(rowOf(years[1], r.categoryId()));
+                                assertThat(sum(report.periodCell(
+                                                new PeriodCell(kind, scope, period, 2024, null, null, r.categoryId()))))
+                                        .isEqualTo(r.amounts().years().get(1));
+                                checked++;
+                            }
+                        }
+                    }
+                    PeriodStatistics s = statistics.period(scope, period);
+                    YearStatistics.Shares shares = kind == EXPENSE ? s.expenseShares() : s.incomeShares();
+                    assertThat(shares.total()).isEqualTo(p.total().sum());
+                    assertThat(Money.sum(shares.mains().stream()
+                                    .map(MainShare::amount)
+                                    .toList()))
+                            .isEqualTo(shares.total());
+                    PeriodStatistics.Figure figure = kind == EXPENSE ? s.expense() : s.income();
+                    assertThat(figure.sum()).isEqualTo(p.total().sum());
+                    for (int i = 0; i < 3; i++) {
+                        SavingsRateYear y = s.years().get(i);
+                        assertThat(kind == EXPENSE ? y.expense() : y.income())
+                                .isEqualTo(years[i].total().year());
+                    }
+                }
+            }
+            assertThat(checked).isGreaterThan(30);
         }
 
         private Money mainOf(YearReport y, long id) {

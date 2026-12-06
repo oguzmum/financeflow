@@ -14,6 +14,8 @@ import financeflow.reporting.YearReport.PlannedItem;
 import financeflow.reporting.YearReport.Row;
 import java.math.BigDecimal;
 import java.text.Collator;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -26,6 +28,7 @@ import org.jooq.Field;
 import org.jooq.Record9;
 import org.jooq.ResultQuery;
 import org.jooq.impl.DSL;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -53,10 +56,17 @@ public class IncomeExpenseReport {
 
     private final DSLContext dsl;
     private final WishlistService wishlist;
+    private final Clock clock;
 
-    IncomeExpenseReport(DSLContext dsl, WishlistService wishlist) {
+    IncomeExpenseReport(DSLContext dsl, WishlistService wishlist, ObjectProvider<Clock> clock) {
         this.dsl = dsl;
         this.wishlist = wishlist;
+        this.clock = clock.getIfAvailable(Clock::systemUTC);
+    }
+
+    /** Today in {@code Europe/Berlin}: the last day a period counts. */
+    private LocalDate today() {
+        return LocalDate.ofInstant(clock.instant(), StatisticsReport.BERLIN);
     }
 
     /** Every year with income or expenses in this scope, newest first (FR-IE-3). */
@@ -89,11 +99,7 @@ public class IncomeExpenseReport {
      */
     public YearReport year(ReportKind kind, Scope scope, int year, boolean includePlanned) {
         Sums sums = sums(kind, scope, year);
-        List<CategoryRow> tree = dsl.select(
-                        CATEGORY.ID, CATEGORY.NAME, CATEGORY.PARENT_ID, CATEGORY.COST_TYPE, CATEGORY.ARCHIVED)
-                .from(CATEGORY)
-                .where(CATEGORY.KIND.eq(kind.dbValue()))
-                .fetch(r -> new CategoryRow(r.value1(), r.value2(), r.value3(), r.value4(), r.value5()));
+        List<CategoryRow> tree = categoryRows(kind);
         Planned planned =
                 includePlanned && kind == ReportKind.EXPENSE && scope == Scope.PRIVATE ? planned(tree, year) : null;
         if (planned != null) {
@@ -190,14 +196,30 @@ public class IncomeExpenseReport {
         Category c = CATEGORY.as("c");
         Category m = CATEGORY.as("m");
         Condition where = ReportFilter.period(cell.kind(), cell.scope(), cell.year(), cell.month(), cell.until(), c);
-        if (cell.costType() != null) {
-            where = where.and(m.COST_TYPE.eq(cell.costType().dbValue()));
+        return lines(where, cell.costType(), cell.mainCategoryId(), cell.categoryId(), c, m);
+    }
+
+    /** The bookings behind one value of a period (WP-54), oldest first, up to today. */
+    public List<BookingLine> periodCell(PeriodCell cell) {
+        Category c = CATEGORY.as("c");
+        Category m = CATEGORY.as("m");
+        Period period = cell.period();
+        LocalDate from = cell.year() == null ? period.firstDay() : LocalDate.of(cell.year(), 1, 1);
+        LocalDate to = cell.year() == null ? period.end() : LocalDate.of(cell.year() + 1, 1, 1);
+        Condition where = ReportFilter.base(cell.kind(), cell.scope(), from, ReportFilter.earlier(to, today()), c);
+        return lines(where, cell.costType(), cell.mainCategoryId(), cell.categoryId(), c, m);
+    }
+
+    private List<BookingLine> lines(
+            Condition where, CostType costType, Long mainCategoryId, Long categoryId, Category c, Category m) {
+        if (costType != null) {
+            where = where.and(m.COST_TYPE.eq(costType.dbValue()));
         }
-        if (cell.mainCategoryId() != null) {
-            where = where.and(m.ID.eq(cell.mainCategoryId()));
+        if (mainCategoryId != null) {
+            where = where.and(m.ID.eq(mainCategoryId));
         }
-        if (cell.categoryId() != null) {
-            where = where.and(c.ID.eq(cell.categoryId()));
+        if (categoryId != null) {
+            where = where.and(c.ID.eq(categoryId));
         }
         return dsl.select(
                         BOOKING.ID,
@@ -230,6 +252,141 @@ public class IncomeExpenseReport {
                         r.value8(),
                         r.value9(),
                         r.value10()));
+    }
+
+    // --- a period (WP-54) ------------------------------------------------------------------------------------------
+
+    /**
+     * Category × year of a period, up to today. The same tree as {@link #year}: every active category of the kind
+     * (empty rows included), archived ones only with bookings in the period; never the planned wishlist line.
+     */
+    public PeriodReport period(ReportKind kind, Scope scope, Period period) {
+        LocalDate today = today();
+        int columns = period.length();
+        int sumIndex = columns;
+        Map<Long, long[]> categories = new HashMap<>();
+        Map<Long, long[]> mains = new HashMap<>();
+        Map<CostType, long[]> costTypes = new HashMap<>();
+        long[] total = new long[columns + 1];
+        periodQuery(kind, scope, period, today).forEach(r -> {
+            if (r.value5() == null) {
+                return; // the grand-total grouping set of an empty result
+            }
+            long[] target;
+            if (r.value8() == 0) {
+                target = categories.computeIfAbsent(r.value3(), k -> new long[columns + 1]);
+            } else if (r.value7() == 0) {
+                target = mains.computeIfAbsent(r.value2(), k -> new long[columns + 1]);
+            } else if (r.value6() == 0) {
+                target = costTypes.computeIfAbsent(CostType.ofDb(r.value1()), k -> new long[columns + 1]);
+            } else {
+                target = total;
+            }
+            target[r.value9() == 1 ? sumIndex : r.value4() - period.from()] =
+                    r.value5().longValueExact();
+        });
+        long[] zero = new long[columns + 1];
+
+        List<CategoryRow> tree = categoryRows(kind);
+        Map<Long, List<CategoryRow>> subsByMain = new HashMap<>();
+        tree.stream()
+                .filter(c -> c.parentId() != null)
+                .forEach(c -> subsByMain
+                        .computeIfAbsent(c.parentId(), k -> new ArrayList<>())
+                        .add(c));
+        Map<CostType, List<PeriodReport.MainCategory>> mainsByCostType = new HashMap<>();
+        tree.stream()
+                .filter(c -> c.parentId() == null)
+                .sorted(Comparator.comparing(CategoryRow::name, GERMAN))
+                .forEach(main -> {
+                    List<CategoryRow> subs = subsByMain.getOrDefault(main.id(), List.of());
+                    List<PeriodReport.Row> rows = new ArrayList<>();
+                    if (subs.isEmpty() || categories.containsKey(main.id())) {
+                        rows.add(new PeriodReport.Row(
+                                main.id(),
+                                null,
+                                main.archived(),
+                                PeriodReport.YearAmounts.of(categories.getOrDefault(main.id(), zero))));
+                    }
+                    subs.stream()
+                            .sorted(Comparator.comparing(CategoryRow::name, GERMAN))
+                            .filter(sub -> visible(sub.archived() || main.archived(), categories.containsKey(sub.id())))
+                            .forEach(sub -> rows.add(new PeriodReport.Row(
+                                    sub.id(),
+                                    sub.name(),
+                                    sub.archived() || main.archived(),
+                                    PeriodReport.YearAmounts.of(categories.getOrDefault(sub.id(), zero)))));
+                    if (visible(main.archived(), mains.containsKey(main.id()))) {
+                        mainsByCostType
+                                .computeIfAbsent(CostType.ofDb(main.costType()), k -> new ArrayList<>())
+                                .add(new PeriodReport.MainCategory(
+                                        main.id(),
+                                        main.name(),
+                                        main.archived(),
+                                        rows,
+                                        PeriodReport.YearAmounts.of(mains.getOrDefault(main.id(), zero))));
+                    }
+                });
+
+        List<PeriodReport.Group> groups = new ArrayList<>();
+        if (kind == ReportKind.INCOME) {
+            groups.add(new PeriodReport.Group(
+                    null, mainsByCostType.getOrDefault(null, List.of()), PeriodReport.YearAmounts.of(total)));
+        } else {
+            for (CostType costType : CostType.values()) {
+                List<PeriodReport.MainCategory> ms = mainsByCostType.getOrDefault(costType, List.of());
+                if (!ms.isEmpty()) {
+                    groups.add(new PeriodReport.Group(
+                            costType, ms, PeriodReport.YearAmounts.of(costTypes.getOrDefault(costType, zero))));
+                }
+            }
+        }
+        return new PeriodReport(
+                period,
+                kind,
+                scope,
+                period.cutoff(today),
+                period.years().boxed().toList(),
+                groups,
+                PeriodReport.YearAmounts.of(total));
+    }
+
+    /**
+     * Like {@link #sumsQuery} with the year in place of the month: {@code ROLLUP(cost type, main, category),
+     * ROLLUP(year)} over the period up to today. Package-private for the benchmark.
+     */
+    ResultQuery<Record9<String, Long, Long, Integer, BigDecimal, Integer, Integer, Integer, Integer>> periodQuery(
+            ReportKind kind, Scope scope, Period period, LocalDate today) {
+        Category c = CATEGORY.as("c");
+        Category m = CATEGORY.as("m");
+        Field<Integer> year = DSL.year(BOOKING.BOOKING_DATE);
+        Field<Long> cents = DSL.field(BOOKING.AMOUNT.getQualifiedName(), Long.class);
+        return dsl.select(
+                        m.COST_TYPE,
+                        m.ID,
+                        c.ID,
+                        year,
+                        DSL.sum(cents),
+                        DSL.grouping(m.COST_TYPE),
+                        DSL.grouping(m.ID),
+                        DSL.grouping(c.ID),
+                        DSL.grouping(year))
+                .from(BOOKING)
+                .join(ACCOUNT)
+                .on(ACCOUNT.ID.eq(BOOKING.ACCOUNT_ID))
+                .join(c)
+                .on(c.ID.eq(BOOKING.CATEGORY_ID))
+                .join(m)
+                .on(m.ID.eq(DSL.coalesce(c.PARENT_ID, c.ID)))
+                .where(ReportFilter.base(kind, scope, period.firstDay(), ReportFilter.earlier(period.end(), today), c))
+                .groupBy(DSL.rollup(m.COST_TYPE, m.ID, c.ID), DSL.rollup(year));
+    }
+
+    private List<CategoryRow> categoryRows(ReportKind kind) {
+        return dsl.select(CATEGORY.ID, CATEGORY.NAME, CATEGORY.PARENT_ID, CATEGORY.COST_TYPE, CATEGORY.ARCHIVED)
+                .from(CATEGORY)
+                .where(CATEGORY.KIND.eq(kind.dbValue()))
+                .fetch(r -> new CategoryRow(r.value1(), r.value2(), r.value3(), r.value4(), r.value5()));
     }
 
     // --- the aggregate ---------------------------------------------------------------------------------------------

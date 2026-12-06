@@ -1,5 +1,7 @@
 import { formatAmount, monthName, monthShort } from "../../lib/format";
 import { type MonthResult, axisTicks, formatAxis } from "./model";
+import type { YearResult } from "./period";
+import { type Cents, cents } from "../../lib/money";
 
 const WIDTH = 760;
 const HEIGHT = 220;
@@ -13,11 +15,59 @@ const BAR = 16;
  * numbers; each bar has a tooltip.
  */
 export function MonthChart({ months, label }: { months: readonly MonthResult[]; label: string }) {
+  return (
+    <PairBars
+      label={label}
+      slots={months.map((m) => ({
+        key: m.month,
+        short: monthShort(m.month),
+        name: monthName(m.month),
+        income: m.income,
+        expense: m.expense,
+        planned: m.planned,
+      }))}
+    />
+  );
+}
+
+/** Income and expenses per year of a period (WP-54), same chart style. */
+export function YearChart({ years, label }: { years: readonly YearResult[]; label: string }) {
+  return (
+    <PairBars
+      label={label}
+      slots={years.map((y) => ({
+        key: y.year,
+        // many years: only every second label (and always the last) so they don't collide
+        short:
+          years.length > 12 && (years.length - 1 - years.indexOf(y)) % 2 === 1
+            ? ""
+            : String(y.year),
+        name: y.current ? `${y.year} (laufend)` : String(y.year),
+        income: y.income,
+        expense: y.expense,
+        planned: cents(0),
+      }))}
+    />
+  );
+}
+
+type Slot = {
+  key: number;
+  short: string;
+  name: string;
+  income: Cents;
+  expense: Cents;
+  planned: Cents;
+};
+
+function PairBars({ slots, label }: { slots: readonly Slot[]; label: string }) {
+  const months = slots;
   const hasPlanned = months.some((m) => m.planned > 0);
   const ticks = axisTicks(Math.max(...months.flatMap((m) => [m.income, m.expense])));
   const max = ticks.at(-1)!;
   const y = (value: number) => BOTTOM - (Math.max(value, 0) / max) * (BOTTOM - TOP);
-  const slot = (WIDTH - LEFT) / 12;
+  const slot = (WIDTH - LEFT) / Math.max(months.length, 1);
+  const bar = Math.min(BAR, slot / 2 - 3);
 
   return (
     <svg className="ff-chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={label}>
@@ -46,43 +96,43 @@ export function MonthChart({ months, label }: { months: readonly MonthResult[]; 
       {months.map((m, index) => {
         const center = LEFT + slot * index + slot / 2;
         return (
-          <g key={m.month}>
+          <g key={m.key}>
             <rect
               className="bar-income"
-              x={center - BAR - 1}
+              x={center - bar - 1}
               y={y(m.income)}
-              width={BAR}
+              width={bar}
               height={BOTTOM - y(m.income)}
               rx={2}
             >
-              <title>{`${monthName(m.month)}: Einnahmen ${formatAmount(m.income, "income")}`}</title>
+              <title>{`${m.name}: Einnahmen ${formatAmount(m.income, "income")}`}</title>
             </rect>
             <rect
               className="bar-expense"
               x={center + 1}
               y={y(m.expense)}
-              width={BAR}
+              width={bar}
               height={BOTTOM - y(m.expense)}
               rx={2}
             >
-              <title>{`${monthName(m.month)}: Ausgaben ${formatAmount(m.expense, "expense")}`}</title>
+              <title>{`${m.name}: Ausgaben ${formatAmount(m.expense, "expense")}`}</title>
             </rect>
             {m.planned > 0 && (
               // WP-48: the planned wishlist part sits on top of the bar, hatched
               <rect
                 className="bar-planned"
-                data-testid={`planned-bar-${m.month}`}
+                data-testid={`planned-bar-${m.key}`}
                 x={center + 1}
                 y={y(m.expense)}
-                width={BAR}
+                width={bar}
                 height={y(m.expense - m.planned) - y(m.expense)}
                 fill="url(#ff-planned-hatch)"
               >
-                <title>{`${monthName(m.month)}: davon Wunschliste geplant ${formatAmount(m.planned, "expense")}`}</title>
+                <title>{`${m.name}: davon Wunschliste geplant ${formatAmount(m.planned, "expense")}`}</title>
               </rect>
             )}
             <text className="axis" x={center} y={HEIGHT - 6} textAnchor="middle">
-              {monthShort(m.month)}
+              {m.short}
             </text>
           </g>
         );

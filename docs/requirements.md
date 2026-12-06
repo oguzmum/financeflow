@@ -107,6 +107,7 @@ FinanceFlow replaces Money Manager for day-to-day capture.
 | FR-IE-4 | Clicking a cell lists exactly the transactions that add up to the cell value. | MVP |
 | FR-IE-5 | Transfers between my own accounts and balance corrections never count as income or expense. | MVP |
 | FR-IE-6 | Dynamic statistics: trends, year-over-year comparison, averages, share per category. | P2 |
+| FR-IE-7 | Overview, expenses/income and statistics also show the whole period ("Gesamt", first year with data until today) or a range of whole years: sums per year and over the period, the matrix with one sum column per category, the years compared per category (WP-54). | P2 |
 
 ### 2.6 Overview — P2
 

@@ -1137,6 +1137,14 @@
   line-height: 16px;
   font-variant-numeric: tabular-nums;
 }
+/* A period (WP-54): one sum column, so no wide minimum; the sum stays next to the names */
+.app-mx.app-mx--period {
+  width: auto;
+  min-width: min(100%, 520px);
+}
+.app-mx--period .app-mx__year {
+  width: 160px;
+}
 .app-mx th,
 .app-mx td {
   padding: 0;
@@ -1423,7 +1431,8 @@
   height: 16px;
   accent-color: var(--accent);
 }
-.app-planned-share {
+.app-planned-share,
+.app-figure-note {
   display: block;
   margin-top: var(--space-1);
   font-weight: 400;

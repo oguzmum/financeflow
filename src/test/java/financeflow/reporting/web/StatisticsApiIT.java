@@ -107,6 +107,64 @@ class StatisticsApiIT extends ApiTestSupport {
     }
 
     @Test
+    void periodReportHasOneColumnPerYear() throws Exception {
+        get("/api/reports/expense/period?scope=private&from=2024&to=2025")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.from").value(2024))
+                .andExpect(jsonPath("$.to").value(2025))
+                .andExpect(jsonPath("$.cutoff").value("2025-12-31"))
+                .andExpect(jsonPath("$.years").value(contains(2024, 2025)))
+                .andExpect(jsonPath("$.groups[0].costType").value("fixed"))
+                .andExpect(jsonPath("$.groups[0].mains[0].name").value("Wohnen"))
+                .andExpect(jsonPath("$.groups[0].mains[0].rows[0].name").value("Miete"))
+                .andExpect(
+                        jsonPath("$.groups[0].mains[0].rows[0].amounts.years").value(contains(70_000, 80_000)))
+                .andExpect(jsonPath("$.groups[0].mains[0].subtotal.sum").value(150_000))
+                .andExpect(jsonPath("$.total.years").value(contains(70_000, 80_380)))
+                .andExpect(jsonPath("$.total.sum").value(150_380));
+        get("/api/reports/expense/period/bookings?scope=private&from=2024&to=2025&mainCategoryId=" + wohnen)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)));
+        get("/api/reports/expense/period/bookings?scope=private&from=2024&to=2025&year=2025")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)));
+    }
+
+    @Test
+    void periodStatisticsCoverBothKinds() throws Exception {
+        get("/api/statistics/period?scope=private&from=2024&to=2025")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.current").value(false))
+                .andExpect(jsonPath("$.months").value(24))
+                .andExpect(jsonPath("$.expense.sum").value(150_380))
+                .andExpect(jsonPath("$.expense.average").value(6_266))
+                .andExpect(jsonPath("$.expense.yearAverage").value(75_192))
+                .andExpect(jsonPath("$.income.sum").value(450_000))
+                .andExpect(jsonPath("$.fixed.sum").value(150_000))
+                .andExpect(jsonPath("$.savingsRate").value(66.6))
+                .andExpect(jsonPath("$.years[*].year").value(contains(2024, 2025)))
+                .andExpect(jsonPath("$.years[1].rate").value(67.8))
+                .andExpect(jsonPath("$.expenseShares.mains[0].name").value("Wohnen"))
+                .andExpect(jsonPath("$.incomeShares.total").value(450_000));
+    }
+
+    @Test
+    void invalidPeriodsAre400() throws Exception {
+        assertProblem(get("/api/reports/expense/period?scope=private&from=2025&to=2024"), 400, "VALIDATION");
+        assertProblem(get("/api/reports/expense/period?scope=private&from=1900&to=2025"), 400, "VALIDATION");
+        assertProblem(get("/api/reports/expense/period?scope=private&from=2024"), 400, "VALIDATION");
+        assertProblem(
+                get("/api/reports/expense/period/bookings?scope=private&from=2024&to=2025&year=2023"),
+                400,
+                "VALIDATION");
+        assertProblem(
+                get("/api/reports/income/period/bookings?scope=private&from=2024&to=2025&costType=fixed"),
+                400,
+                "VALIDATION");
+        assertProblem(get("/api/statistics/period?scope=private&from=2025&to=2024"), 400, "VALIDATION");
+    }
+
+    @Test
     void invalidStatisticsRequestsAre400() throws Exception {
         assertProblem(get("/api/statistics/year?kind=expense&scope=private&year=2019"), 400, "VALIDATION");
         assertProblem(get("/api/statistics/year?kind=expense&scope=private"), 400, "VALIDATION");

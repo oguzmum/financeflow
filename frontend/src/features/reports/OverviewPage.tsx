@@ -16,15 +16,25 @@ import {
   LoadingState,
   Meter,
   PageHeader,
+  Tag,
 } from "../../components";
 import { formatDate, monthName, todayIso } from "../../lib/format";
-import { cents } from "../../lib/money";
+import { type Cents, cents } from "../../lib/money";
+import { formatPercent, rateLabel } from "../statistics/model";
 import { SCOPE_LABEL, cardBalance, overview } from "../accounts/model";
-import { MonthChart } from "./MonthChart";
+import { MonthChart, YearChart } from "./MonthChart";
 import { PlannedLegend, PlannedShare, PlannedToggle } from "./Planned";
 import { ReportControls } from "./ReportControls";
 import { COST_TYPE_LABEL, type YearReport, costTypeSplit, monthResults, percent } from "./model";
-import { plannedApplies, useReportParams, useYearReport } from "./useReports";
+import {
+  type Period,
+  type PeriodStatistics,
+  type YearResult,
+  monthBasis,
+  periodLabel,
+  yearResults,
+} from "./period";
+import { plannedApplies, usePeriodStatistics, useReportParams, useYearReport } from "./useReports";
 
 /**
  * Overview (WP-18, MVP version): income, expenses and result per month for the chosen year and scope, as cards, chart
@@ -32,23 +42,45 @@ import { plannedApplies, useReportParams, useYearReport } from "./useReports";
  * view of FR-ACC-6.
  */
 export function OverviewPage() {
-  const { scope, year, years, planned, update, search } = useReportParams();
-  const income = useYearReport("income", year, scope);
-  const expense = useYearReport("expense", year, scope, planned);
+  const { scope, year, period, years, planned, update, search } = useReportParams();
+  const income = useYearReport("income", period ? undefined : year, scope);
+  const expense = useYearReport("expense", period ? undefined : year, scope, planned);
   const scopeLabel = SCOPE_LABEL[scope];
 
   const header = (
     <PageHeader
       title="Übersicht"
-      context={year === undefined ? scopeLabel : `${scopeLabel} · ${year}`}
+      context={
+        period
+          ? `${scopeLabel} · ${periodLabel(period)}`
+          : year === undefined
+            ? scopeLabel
+            : `${scopeLabel} · ${year}`
+      }
       actions={
         year !== undefined &&
         years.data && (
-          <ReportControls year={year} years={years.data} scope={scope} onChange={update} />
+          <ReportControls
+            year={year}
+            years={years.data}
+            scope={scope}
+            period={period}
+            onChange={update}
+          />
         )
       }
     />
   );
+
+  if (period) {
+    return (
+      <>
+        {header}
+        {years.data?.length === 0 && <NoData scope={scope} />}
+        <PeriodOverview period={period} scope={scope} search={search} />
+      </>
+    );
+  }
 
   const failed = years.error ?? income.error ?? expense.error;
   if (failed) {
@@ -108,6 +140,185 @@ export function OverviewPage() {
         </aside>
       </div>
     </>
+  );
+}
+
+/**
+ * The overview of a period (WP-54): income, expenses and result over the period with Ø per month and per year, bars
+ * and a table per year, accounts and the fixed/variable split of the period.
+ */
+function PeriodOverview({
+  period,
+  scope,
+  search,
+}: {
+  period: Period;
+  scope: Scope;
+  search: string;
+}) {
+  const stats = usePeriodStatistics(period, scope);
+  const label = periodLabel(period);
+  const scopeLabel = SCOPE_LABEL[scope];
+  if (stats.error) {
+    return <ErrorState title="Übersicht nicht geladen">{errorMessage(stats.error)}</ErrorState>;
+  }
+  if (!stats.data) return <LoadingState />;
+  const data = stats.data;
+  const results = yearResults(data);
+  const basis = monthBasis(data.months);
+  const averages = (figure: PeriodStatistics["income"], kind?: "income" | "expense") =>
+    figure.average === undefined ? (
+      <span className="text-small ff-muted app-figure-note">{basis}</span>
+    ) : (
+      <span className="text-small ff-muted app-figure-note">
+        Ø <Amount value={cents(figure.average)} kind={kind} /> / Monat · Ø{" "}
+        <Amount value={cents(figure.yearAverage ?? 0)} kind={kind} /> / Jahr
+      </span>
+    );
+  const result = cents(data.income.sum - data.expense.sum);
+  return (
+    <div className="app-split">
+      <div className="app-split__main">
+        <div className="app-figures">
+          <Figure label={`Einnahmen ${label}`}>
+            <Amount value={cents(data.income.sum)} kind="income" />
+            {averages(data.income)}
+          </Figure>
+          <Figure label={`Ausgaben ${label}`}>
+            <Amount value={cents(data.expense.sum)} kind="expense" />
+            {averages(data.expense)}
+          </Figure>
+          <Figure label={`Ergebnis ${label}`}>
+            <Amount value={result} plus />
+            <span className="text-small ff-muted app-figure-note">
+              {data.savingsRate === undefined
+                ? "keine Einnahmen"
+                : `${rateLabel(scope)} ${formatPercent(data.savingsRate)}`}
+            </span>
+          </Figure>
+        </div>
+        <p className="text-small ff-muted">
+          Ø {basis}
+          {data.current &&
+            `, der laufende Monat zählt nur in den Summen (bis ${formatDate(data.cutoff)})`}
+          . Ø pro Jahr = Ø pro Monat × 12.
+        </p>
+        <Card
+          title="Einnahmen und Ausgaben pro Jahr"
+          meta={`${label}, ${scopeLabel.toLowerCase()}`}
+        >
+          <Legend
+            items={[
+              { label: "Einnahmen", color: "var(--income)" },
+              { label: "Ausgaben", color: "var(--expense)" },
+            ]}
+          />
+          <YearChart
+            years={results}
+            label={`Einnahmen und Ausgaben pro Jahr ${label}, ${scopeLabel.toLowerCase()}`}
+          />
+        </Card>
+        <YearTable label={label} results={results} stats={data} />
+      </div>
+      <aside className="app-split__aside" aria-label="Konten und Kostenarten">
+        <AccountsCard scope={scope} />
+        <CostTypeSplitCard
+          meta={label}
+          fixed={cents(data.fixed.sum)}
+          variable={cents(data.variable.sum)}
+          search={search}
+        />
+        <p className="text-small ff-muted app-footnote">
+          Umbuchungen und Saldokorrekturen zählen nicht als Einnahme oder Ausgabe, Buchungen nach
+          heute auch nicht.
+        </p>
+      </aside>
+    </div>
+  );
+}
+
+/** Income, expenses and result per year of a period; years without bookings show "–". */
+function YearTable({
+  label,
+  results,
+  stats,
+}: {
+  label: string;
+  results: readonly YearResult[];
+  stats: PeriodStatistics;
+}) {
+  return (
+    <div className="ff-table-wrap">
+      <table className="ff-table">
+        <caption className="app-visually-hidden">
+          Einnahmen, Ausgaben und Ergebnis pro Jahr {label}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Jahr</th>
+            <th scope="col" className="num">
+              Einnahmen
+            </th>
+            <th scope="col" className="num">
+              Ausgaben
+            </th>
+            <th scope="col" className="num">
+              Ergebnis
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {results.map((y) => {
+            const yearLabel = (
+              <>
+                {y.year} {y.current && <Tag>laufend</Tag>}
+              </>
+            );
+            return y.income === 0 && y.expense === 0 ? (
+              <tr key={y.year}>
+                <th scope="row" className="app-th-plain ff-muted">
+                  {yearLabel}
+                </th>
+                <td className="num ff-muted">–</td>
+                <td className="num ff-muted">–</td>
+                <td className="num ff-muted">–</td>
+              </tr>
+            ) : (
+              <tr key={y.year}>
+                <th scope="row" className="app-th-plain">
+                  {yearLabel}
+                </th>
+                <td className="num">
+                  <Amount value={y.income} kind="income" />
+                </td>
+                <td className="num">
+                  <Amount value={y.expense} kind="expense" />
+                </td>
+                <td className="num">
+                  <Amount value={y.result} plus />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row" className="app-th-plain">
+              Summe {label}
+            </th>
+            <td className="num">
+              <Amount value={cents(stats.income.sum)} kind="income" />
+            </td>
+            <td className="num">
+              <Amount value={cents(stats.expense.sum)} kind="expense" />
+            </td>
+            <td className="num">
+              <Amount value={cents(stats.income.sum - stats.expense.sum)} plus />
+            </td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
   );
 }
 
@@ -306,9 +517,40 @@ function CostTypeCard({
   search: string;
 }) {
   const split = costTypeSplit(expense);
+  return (
+    <CostTypeSplitCard
+      meta={String(year)}
+      fixed={split.fixed}
+      variable={split.variable}
+      search={search}
+    >
+      {expense.planned?.costType && (
+        <p className="text-small ff-muted app-card-text">
+          <span className="app-planned">{COST_TYPE_LABEL[expense.planned.costType]}</span> enthält
+          die geplante Wunschliste.
+        </p>
+      )}
+    </CostTypeSplitCard>
+  );
+}
+
+function CostTypeSplitCard({
+  meta,
+  fixed,
+  variable,
+  search,
+  children,
+}: {
+  meta: string;
+  fixed: Cents;
+  variable: Cents;
+  search: string;
+  children?: ReactNode;
+}) {
+  const split = { fixed, variable };
   const total = split.fixed + split.variable;
   return (
-    <Card title="Fixkosten und Variabel" meta={String(year)}>
+    <Card title="Fixkosten und Variabel" meta={meta}>
       <Meter
         label={`Fixkosten ${percent(split.fixed, total)} Prozent der Ausgaben`}
         parts={[
@@ -330,12 +572,7 @@ function CostTypeCard({
           <Amount value={split.variable} />
         </dd>
       </dl>
-      {expense.planned?.costType && (
-        <p className="text-small ff-muted app-card-text">
-          <span className="app-planned">{COST_TYPE_LABEL[expense.planned.costType]}</span> enthält
-          die geplante Wunschliste.
-        </p>
-      )}
+      {children}
       <ButtonLink variant="ghost" className="app-card-link" to={`${ROUTES.expenses}${search}`}>
         Zur Ausgaben-Matrix
       </ButtonLink>

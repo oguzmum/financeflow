@@ -116,6 +116,21 @@ class ReportingBenchmarkIT {
                 "statistics.trend(main, 5 years)",
                 () -> statistics.trend(ReportKind.EXPENSE, Scope.PRIVATE, mainId, TrendRange.LAST_5_YEARS));
         measure(out, failures, "statistics.savingsRates(PRIVATE)", () -> statistics.savingsRates(Scope.PRIVATE));
+        // WP-54 periods: "Gesamt" over all 16 years
+        Period all = new Period(2011, thisYear);
+        measure(out, failures, "period(EXPENSE, Gesamt)", () -> report.period(ReportKind.EXPENSE, Scope.PRIVATE, all));
+        measure(
+                out,
+                failures,
+                "period(INCOME, 2020-2024)",
+                () -> report.period(ReportKind.INCOME, Scope.PRIVATE, new Period(2020, 2024)));
+        measure(out, failures, "statistics.period(Gesamt)", () -> statistics.period(Scope.PRIVATE, all));
+        measure(
+                out,
+                failures,
+                "periodCell(main, Gesamt)",
+                () -> report.periodCell(
+                        new PeriodCell(ReportKind.EXPENSE, Scope.PRIVATE, all, null, null, mainId, null)));
         // WP-43 balance history
         measure(
                 out,
@@ -160,6 +175,11 @@ class ReportingBenchmarkIT {
         out.append("\nEXPLAIN (ANALYZE, BUFFERS) year(EXPENSE, PRIVATE, 2025):\n");
         String sql = dsl.renderInlined(report.sumsQuery(ReportKind.EXPENSE, Scope.PRIVATE, 2025));
         dsl.fetch("EXPLAIN (ANALYZE, BUFFERS) " + sql)
+                .forEach(r -> out.append("  ").append(r.get(0)).append('\n'));
+        out.append("\nEXPLAIN (ANALYZE, BUFFERS) period(EXPENSE, PRIVATE, Gesamt):\n");
+        String periodSql =
+                dsl.renderInlined(report.periodQuery(ReportKind.EXPENSE, Scope.PRIVATE, all, statistics.today()));
+        dsl.fetch("EXPLAIN (ANALYZE, BUFFERS) " + periodSql)
                 .forEach(r -> out.append("  ").append(r.get(0)).append('\n'));
         out.append("\nEXPLAIN (ANALYZE, BUFFERS) years(PRIVATE):\n");
         dsl.fetch("EXPLAIN (ANALYZE, BUFFERS) SELECT DISTINCT extract(year FROM b.booking_date) FROM booking b"

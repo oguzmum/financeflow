@@ -35,6 +35,7 @@ import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.Record1;
 import org.jooq.Record3;
+import org.jooq.Record6;
 import org.jooq.ResultQuery;
 import org.jooq.Table;
 import org.jooq.TableOnConditionStep;
@@ -95,7 +96,7 @@ public class StatisticsReport {
         LocalDate cutoff = today.isBefore(yearEnd) ? today : yearEnd;
 
         Sums sums = comparisonSums(kind, scope, year, today);
-        Map<Integer, Totals> totals = yearTotals(scope, LocalDate.of(year - 1, 1, 1), today);
+        Map<Integer, Totals> totals = yearTotals(scope, LocalDate.of(year - 1, 1, 1), today.plusDays(1));
         LocalDate first = firstBooking(scope, today);
         List<CategoryRow> categories = categories(kind);
 
@@ -319,12 +320,128 @@ public class StatisticsReport {
         return income <= 0 ? null : Percent.of(income - expense, income);
     }
 
+    // --- a period (WP-54) ------------------------------------------------------------------------------------------
+
+    /**
+     * Sums, Ø per month and per year, savings rate, year totals and shares of both kinds over a period, up to today.
+     * The Ø divides the sums of the full months by their number: the running month is in the sums, not in the Ø.
+     */
+    public PeriodStatistics period(Scope scope, Period period) {
+        LocalDate today = today();
+        LocalDate end = ReportFilter.earlier(period.end(), today);
+        LocalDate runningMonth = today.withDayOfMonth(1);
+        LocalDate fullEnd = runningMonth.isBefore(end) ? runningMonth : end;
+
+        // one pass: per year, kind and main category, the sum and the sum of the full months
+        Map<Integer, long[]> byYear = new TreeMap<>(); // income, expense, fixed, variable
+        long[] full = new long[4];
+        Map<ReportKind, Map<Long, Long>> mainSums = new HashMap<>();
+        periodQuery(scope, period.firstDay(), end, fullEnd).forEach(r -> {
+            ReportKind kind = ReportKind.EXPENSE.dbValue().equals(r.value2()) ? ReportKind.EXPENSE : ReportKind.INCOME;
+            long sum = cents(r.value5());
+            long fullSum = cents(r.value6());
+            long[] year = byYear.computeIfAbsent(r.value1(), k -> new long[4]);
+            for (int i : totalIndexes(kind, CostType.ofDb(r.value4()))) {
+                year[i] += sum;
+                full[i] += fullSum;
+            }
+            mainSums.computeIfAbsent(kind, k -> new HashMap<>()).merge(r.value3(), sum, Long::sum);
+        });
+        long[] sum = new long[4];
+        byYear.values().forEach(y -> {
+            for (int i = 0; i < 4; i++) {
+                sum[i] += y[i];
+            }
+        });
+        LocalDate first = firstBooking(scope, today);
+        int months = period.years().map(y -> monthBasis(y, first, today)).sum();
+
+        List<SavingsRateYear> years = period.years()
+                .filter(y -> y <= today.getYear())
+                .mapToObj(y -> {
+                    long[] t = byYear.getOrDefault(y, new long[4]);
+                    return new SavingsRateYear(
+                            y, Money.ofCents(t[0]), Money.ofCents(t[1]), savingsRate(t[0], t[1]), y == today.getYear());
+                })
+                .toList();
+
+        return new PeriodStatistics(
+                period,
+                scope,
+                period.cutoff(today),
+                period.contains(today.getYear()),
+                months,
+                periodFigure(sum[0], full[0], months),
+                periodFigure(sum[1], full[1], months),
+                periodFigure(sum[2], full[2], months),
+                periodFigure(sum[3], full[3], months),
+                savingsRate(sum[0], sum[1]),
+                years,
+                periodShares(ReportKind.EXPENSE, mainSums.getOrDefault(ReportKind.EXPENSE, Map.of())),
+                periodShares(ReportKind.INCOME, mainSums.getOrDefault(ReportKind.INCOME, Map.of())));
+    }
+
+    /** Where a sum counts in {income, expense, fixed, variable}. */
+    private static int[] totalIndexes(ReportKind kind, CostType costType) {
+        if (kind == ReportKind.INCOME) {
+            return new int[] {0};
+        }
+        if (costType == null) {
+            return new int[] {1};
+        }
+        return new int[] {1, costType == CostType.FIXED ? 2 : 3};
+    }
+
+    /**
+     * Sums per year, kind and main category in {@code [from, to)}, plus the same sums before {@code fullEnd} (the full
+     * months). Package-private for the benchmark.
+     */
+    ResultQuery<Record6<Integer, String, Long, String, BigDecimal, BigDecimal>> periodQuery(
+            Scope scope, LocalDate from, LocalDate to, LocalDate fullEnd) {
+        Category c = CATEGORY.as("c");
+        Category m = CATEGORY.as("m");
+        Field<Integer> year = DSL.year(BOOKING.BOOKING_DATE);
+        return dsl.select(
+                        year,
+                        BOOKING.KIND,
+                        m.ID,
+                        m.COST_TYPE,
+                        DSL.sum(cents()),
+                        DSL.sum(cents()).filterWhere(BOOKING.BOOKING_DATE.lt(fullEnd)))
+                .from(joined(c, m))
+                .where(ReportFilter.base(null, scope, from, to, c))
+                .groupBy(year, BOOKING.KIND, m.ID, m.COST_TYPE);
+    }
+
+    private static PeriodStatistics.Figure periodFigure(long sum, long fullSum, int months) {
+        Money average = months == 0 ? null : Money.ofCents(Percent.average(fullSum, months));
+        return new PeriodStatistics.Figure(
+                Money.ofCents(sum), average, average == null ? null : Money.ofCents(average.cents() * 12));
+    }
+
+    /** Shares of the main categories as {@link #shares} does for a year, from the period's sums. */
+    private Shares periodShares(ReportKind kind, Map<Long, Long> sums) {
+        Sums asYear = new Sums();
+        List<CategoryRow> tree = categories(kind);
+        Map<Long, CategoryRow> byId = new HashMap<>();
+        tree.forEach(row -> byId.put(row.id(), row));
+        sums.forEach((main, amount) -> {
+            asYear.mains.computeIfAbsent(main, k -> new Pair()).current[YEAR] = amount;
+            asYear.total.current[YEAR] += amount;
+            CostType costType = CostType.ofDb(byId.get(main).costType());
+            if (costType != null) {
+                asYear.costTypes.computeIfAbsent(costType, k -> new Pair()).current[YEAR] += amount;
+            }
+        });
+        return shares(kind, asYear, tree);
+    }
+
     // --- savings rate per year -------------------------------------------------------------------------------------
 
     /** Every year with income or expenses up to today, newest first. */
     public List<SavingsRateYear> savingsRates(Scope scope) {
         LocalDate today = today();
-        return yearTotals(scope, null, today).entrySet().stream()
+        return yearTotals(scope, null, today.plusDays(1)).entrySet().stream()
                 .sorted(Map.Entry.<Integer, Totals>comparingByKey().reversed())
                 .map(e -> new SavingsRateYear(
                         e.getKey(),
@@ -336,11 +453,12 @@ public class StatisticsReport {
     }
 
     /**
-     * Income, expenses, fixed and variable per year up to today, one query with {@code FILTER} aggregates.
+     * Income, expenses, fixed and variable per year, one query with {@code FILTER} aggregates.
      *
      * @param from first day, or {@code null} for all years
+     * @param to first day that no longer counts (the day after today at the latest)
      */
-    private Map<Integer, Totals> yearTotals(Scope scope, LocalDate from, LocalDate today) {
+    private Map<Integer, Totals> yearTotals(Scope scope, LocalDate from, LocalDate to) {
         Category c = CATEGORY.as("c");
         Category m = CATEGORY.as("m");
         Field<Integer> year = DSL.year(BOOKING.BOOKING_DATE);
@@ -354,7 +472,7 @@ public class StatisticsReport {
                         DSL.sum(cents).filterWhere(expense.and(m.COST_TYPE.eq(CostType.FIXED.dbValue()))),
                         DSL.sum(cents).filterWhere(expense.and(m.COST_TYPE.eq(CostType.VARIABLE.dbValue()))))
                 .from(joined(c, m))
-                .where(ReportFilter.base(null, scope, from, today.plusDays(1), c))
+                .where(ReportFilter.base(null, scope, from, to, c))
                 .groupBy(year)
                 .forEach(r -> totals.put(
                         r.value1(),
