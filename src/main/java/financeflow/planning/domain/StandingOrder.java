@@ -78,6 +78,30 @@ public record StandingOrder(
     }
 
     /**
+     * The order with {@code bookFrom} moved to {@code floor} if that is later (WP-53): while capture is off nothing up
+     * to today is booked, and after it is switched on nothing before that day.
+     */
+    public StandingOrder bookingNotBefore(LocalDate floor) {
+        if (!floor.isAfter(bookFrom)) {
+            return this;
+        }
+        return new StandingOrder(
+                id,
+                name,
+                kind,
+                accountId,
+                toAccountId,
+                categoryId,
+                interval,
+                anchorDate,
+                endDate,
+                floor,
+                note,
+                bookingError,
+                amounts);
+    }
+
+    /**
      * The booking for one due date: an ordinary booking with the due date as date and the amount valid then. The
      * order's name becomes the booking's note, so the transaction list says what it was; the order's note becomes its
      * description.

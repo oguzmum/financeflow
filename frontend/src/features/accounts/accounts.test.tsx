@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App";
 import type { Account } from "../../api/types";
-import { ACCOUNTS, TREES, fakeApi, problem, requestsTo } from "../../test/fakeApi";
+import { ACCOUNTS, TREES, fakeApi, problem, requestsTo, systemInfo } from "../../test/fakeApi";
 
 function renderAt(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -19,7 +19,7 @@ function renderAt(path: string) {
 }
 
 const base = {
-  "GET /system/info": () => Response.json({ name: "FinanceFlow", version: "test" }),
+  "GET /system/info": () => systemInfo(),
   "GET /accounts": () => Response.json(ACCOUNTS),
   "GET /categories": () => Response.json(TREES),
 };
@@ -245,5 +245,23 @@ describe("accounts page", () => {
     ).toBeInTheDocument();
     const [patch] = requestsTo(api, "PATCH", "/accounts/2");
     expect(await patch!.json()).toEqual({ name: "Notgroschen", kind: "savings" });
+  });
+});
+
+describe("accounts page with capture off (WP-53)", () => {
+  it("offers no balance correction", async () => {
+    const user = userEvent.setup();
+    fakeApi({ ...base, "GET /system/info": () => systemInfo(false) });
+    renderAt("/konten");
+    const giro = (await screen.findByRole("heading", { name: "Girokonto" })).closest("article")!;
+    expect(
+      within(giro).queryByRole("button", { name: /Saldo von .* korrigieren/ }),
+    ).not.toBeInTheDocument();
+    await user.click(within(giro).getByRole("button", { name: "Girokonto bearbeiten" }));
+    const tabs = await screen.findByRole("group", { name: "Aktion" });
+    expect(within(tabs).getByRole("button", { name: "Schließen" })).toBeInTheDocument();
+    expect(
+      within(tabs).queryByRole("button", { name: "Saldo korrigieren" }),
+    ).not.toBeInTheDocument();
   });
 });

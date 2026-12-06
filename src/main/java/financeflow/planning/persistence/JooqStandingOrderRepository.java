@@ -5,6 +5,7 @@ import static financeflow.ledger.schema.Tables.STANDING_ORDER_AMOUNT;
 import static financeflow.ledger.schema.Tables.STANDING_ORDER_OCCURRENCE;
 
 import financeflow.ledger.schema.tables.records.StandingOrderRecord;
+import financeflow.planning.BookingWindow;
 import financeflow.planning.domain.AmountVersion;
 import financeflow.planning.domain.BookingOrigin;
 import financeflow.planning.domain.Interval;
@@ -34,9 +35,11 @@ import org.springframework.stereotype.Repository;
 class JooqStandingOrderRepository implements StandingOrderRepository {
 
     private final DSLContext dsl;
+    private final BookingWindow window;
 
-    JooqStandingOrderRepository(DSLContext dsl) {
+    JooqStandingOrderRepository(DSLContext dsl, BookingWindow window) {
         this.dsl = dsl;
+        this.window = window;
     }
 
     @Override
@@ -226,6 +229,7 @@ class JooqStandingOrderRepository implements StandingOrderRepository {
                         records.stream().map(StandingOrderRecord::getId).toList()))
                 .forEach(r -> amounts.computeIfAbsent(r.getStandingOrderId(), k -> new java.util.ArrayList<>())
                         .add(new AmountVersion(r.getValidFrom(), r.getAmount())));
+        LocalDate floor = window.bookableFrom(); // WP-53: capture toggle
         return records.stream()
                 .map(r -> new StandingOrder(
                         r.getId(),
@@ -241,6 +245,7 @@ class JooqStandingOrderRepository implements StandingOrderRepository {
                         r.getNote(),
                         r.getBookingError(),
                         amounts.getOrDefault(r.getId(), List.of())))
+                .map(loaded -> loaded.bookingNotBefore(floor))
                 .toList();
     }
 

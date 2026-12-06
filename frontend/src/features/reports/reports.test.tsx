@@ -5,7 +5,7 @@ import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App";
 import type { Account } from "../../api/types";
-import { ACCOUNTS, TREES, booking, fakeApi, requestsTo } from "../../test/fakeApi";
+import { ACCOUNTS, TREES, booking, fakeApi, requestsTo, systemInfo } from "../../test/fakeApi";
 import { EXPENSES, INCOME, emptyReport, withPlanned } from "./fixtures";
 
 /** Renders the current path and query, read back with `location()`. */
@@ -48,7 +48,7 @@ const BUSINESS: Account = {
 /** Reports for 2026 private; every other year or scope answers the empty layout. */
 function reportApi(extra: Parameters<typeof fakeApi>[0] = {}) {
   return fakeApi({
-    "GET /system/info": () => Response.json({ name: "FinanceFlow", version: "test" }),
+    "GET /system/info": () => systemInfo(),
     "GET /accounts": () => Response.json([...ACCOUNTS, BUSINESS]),
     "GET /categories": () => Response.json(TREES),
     "GET /reports/years": (_, url) =>

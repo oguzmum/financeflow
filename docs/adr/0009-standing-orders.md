@@ -101,6 +101,7 @@ Settles the open "computed vs. persisted" question (QA-5): **computed**. Current
 
 ## Amendments
 
+- 2026-12-06 (WP-53, PLAN-2026-12 Q19): **capture toggle.** While "Buchungen in FinanceFlow erfassen" is off, standing orders are planning data only: the generator books nothing, skip and undo are refused (`409 CAPTURE_DISABLED`) and hidden. Overview and projection keep working from the plan. The switch acts as a global floor on §4: the effective `book_from` is the later of the order's own and *tomorrow* (off) or *the day it was last switched on* (on). So due dates up to today are `not_booked` while off (the projection shows no "not booked" warning for them), and switching on never books the months Money Manager delivered meanwhile; what is due on that day is booked right away. The stored `book_from` doesn't change.
 - 2026-11-18 (WP-40): `standing_order.name` added. The screen design shows a name and a separate note; `note` alone couldn't carry both.
   - ADR-0005: add the `planning` module to the module table and dependency diagram.
   - Glossary: "Dauerauftrag" also covers recurring income/expenses; add "Ausführung" (occurrence), "Aussetzen" (skip).

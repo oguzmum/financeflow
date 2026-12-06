@@ -34,7 +34,7 @@ WP-54 doesn't depend on the others and can run any time.
 | [WP-50](WP-50-mac-mini.md) | Run on the Mac mini | `claude` | — |
 | [WP-51](WP-51-mac-mini-backups.md) | Simple backups on the Mac mini (sidecar and MacBook pull removed) | `claude` | WP-50 |
 | [WP-52](WP-52-recurring-import.md) | Recurring Money Manager import (monthly) | `claude` | WP-24, WP-30 |
-| [WP-53](#wp-53-capture-behind-a-feature-toggle) | Capture behind a feature toggle | `claude` | WP-37, WP-39, WP-42 |
+| [WP-53](WP-53-capture-toggle.md) | Capture behind a feature toggle | `claude` | WP-37, WP-39, WP-42 |
 | [WP-54](#wp-54-all-time-figures) | All-time figures in overview, evaluation and statistics | `claude` | WP-25, WP-31, WP-44 |
 
 ---

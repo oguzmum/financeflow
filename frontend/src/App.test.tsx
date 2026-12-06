@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
-import { ACCOUNTS, TREES, fakeApi } from "./test/fakeApi";
+import { ACCOUNTS, TREES, fakeApi, systemInfo } from "./test/fakeApi";
 
 function renderAt(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -23,7 +23,7 @@ const bottomBar = () => screen.getByRole("navigation", { name: "Hauptnavigation 
 describe("App shell", () => {
   beforeEach(() => {
     fakeApi({
-      "GET /system/info": () => Response.json({ name: "FinanceFlow", version: "1.2.3" }),
+      "GET /system/info": () => systemInfo(true, "1.2.3"),
       "GET /accounts": () => Response.json(ACCOUNTS),
       "GET /categories": () => Response.json(TREES),
       "GET /bookings": () => Response.json({ items: [] }),
@@ -69,13 +69,15 @@ describe("App shell", () => {
 
   it("opens and closes the capture sheet from the FAB", async () => {
     fakeApi({
-      "GET /system/info": () => Response.json({ name: "FinanceFlow", version: "1.2.3" }),
+      "GET /system/info": () => systemInfo(true, "1.2.3"),
       "GET /accounts": () => Response.json(ACCOUNTS),
       "GET /categories": () => Response.json(TREES),
       "GET /bookings": () => Response.json({ items: [] }),
     });
     renderAt("/");
-    await userEvent.click(within(bottomBar()).getByRole("button", { name: "Buchung erfassen" }));
+    await userEvent.click(
+      await within(bottomBar()).findByRole("button", { name: "Buchung erfassen" }),
+    );
     const sheet = screen.getByRole("dialog", { name: "Buchung erfassen" });
     expect(await within(sheet).findByLabelText("Betrag")).toHaveFocus();
     await userEvent.click(within(sheet).getByRole("button", { name: "Schließen" }));
@@ -98,7 +100,7 @@ describe("App shell", () => {
 
   it("shows backup warnings on every page and the details on the more page", async () => {
     fakeApi({
-      "GET /system/info": () => Response.json({ name: "FinanceFlow", version: "1.2.3" }),
+      "GET /system/info": () => systemInfo(true, "1.2.3"),
       "GET /system/backup": () =>
         Response.json({
           state: "warning",
@@ -121,7 +123,7 @@ describe("App shell", () => {
   it("shows no backup banner when all is fine or backups are off", async () => {
     let answered = 0;
     fakeApi({
-      "GET /system/info": () => Response.json({ name: "FinanceFlow", version: "1.2.3" }),
+      "GET /system/info": () => systemInfo(true, "1.2.3"),
       "GET /system/backup": () => {
         answered += 1;
         return Response.json({ state: "off", warnings: [] });
@@ -139,5 +141,26 @@ describe("App shell", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "Seite nicht gefunden" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("App shell with capture off (WP-53)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("has no capture button in the sidebar and no FAB, and four tabs on the phone", async () => {
+    fakeApi({
+      "GET /system/info": () => systemInfo(false),
+      "GET /accounts": () => Response.json(ACCOUNTS),
+      "GET /categories": () => Response.json(TREES),
+      "GET /bookings": () => Response.json({ items: [] }),
+    });
+    renderAt("/buchungen");
+    expect(await screen.findByText("Version test")).toBeInTheDocument();
+    expect(
+      within(sidebar()).queryByRole("button", { name: "Buchung erfassen" }),
+    ).not.toBeInTheDocument();
+    expect(within(bottomBar()).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(bottomBar()).getAllByRole("link")).toHaveLength(4);
+    expect(bottomBar()).toHaveClass("app-bottomnav--no-fab");
   });
 });

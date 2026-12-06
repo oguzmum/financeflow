@@ -80,3 +80,7 @@ Exactly as ADR-0009 §3/§4: the generator also books every financing payment an
   - WP-42: migration `V5__financing.sql`, schedule calculation, generator extension, API, page "Finanzierungen", projection and overview integration, tests.
   - Glossary: *Finanzierung* (financing), *Rate* (installment), *Schlussrate* (balloon payment), *Restschuld* (remaining debt), *Sondertilgung* (extra payment), *Zinsbindung* (fixed-rate period), *Anschlusszins* (assumed follow-up rate).
   - WP-47 (car cost calculator) can reuse the schedule calculation for candidate cars (without bookings).
+
+## Amendments
+
+- 2026-12-06 (WP-53, PLAN-2026-12 Q19): **capture toggle**, as in ADR-0009 (amendment of the same day): while capture is off, financings book no payment, skip and undo are refused and hidden, and payments up to today are `not_booked`. The schedule, the remaining debt and the debt chart don't depend on it. Switching on books from that day on.

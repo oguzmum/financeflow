@@ -8,6 +8,7 @@ import financeflow.ledger.BookingFilter;
 import financeflow.ledger.BookingService;
 import financeflow.ledger.BookingSlice;
 import financeflow.ledger.BookingView;
+import financeflow.ledger.CaptureSettings;
 import financeflow.ledger.LedgerQueries;
 import financeflow.ledger.domain.Booking;
 import financeflow.ledger.domain.LedgerRuleViolation;
@@ -27,17 +28,19 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Bookings (WP-26): capture, edit, delete, transaction list. */
+/** Bookings (WP-26): capture, edit, delete, transaction list. Capture, edit and delete only while capture is on (WP-53). */
 @RestController
 @RequestMapping("/api")
 class BookingsController implements BookingsApi {
 
     private final BookingService bookings;
     private final LedgerQueries queries;
+    private final CaptureSettings capture;
 
-    BookingsController(BookingService bookings, LedgerQueries queries) {
+    BookingsController(BookingService bookings, LedgerQueries queries, CaptureSettings capture) {
         this.bookings = bookings;
         this.queries = queries;
+        this.capture = capture;
     }
 
     @Override
@@ -79,6 +82,7 @@ class BookingsController implements BookingsApi {
     @Override
     @ResponseStatus(HttpStatus.CREATED)
     public generated.financeflow.api.model.Booking createBooking(UUID key, BookingInput body) {
+        capture.requireEnabled();
         if (body.getKind() == BookingKind.CORRECTION) {
             throw new LedgerRuleViolation(
                     BOOKING_INVALID, "Korrekturen entstehen nur über die Saldokorrektur eines Kontos.");
@@ -95,6 +99,7 @@ class BookingsController implements BookingsApi {
     /** Whole content; an income/expense/transfer can't become a correction. */
     @Override
     public generated.financeflow.api.model.Booking updateBooking(Long bookingId, BookingInput body) {
+        capture.requireEnabled();
         BookingView existing = load(bookingId);
         if (body.getKind() == BookingKind.CORRECTION
                 && existing.kind() != financeflow.ledger.domain.BookingKind.CORRECTION) {
@@ -108,6 +113,7 @@ class BookingsController implements BookingsApi {
     @Override
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteBooking(Long bookingId) {
+        capture.requireEnabled();
         bookings.delete(bookingId);
     }
 

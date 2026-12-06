@@ -44,6 +44,8 @@ import {
   parseRate,
   rowLabel,
 } from "./model";
+import { useCaptureEnabled } from "../../app/systemInfo";
+import { PlanningOnlyNotice } from "../../app/CaptureNotice";
 
 type Report = { onDone: (message: string) => void; onError: (message: string) => void };
 
@@ -112,6 +114,7 @@ export function FinancingDetailPage() {
           </>
         }
       />
+      <PlanningOnlyNotice />
       {status && (
         <p className="app-status" role="status">
           {status}
@@ -285,6 +288,7 @@ function Summary({ financing: f }: { financing: Financing }) {
 }
 
 function DetailsCard({ financing, report }: { financing: Financing; report: Report }) {
+  const capture = useCaptureEnabled();
   const [name, setName] = useState(financing.name);
   const [note, setNote] = useState(financing.note ?? "");
   const [error, setError] = useState<string>();
@@ -322,7 +326,7 @@ function DetailsCard({ financing, report }: { financing: Financing; report: Repo
         )}
         <div>
           <dt className="ff-muted">Gebucht ab</dt>
-          <dd>{formatDate(financing.bookFrom)}</dd>
+          <dd>{capture ? formatDate(financing.bookFrom) : "—, Erfassung aus"}</dd>
         </div>
       </dl>
       <form className="app-form" noValidate onSubmit={submit}>

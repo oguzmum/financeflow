@@ -37,6 +37,7 @@ import {
   serverOrderErrors,
   validateOrderForm,
 } from "./model";
+import { useCaptureEnabled } from "../../app/systemInfo";
 
 type Props = {
   /** Preselected account (the one the page shows). */
@@ -72,6 +73,7 @@ function CreateOrderFormLoaded({
   accountId,
   onDone,
 }: Props & { accounts: readonly Account[]; trees: CategoryTrees }) {
+  const capture = useCaptureEnabled();
   const client = useQueryClient();
   const today = todayIso();
   const [form, setForm] = useState<OrderForm>(() => {
@@ -135,7 +137,8 @@ function CreateOrderFormLoaded({
   }
 
   const transfer = form.kind === "transfer";
-  const hint = pastAnchorHint(form, today);
+  // While capture is off nothing is booked at all (WP-53); the page says so
+  const hint = capture ? pastAnchorHint(form, today) : undefined;
   const accountChoices = accountOptions(accounts);
 
   return (

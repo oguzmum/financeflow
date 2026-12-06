@@ -59,6 +59,8 @@ import {
   summary,
 } from "./model";
 import { OrderName, RecommendationTag, CategoryOrTarget } from "./parts";
+import { PlanningOnlyNotice } from "../../app/CaptureNotice";
+import { useCaptureEnabled } from "../../app/systemInfo";
 
 const ACCOUNT_KEY = "ff.standingOrders.accountId";
 
@@ -251,6 +253,7 @@ export function StandingOrdersPage() {
   return (
     <>
       {header}
+      <PlanningOnlyNotice />
       {status && (
         <p className="app-status" role="status">
           {status}
@@ -734,6 +737,7 @@ function ItemAction({
 }
 
 function ItemSheet({ item, report }: { item: OverviewItem; report: Report }) {
+  const capture = useCaptureEnabled();
   return (
     <div className="app-form">
       <p className="app-hint">
@@ -747,7 +751,9 @@ function ItemSheet({ item, report }: { item: OverviewItem; report: Report }) {
       )}
       {item.status === "not_booked" && (
         <p className="text-small ff-muted app-hint">
-          Liegt vor dem Anlegen des Auftrags und wird nicht gebucht.
+          {capture
+            ? "Liegt vor dem Anlegen des Auftrags und wird nicht gebucht."
+            : "Wird nicht gebucht: Die Erfassung ist aus, die Buchung kommt aus Money Manager."}
         </p>
       )}
       <ItemAction item={item} report={report} look="block" />

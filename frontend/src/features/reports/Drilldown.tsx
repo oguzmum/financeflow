@@ -8,6 +8,8 @@ import { Amount, Button, ButtonLink, ErrorState, LoadingState, Sheet } from "../
 import { formatDate, formatDayHeading, monthName } from "../../lib/format";
 import { cents } from "../../lib/money";
 import { SCOPE_LABEL } from "../accounts/model";
+import { RowTap } from "../bookings/BookingsPage";
+import { useCaptureEnabled } from "../../app/systemInfo";
 import { EditBooking } from "../bookings/EditBooking";
 import { groupByDay, rowTitle } from "../bookings/model";
 import {
@@ -140,6 +142,7 @@ function CellBookings({
   const accounts = useAccounts();
   const categories = useCategories();
   const [editing, setEditing] = useState<Booking>();
+  const capture = useCaptureEnabled(); // read-only while capture is off (WP-53)
 
   if (editing && accounts.data && categories.data) {
     return (
@@ -222,11 +225,7 @@ function CellBookings({
               const text = booking.note || booking.description;
               return (
                 <li key={booking.id}>
-                  <button
-                    type="button"
-                    className="ff-row app-row-tap"
-                    onClick={() => setEditing(booking)}
-                  >
+                  <RowTap onClick={capture ? () => setEditing(booking) : undefined}>
                     <span className="ff-row__main">{text || rowTitle(booking)}</span>
                     <Amount value={cents(booking.amount)} kind={kind} />
                     <span className="ff-row__meta">
@@ -234,7 +233,7 @@ function CellBookings({
                         .filter(Boolean)
                         .join(" · ")}
                     </span>
-                  </button>
+                  </RowTap>
                 </li>
               );
             }),

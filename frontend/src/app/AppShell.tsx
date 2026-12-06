@@ -1,12 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
-import { api } from "../api/client";
 import { Icon } from "../components";
 import { BackupBanner } from "./backup";
 import { CaptureProvider, useCapture } from "./capture";
 import { BOTTOM_TABS, type NavItem, SIDEBAR_ADMIN, SIDEBAR_MAIN, isInSection } from "./navigation";
+import { useCaptureEnabled, useSystemInfo } from "./systemInfo";
 
-/** App frame (WP-18): sidebar from tablet width up, bottom bar with capture button on phones. */
+/**
+ * App frame (WP-18): sidebar from tablet width up, bottom bar with capture button on phones. Both capture buttons
+ * only while capture is on (WP-53).
+ */
 export function AppShell() {
   return (
     <CaptureProvider>
@@ -36,15 +38,18 @@ function SidebarLink({ item }: { item: NavItem }) {
 
 function Sidebar() {
   const { openCapture } = useCapture();
+  const capture = useCaptureEnabled();
   return (
     <nav className="ff-sidebar app-sidebar" aria-label="Hauptnavigation">
       <Link className="ff-sidebar__brand app-brand" to="/">
         FinanceFlow
       </Link>
-      <button type="button" className="ff-btn ff-btn--primary" onClick={openCapture}>
-        <Icon name="plus" className="app-btn-icon" />
-        Buchung erfassen
-      </button>
+      {capture && (
+        <button type="button" className="ff-btn ff-btn--primary" onClick={openCapture}>
+          <Icon name="plus" className="app-btn-icon" />
+          Buchung erfassen
+        </button>
+      )}
       {SIDEBAR_MAIN.map((item) => (
         <SidebarLink key={item.to} item={item} />
       ))}
@@ -59,6 +64,7 @@ function Sidebar() {
 
 function BottomNav() {
   const { openCapture } = useCapture();
+  const capture = useCaptureEnabled();
   const { pathname } = useLocation();
   const tab = (item: (typeof BOTTOM_TABS)[number]) => (
     <Link
@@ -71,11 +77,21 @@ function BottomNav() {
     </Link>
   );
   return (
-    <nav className="ff-bottomnav app-bottomnav" aria-label="Hauptnavigation mobil">
+    <nav
+      className={`ff-bottomnav app-bottomnav${capture ? "" : " app-bottomnav--no-fab"}`}
+      aria-label="Hauptnavigation mobil"
+    >
       {BOTTOM_TABS.slice(0, 2).map(tab)}
-      <button type="button" className="ff-fab" aria-label="Buchung erfassen" onClick={openCapture}>
-        <Icon name="plus" />
-      </button>
+      {capture && (
+        <button
+          type="button"
+          className="ff-fab"
+          aria-label="Buchung erfassen"
+          onClick={openCapture}
+        >
+          <Icon name="plus" />
+        </button>
+      )}
       {BOTTOM_TABS.slice(2).map(tab)}
     </nav>
   );
@@ -83,15 +99,7 @@ function BottomNav() {
 
 /** Version and server state at the bottom of the sidebar (and on the more page). */
 export function VersionInfo() {
-  const info = useQuery({
-    queryKey: ["system-info"],
-    queryFn: async () => {
-      const { data, error } = await api.GET("/system/info");
-      if (error || !data) throw new Error("Systeminfo nicht erreichbar");
-      return data;
-    },
-    staleTime: Infinity,
-  });
+  const info = useSystemInfo();
   return (
     <p className="text-small ff-muted app-version" data-testid="version">
       {info.isPending && "Verbinde …"}

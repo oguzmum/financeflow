@@ -30,7 +30,9 @@ public class LedgerRuleViolation extends RuntimeException {
         /** Moving a subcategory under a main category that already has one with the same name (WP-45). */
         CATEGORY_NAME_CLASH,
         /** The data changed since the preview of a merge or move (WP-45); show the preview again. */
-        CATEGORY_CHANGED
+        CATEGORY_CHANGED,
+        /** Capturing, editing or deleting a booking while capture is switched off (WP-53). */
+        CAPTURE_DISABLED
     }
 
     private final Rule rule;

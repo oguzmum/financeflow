@@ -1,6 +1,7 @@
 package financeflow.planning;
 
 import financeflow.ledger.BookingService;
+import financeflow.ledger.CaptureSettingChanged;
 import financeflow.ledger.domain.LedgerRuleViolation;
 import financeflow.planning.domain.Financing;
 import financeflow.planning.domain.FinancingRepository;
@@ -23,6 +24,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -46,6 +48,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>Financings (WP-42, ADR-0010 §3) are booked the same way: every computed payment and extra payment due up to
  * today, one transaction each, capture key from (financing, due date, kind), {@code financing_occurrence} as guard.
+ *
+ * <p>While capture is off (WP-53) nothing is booked: Money Manager delivers these bookings. {@link BookingWindow} moves
+ * {@code bookFrom} so that switching it on books from that day on only, and right after the switch the generator runs.
  */
 @Service
 public class BookingGenerator {
@@ -56,6 +61,7 @@ public class BookingGenerator {
     private final FinancingRepository financings;
     private final BookingService bookings;
     private final PlanningClock clock;
+    private final BookingWindow window;
     private final TransactionTemplate transaction;
 
     BookingGenerator(
@@ -63,11 +69,13 @@ public class BookingGenerator {
             FinancingRepository financings,
             BookingService bookings,
             PlanningClock clock,
+            BookingWindow window,
             PlatformTransactionManager transactions) {
         this.repository = repository;
         this.financings = financings;
         this.bookings = bookings;
         this.clock = clock;
+        this.window = window;
         this.transaction = new TransactionTemplate(transactions);
     }
 
@@ -82,8 +90,19 @@ public class BookingGenerator {
         run();
     }
 
-    /** Books everything due up to today, for every order. */
+    /** Capture was switched on (WP-53): book what is due from today on, after the switch is committed. */
+    @TransactionalEventListener
+    void onCaptureChanged(CaptureSettingChanged event) {
+        if (event.state().enabled()) {
+            run();
+        }
+    }
+
+    /** Books everything due up to today, for every order; nothing while capture is off. */
     public synchronized void run() {
+        if (!window.isOpen()) {
+            return;
+        }
         LocalDate today = clock.today();
         List<StandingOrder> orders = repository.findAll();
         int booked = 0;
@@ -108,6 +127,9 @@ public class BookingGenerator {
      * @return how many bookings were created
      */
     public synchronized int bookDue(long standingOrderId) {
+        if (!window.isOpen()) {
+            return 0;
+        }
         return bookDue(standingOrderId, clock.today());
     }
 
@@ -172,6 +194,9 @@ public class BookingGenerator {
      * @return how many bookings were created
      */
     public synchronized int bookDueFinancing(long financingId) {
+        if (!window.isOpen()) {
+            return 0;
+        }
         return bookDueFinancing(financingId, clock.today());
     }
 

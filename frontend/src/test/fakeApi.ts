@@ -74,17 +74,26 @@ export function booking(partial: Partial<Booking> & Pick<Booking, "id">): Bookin
   };
 }
 
+/** `GET /system/info`; capture is on unless a test switches it off (WP-53), as in the tests before the toggle. */
+export const systemInfo = (captureEnabled = true, version = "test") =>
+  Response.json({
+    name: "FinanceFlow",
+    version,
+    capture: captureEnabled ? { enabled: true, enabledSince: "2026-01-01" } : { enabled: false },
+  });
+
 type Handler = (request: Request, url: URL) => Response | Promise<Response>;
 
 /**
- * Stubs `fetch` with route handlers keyed by "METHOD /path" (path without `/api`). Unmatched requests answer 404.
+ * Stubs `fetch` with route handlers keyed by "METHOD /path" (path without `/api`). Unmatched requests answer 404,
+ * except `GET /system/info`, which answers {@link systemInfo} with capture on.
  * Returns the mock so tests can inspect the requests.
  */
 export function fakeApi(routes: Record<string, Handler>) {
   const mock = vi.fn(async (input: Request) => {
     const url = new URL(input.url);
     const key = `${input.method} ${url.pathname.replace(/^\/api/, "")}`;
-    const handler = routes[key];
+    const handler = routes[key] ?? (key === "GET /system/info" ? () => systemInfo() : undefined);
     if (!handler) return new Response(null, { status: 404 });
     return handler(input, url);
   });

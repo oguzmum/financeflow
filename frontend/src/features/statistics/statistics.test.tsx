@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App";
-import { ACCOUNTS, TREES, fakeApi, requestsTo } from "../../test/fakeApi";
+import { ACCOUNTS, TREES, fakeApi, requestsTo, systemInfo } from "../../test/fakeApi";
 import { EXPENSE_STATS, FIRST_YEAR_STATS, SAVINGS_RATES, TREND } from "./fixtures";
 
 function LocationProbe() {
@@ -37,7 +37,7 @@ function wide() {
 
 function statisticsApi(extra: Parameters<typeof fakeApi>[0] = {}) {
   return fakeApi({
-    "GET /system/info": () => Response.json({ name: "FinanceFlow", version: "test" }),
+    "GET /system/info": () => systemInfo(),
     "GET /accounts": () => Response.json(ACCOUNTS),
     "GET /categories": () => Response.json(TREES),
     "GET /reports/years": () => Response.json([2026, 2025]),

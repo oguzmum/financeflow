@@ -46,6 +46,12 @@ Extensibility to other import sources is a quality attribute, not a feature: see
 
 FinanceFlow replaces Money Manager for day-to-day capture.
 
+> **Since 2026-12 (WP-53, PLAN-2026-12 Q18-Q20):** Money Manager stays the place where I capture bookings, so FR-TX-1
+> to FR-TX-3 are **inactive behind a switch** "Buchungen in FinanceFlow erfassen" (stored in the database, off by
+> default, on the Import page). Off: no capture button, no FAB, the booking list is read-only, and the API refuses
+> capture, edit, delete and balance corrections (`409 CAPTURE_DISABLED`). The code and its tests stay; switched on,
+> everything works as before. FR-TX-4 (list, filters, search) is not affected.
+
 | ID      | Requirement | Prio |
 | ------- | ----------- | ---- |
 | FR-TX-1 | Capture an expense or income: amount, category and account are required; date defaults to today; note optional. Saving with a required field missing is rejected with a message. (Speed target: QA-11.) | MVP |
@@ -182,7 +188,7 @@ Concrete, testable **quality attribute scenarios** and the utility tree: [`quali
 | QA-8  | **Security** | Network exposure (LAN/VPN only) for the MVP; login and session handling from P2 (FR-X-1). | WP-14 |
 | QA-9  | **Performance** | Reports stay fast: **p95 < 300 ms server time** on the reference machine with 10× today's data (~150k bookings) (S-9.1). | WP-03 / WP-25 |
 | QA-10 | **Maintainability** | I'm a solo maintainer with limited evenings. Simple to run, simple to upgrade. | WP-11 / WP-12 |
-| QA-11 | **Usability (mobile)** | Capture of a transaction on the phone in < 15 s; main views usable on a phone. | WP-18 |
+| QA-11 | **Usability (mobile)** | Capture of a transaction on the phone in < 15 s; main views usable on a phone. **Inactive while capture is switched off (WP-53)**; the main views still have to work on the phone. | WP-18, WP-53 |
 | QA-12 | **Availability of capture** | **Online-only** (VPN connects fast). Remaining question: a flaky mobile connection must not create a duplicate when I tap "save" twice or the request is retried. | WP-35 |
 | QA-13 | **Auditability** | Now that I edit data directly: do I need a history of changes to transactions (who/when/before/after)? | WP-35 |
 | QA-14 | **Portability** | Moving to another host or deployment approach takes one evening: no host-specific paths, config only via env, documented backup → restore onto a new machine. | WP-12 / WP-32 |

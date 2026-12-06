@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App";
-import { ACCOUNTS, fakeApi, requestsTo } from "../../test/fakeApi";
+import { ACCOUNTS, fakeApi, requestsTo, systemInfo } from "../../test/fakeApi";
 import { ACCOUNT_PROJECTION, FLAT_PROJECTION, TOTAL_PROJECTION } from "./fixtures";
 import type { Projection } from "./model";
 
@@ -38,7 +38,7 @@ function wide() {
 
 function projectionApi(respond: (url: URL) => Projection) {
   return fakeApi({
-    "GET /system/info": () => Response.json({ name: "FinanceFlow", version: "test" }),
+    "GET /system/info": () => systemInfo(),
     "GET /accounts": () => Response.json(ACCOUNTS),
     "GET /projection": (_, url) => Response.json(respond(url)),
   });
@@ -185,7 +185,7 @@ describe("projection page", () => {
   it("shows the server's message for a closed account", async () => {
     wide();
     fakeApi({
-      "GET /system/info": () => Response.json({ name: "FinanceFlow", version: "test" }),
+      "GET /system/info": () => systemInfo(),
       "GET /accounts": () => Response.json(ACCOUNTS),
       "GET /projection": () =>
         Response.json(

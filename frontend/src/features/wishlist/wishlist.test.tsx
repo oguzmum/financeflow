@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App";
-import { ACCOUNTS, TREES, fakeApi, problem, requestsTo } from "../../test/fakeApi";
+import { ACCOUNTS, TREES, fakeApi, problem, requestsTo, systemInfo } from "../../test/fakeApi";
 import { summary, wish } from "./fixtures";
 import type { WishItem, WishStatus } from "./model";
 
@@ -113,7 +113,7 @@ const LISTS: Record<WishStatus, WishItem[]> = { open: OPEN, bought: BOUGHT, drop
 
 function wishApi(extra: Parameters<typeof fakeApi>[0] = {}, overview = SUMMARY) {
   return fakeApi({
-    "GET /system/info": () => Response.json({ name: "FinanceFlow", version: "test" }),
+    "GET /system/info": () => systemInfo(),
     "GET /accounts": () => Response.json(ACCOUNTS),
     "GET /categories": () => Response.json(TREES),
     "GET /wishlist/items": (_, url) =>
@@ -430,7 +430,7 @@ describe("wishlist page (desktop)", () => {
     wide();
     const user = userEvent.setup();
     fakeApi({
-      "GET /system/info": () => Response.json({ name: "FinanceFlow", version: "test" }),
+      "GET /system/info": () => systemInfo(),
       "GET /accounts": () => Response.json(ACCOUNTS),
       "GET /categories": () => Response.json(TREES),
       "GET /wishlist/items": () => Response.json({ items: [], summary: summary() }),

@@ -6,7 +6,15 @@ import { afterEach, describe, expect, it } from "vitest";
 import { vi } from "vitest";
 import { App } from "../../App";
 import type { BookingInput } from "../../api/types";
-import { ACCOUNTS, TREES, booking, fakeApi, problem, requestsTo } from "../../test/fakeApi";
+import {
+  ACCOUNTS,
+  TREES,
+  booking,
+  fakeApi,
+  problem,
+  requestsTo,
+  systemInfo,
+} from "../../test/fakeApi";
 
 function renderAt(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -20,13 +28,14 @@ function renderAt(path: string) {
 }
 
 const masterData = {
-  "GET /system/info": () => Response.json({ name: "FinanceFlow", version: "test" }),
+  "GET /system/info": () => systemInfo(),
   "GET /accounts": () => Response.json(ACCOUNTS),
   "GET /categories": () => Response.json(TREES),
 };
 
+/** Async: the button appears once the system info says capture is on (WP-53). */
 const fab = () =>
-  within(screen.getByRole("navigation", { name: "Hauptnavigation mobil" })).getByRole("button", {
+  within(screen.getByRole("navigation", { name: "Hauptnavigation mobil" })).findByRole("button", {
     name: "Buchung erfassen",
   });
 
@@ -47,7 +56,7 @@ describe("capture", () => {
       },
     });
     renderAt("/");
-    await user.click(fab());
+    await user.click(await fab());
     const sheet = await screen.findByRole("dialog", { name: "Buchung erfassen" });
 
     await user.type(within(sheet).getByLabelText("Betrag"), "42,90");
@@ -82,7 +91,7 @@ describe("capture", () => {
       },
     });
     renderAt("/");
-    await user.click(fab());
+    await user.click(await fab());
     const sheet = await screen.findByRole("dialog", { name: "Buchung erfassen" });
     await user.type(within(sheet).getByLabelText("Betrag"), "42,90");
     await user.selectOptions(within(sheet).getByLabelText("Kategorie"), "11");
@@ -101,7 +110,7 @@ describe("capture", () => {
     const user = userEvent.setup();
     const api = fakeApi({ ...masterData, "GET /bookings": () => Response.json({ items: [] }) });
     renderAt("/");
-    await user.click(fab());
+    await user.click(await fab());
     const sheet = await screen.findByRole("dialog", { name: "Buchung erfassen" });
     await user.click(within(sheet).getByRole("button", { name: "Umbuchung" }));
     await user.type(within(sheet).getByLabelText("Betrag"), "200");
@@ -124,7 +133,7 @@ describe("capture", () => {
         problem(422, "BOOKING_AFTER_ACCOUNT_CLOSED", "Das Konto ist geschlossen."),
     });
     renderAt("/");
-    await user.click(fab());
+    await user.click(await fab());
     const sheet = await screen.findByRole("dialog", { name: "Buchung erfassen" });
     await user.type(within(sheet).getByLabelText("Betrag"), "5");
     await user.selectOptions(within(sheet).getByLabelText("Kategorie"), "20");
@@ -254,5 +263,29 @@ describe("booking list", () => {
     fakeApi({ ...masterData, "GET /bookings": () => Response.json({ items: [] }) });
     renderAt("/buchungen");
     expect(await screen.findByText("Noch keine Buchungen.")).toBeInTheDocument();
+  });
+});
+
+describe("booking list with capture off (WP-53)", () => {
+  const off = { ...masterData, "GET /system/info": () => systemInfo(false) };
+
+  it("lists bookings read-only: no edit buttons, no editor", async () => {
+    const user = userEvent.setup();
+    fakeApi({ ...off, "GET /bookings": () => Response.json({ items: [booking({ id: 1 })] }) });
+    renderAt("/buchungen");
+    const list = await screen.findByRole("list");
+    expect(within(list).getByText("Lebensmittel › Supermarkt")).toBeInTheDocument();
+    expect(within(list).queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /bearbeiten/ })).not.toBeInTheDocument();
+    await user.click(within(list).getByText("Lebensmittel › Supermarkt"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("points to the import instead of capture when there are no bookings", async () => {
+    fakeApi({ ...off, "GET /bookings": () => Response.json({ items: [] }) });
+    renderAt("/buchungen");
+    expect(await screen.findByText(/kommen aus Money Manager/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Zum Import" })).toHaveAttribute("href", "/import");
+    expect(screen.queryByRole("button", { name: "Buchung erfassen" })).not.toBeInTheDocument();
   });
 });

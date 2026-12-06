@@ -1,13 +1,16 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { api } from "../../api/client";
 import { call, errorMessage } from "../../api/errors";
 import { KEYS, useAccounts, useCategories } from "../../api/queries";
 import type { Account, Booking, BookingOrigin, BookingPage, CategoryTrees } from "../../api/types";
 import { useCapture } from "../../app/capture";
+import { ROUTES } from "../../app/navigation";
+import { useCaptureEnabled } from "../../app/systemInfo";
 import {
   Amount,
   Button,
+  ButtonLink,
   CategoryChip,
   EmptyState,
   ErrorState,
@@ -43,8 +46,12 @@ const PAGE_SIZE = 100;
 type Filters = { q: string; period: PeriodKey; accountId: string; categoryId: string };
 const NO_FILTERS: Filters = { q: "", period: "all", accountId: "", categoryId: "" };
 
-/** Booking list (WP-18, FR-TX-4): search and filters, day groups, cursor paging, edit and delete. */
+/**
+ * Booking list (WP-18, FR-TX-4): search and filters, day groups, cursor paging, edit and delete. While capture is off
+ * (WP-53) the list is read-only: Money Manager is the source, a change here would be replaced by the next import.
+ */
 export function BookingsPage() {
+  const capture = useCaptureEnabled();
   const accounts = useAccounts();
   const categories = useCategories();
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
@@ -82,7 +89,8 @@ export function BookingsPage() {
   const filtered = JSON.stringify(filters) !== JSON.stringify(NO_FILTERS);
   const set = (patch: Partial<Filters>) => setFilters((current) => ({ ...current, ...patch }));
 
-  const editor = selected && accounts.data && categories.data && (
+  const select = capture ? setSelected : undefined;
+  const editor = capture && selected && accounts.data && categories.data && (
     <EditBooking
       key={selected.id}
       booking={selected}
@@ -122,9 +130,9 @@ export function BookingsPage() {
                 bookings={bookings}
                 origins={origins}
                 selectedId={selected?.id}
-                onSelect={setSelected}
+                onSelect={select}
               />
-              <BookingRows bookings={bookings} origins={origins} onSelect={setSelected} />
+              <BookingRows bookings={bookings} origins={origins} onSelect={select} />
               <div className="app-more-button">
                 <Button
                   disabled={!list.hasNextPage || list.isFetchingNextPage}
@@ -151,7 +159,7 @@ export function BookingsPage() {
 
       {!wide && (
         <Sheet
-          open={selected !== undefined}
+          open={Boolean(editor)}
           onClose={() => setSelected(undefined)}
           title="Buchung bearbeiten"
         >
@@ -260,11 +268,23 @@ function FilterBar({
 
 function NoBookings({ filtered, onReset }: { filtered: boolean; onReset: () => void }) {
   const { openCapture } = useCapture();
+  const capture = useCaptureEnabled();
   return filtered ? (
     <EmptyState
       title="Keine Buchungen passen zu den Filtern."
       action={<Button onClick={onReset}>Filter zurücksetzen</Button>}
     />
+  ) : !capture ? (
+    <EmptyState
+      title="Noch keine Buchungen."
+      action={
+        <ButtonLink to={ROUTES.import} variant="primary">
+          Zum Import
+        </ButtonLink>
+      }
+    >
+      Die Buchungen kommen aus Money Manager: erst die ganze Historie, dann Monat für Monat.
+    </EmptyState>
   ) : (
     <EmptyState
       title="Noch keine Buchungen."
@@ -296,7 +316,8 @@ function BookingTable({
   bookings: readonly Booking[];
   origins: Origins;
   selectedId?: number;
-  onSelect: (booking: Booking) => void;
+  /** Absent: read-only rows (capture off, WP-53). */
+  onSelect?: (booking: Booking) => void;
 }) {
   return (
     <div className="ff-table-wrap app-only-wide">
@@ -318,21 +339,29 @@ function BookingTable({
             ...group.items.map((booking) => (
               <tr
                 key={booking.id}
-                className={`app-click-row${booking.id === selectedId ? " is-selected" : ""}`}
-                onClick={() => onSelect(booking)}
+                className={
+                  onSelect
+                    ? `app-click-row${booking.id === selectedId ? " is-selected" : ""}`
+                    : undefined
+                }
+                onClick={onSelect && (() => onSelect(booking))}
               >
                 <td>
-                  <button
-                    type="button"
-                    className="app-row-button"
-                    aria-label={`${rowTitle(booking)} vom ${formatDayHeading(booking.date)} bearbeiten`}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onSelect(booking);
-                    }}
-                  >
+                  {onSelect ? (
+                    <button
+                      type="button"
+                      className="app-row-button"
+                      aria-label={`${rowTitle(booking)} vom ${formatDayHeading(booking.date)} bearbeiten`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onSelect(booking);
+                      }}
+                    >
+                      <KindBadge kind={booking.kind} />
+                    </button>
+                  ) : (
                     <KindBadge kind={booking.kind} />
-                  </button>
+                  )}
                 </td>
                 <td>
                   <CategoryCell booking={booking} />
@@ -362,7 +391,7 @@ function BookingRows({
 }: {
   bookings: readonly Booking[];
   origins: Origins;
-  onSelect: (booking: Booking) => void;
+  onSelect?: (booking: Booking) => void;
 }) {
   return (
     <ul className="ff-rows app-only-narrow app-rows">
@@ -372,17 +401,28 @@ function BookingRows({
         </li>,
         ...group.items.map((booking) => (
           <li key={booking.id}>
-            <button type="button" className="ff-row app-row-tap" onClick={() => onSelect(booking)}>
+            <RowTap onClick={onSelect && (() => onSelect(booking))}>
               <span className="ff-row__main">{rowTitle(booking)}</span>
               <Amount value={cents(displayValue(booking))} kind={booking.kind} />
               <span className="ff-row__meta">
                 <OriginTag origin={origins?.get(booking.id)} />
                 {[rowAccounts(booking), booking.note].filter(Boolean).join(" · ")}
               </span>
-            </button>
+            </RowTap>
           </li>
         )),
       ])}
     </ul>
+  );
+}
+
+/** A phone row: a button that opens the editor, or plain text while capture is off (WP-53). */
+export function RowTap({ onClick, children }: { onClick?: () => void; children: ReactNode }) {
+  return onClick ? (
+    <button type="button" className="ff-row app-row-tap" onClick={onClick}>
+      {children}
+    </button>
+  ) : (
+    <div className="ff-row">{children}</div>
   );
 }

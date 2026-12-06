@@ -7,6 +7,7 @@ import static financeflow.planning.domain.StandingOrderRuleViolation.Rule.STANDI
 import static financeflow.planning.domain.StandingOrderRuleViolation.Rule.STANDING_ORDER_NOT_FOUND;
 
 import financeflow.ledger.BookingService;
+import financeflow.ledger.CaptureSettings;
 import financeflow.planning.domain.AmountVersion;
 import financeflow.planning.domain.BookingOrigin;
 import financeflow.planning.domain.MonthlyOverview;
@@ -46,6 +47,7 @@ public class StandingOrderService {
     private final BookingService bookings;
     private final BookingGenerator generator;
     private final PlanningClock clock;
+    private final CaptureSettings capture;
     private final TransactionTemplate transaction;
 
     StandingOrderService(
@@ -53,7 +55,9 @@ public class StandingOrderService {
             BookingService bookings,
             BookingGenerator generator,
             PlanningClock clock,
+            CaptureSettings capture,
             PlatformTransactionManager transactions) {
+        this.capture = capture;
         this.repository = repository;
         this.bookings = bookings;
         this.generator = generator;
@@ -180,6 +184,7 @@ public class StandingOrderService {
      */
     @Transactional
     public Occurrence skip(long id, LocalDate dueDate) {
+        capture.requireEnabled(); // WP-53 Q19: planning data only while capture is off
         StandingOrder order = lock(id);
         checkOccurrence(order, dueDate);
         Optional<StoredOccurrence> stored = repository.occurrence(id, dueDate);
@@ -200,6 +205,7 @@ public class StandingOrderService {
      */
     @Transactional
     public Occurrence undoSkip(long id, LocalDate dueDate) {
+        capture.requireEnabled();
         StandingOrder order = lock(id);
         checkOccurrence(order, dueDate);
         Optional<StoredOccurrence> stored = repository.occurrence(id, dueDate);

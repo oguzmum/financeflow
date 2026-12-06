@@ -23,6 +23,9 @@ info:
     - **Status codes:** `200` read/changed, `201` created, `204` deleted, `400` malformed or invalid input,
       `404` unknown ID, `409` conflicts with the current state (references, closed accounts, reused keys, import
       batch state), `422` a ledger rule rejects a well-formed request.
+    - **Capture toggle** (WP-53): while capture is switched off (`GET /system/info` → `capture.enabled`), capturing,
+      editing and deleting bookings, balance corrections and skipping or un-skipping occurrences and financing payments
+      are `409 CAPTURE_DISABLED`. The import, category restructuring and all planning data keep working.
     - No authentication in the MVP: LAN/VPN only (C-9, WP-14 deferred).
 servers:
   - url: /api
@@ -65,7 +68,7 @@ paths:
     get:
       tags: [system]
       operationId: getSystemInfo
-      summary: Name and version of the running app
+      summary: Name and version of the running app, and whether bookings are captured in FinanceFlow (WP-53)
       responses:
         "200":
           description: OK
@@ -73,6 +76,32 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SystemInfo"
+
+  /system/capture:
+    put:
+      tags: [system]
+      operationId: updateCaptureSetting
+      summary: Switch capturing bookings in FinanceFlow on or off (WP-53)
+      description: |
+        Off (the default): Money Manager is the source of the bookings. Capture, edit and delete of bookings are
+        refused, standing orders and financings book nothing and their due dates up to today are `not_booked`.
+        On: from today. Due dates before today are never booked, so the months imported meanwhile aren't booked
+        twice; what is due today is booked right away. Switching to the current state changes nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CaptureSettingUpdate"
+      responses:
+        "200":
+          description: The setting now
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaptureSetting"
+        "400":
+          $ref: "#/components/responses/BadRequest"
 
   /system/backup:
     get:
@@ -537,6 +566,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/RuleViolation"
     delete:
@@ -549,6 +580,8 @@ paths:
           description: Deleted
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/RuleViolation"
 
@@ -1432,6 +1465,8 @@ paths:
                 $ref: "#/components/schemas/Occurrence"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/RuleViolation"
     delete:
@@ -1450,6 +1485,8 @@ paths:
                 $ref: "#/components/schemas/Occurrence"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/RuleViolation"
 
@@ -1762,6 +1799,8 @@ paths:
                 $ref: "#/components/schemas/FinancingPayment"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/RuleViolation"
     delete:
@@ -1778,6 +1817,8 @@ paths:
                 $ref: "#/components/schemas/FinancingPayment"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/RuleViolation"
 
@@ -2518,7 +2559,7 @@ components:
   schemas:
     SystemInfo:
       type: object
-      required: [name, version]
+      required: [name, version, capture]
       properties:
         name:
           type: string
@@ -2526,6 +2567,27 @@ components:
         version:
           type: string
           example: 0.1.0-SNAPSHOT
+        capture:
+          $ref: "#/components/schemas/CaptureSetting"
+
+    CaptureSetting:
+      type: object
+      description: Whether bookings are captured in FinanceFlow (WP-53); off while Money Manager is the source
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
+        enabledSince:
+          type: string
+          format: date
+          description: The day it was switched on; due dates before it are never booked. Absent while off.
+
+    CaptureSettingUpdate:
+      type: object
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
 
     BackupStatus:
       type: object

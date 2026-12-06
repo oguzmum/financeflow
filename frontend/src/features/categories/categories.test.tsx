@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App";
 import type { Category } from "../../api/types";
-import { ACCOUNTS, TREES, fakeApi, problem, requestsTo } from "../../test/fakeApi";
+import { ACCOUNTS, TREES, fakeApi, problem, requestsTo, systemInfo } from "../../test/fakeApi";
 
 function renderAt(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -19,7 +19,7 @@ function renderAt(path: string) {
 }
 
 const base = {
-  "GET /system/info": () => Response.json({ name: "FinanceFlow", version: "test" }),
+  "GET /system/info": () => systemInfo(),
   "GET /accounts": () => Response.json(ACCOUNTS),
   "GET /categories": () => Response.json(TREES),
 };

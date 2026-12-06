@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { FinancingPaymentKind, OccurrenceStatus } from "../../api/types";
+import { useCaptureEnabled } from "../../app/systemInfo";
 import { Button } from "../../components";
 import { formatDate } from "../../lib/format";
 import { occurrenceAction } from "../standing-orders/model";
@@ -32,6 +33,7 @@ export function PaymentButton({
   onError,
   look = "row",
 }: Props) {
+  const capture = useCaptureEnabled();
   const [confirm, setConfirm] = useState(false);
   const mutation = usePaymentAction({
     onDone: (message) => {
@@ -44,7 +46,8 @@ export function PaymentButton({
     },
   });
   const action = occurrenceAction(status);
-  if (!action) return null;
+  // Planning data only while capture is off (WP-53 Q19): no skip, no undo
+  if (!action || !capture) return null;
 
   const run = () => mutation.mutate({ financingId, dueDate, kind, action, name });
   const block = look === "block";

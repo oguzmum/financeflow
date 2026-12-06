@@ -5,7 +5,7 @@ import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App";
 import type { CompoundInterest, SavingsPlan } from "../../api/types";
-import { ACCOUNTS, TREES, fakeApi, requestsTo } from "../../test/fakeApi";
+import { ACCOUNTS, TREES, fakeApi, requestsTo, systemInfo } from "../../test/fakeApi";
 
 function LocationProbe() {
   const current = useLocation();
@@ -90,7 +90,7 @@ function compound(url: URL): CompoundInterest {
 
 function planApi(plan: SavingsPlan, extra: Parameters<typeof fakeApi>[0] = {}) {
   return fakeApi({
-    "GET /system/info": () => Response.json({ name: "FinanceFlow", version: "test" }),
+    "GET /system/info": () => systemInfo(),
     "GET /accounts": () => Response.json(ACCOUNTS),
     "GET /categories": () => Response.json(TREES),
     "GET /savings-plan": () => Response.json(plan),

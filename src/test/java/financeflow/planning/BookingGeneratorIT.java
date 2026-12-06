@@ -70,6 +70,9 @@ class BookingGeneratorIT extends ApiTestSupport {
     @Autowired
     private PlatformTransactionManager transactions;
 
+    @Autowired
+    private BookingWindow window;
+
     private long giro;
     private long tagesgeld;
     private long wohnen;
@@ -263,7 +266,7 @@ class BookingGeneratorIT extends ApiTestSupport {
 
         // A second app instance: its own generator, same database
         BookingGenerator other =
-                new BookingGenerator(repository, financingRepository, bookings, planningClock, transactions);
+                new BookingGenerator(repository, financingRepository, bookings, planningClock, window, transactions);
         List<Callable<Integer>> runs = new ArrayList<>();
         for (int i = 0; i < 4; i++) {
             BookingGenerator g = i % 2 == 0 ? generator : other;

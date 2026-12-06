@@ -7,6 +7,7 @@ import static financeflow.ledger.schema.Tables.FINANCING_OCCURRENCE;
 import static financeflow.ledger.schema.Tables.FINANCING_TERMS;
 
 import financeflow.ledger.schema.tables.records.FinancingRecord;
+import financeflow.planning.BookingWindow;
 import financeflow.planning.domain.BalanceCheck;
 import financeflow.planning.domain.Financing;
 import financeflow.planning.domain.FinancingExtraPayment;
@@ -35,9 +36,11 @@ import org.springframework.stereotype.Repository;
 class JooqFinancingRepository implements FinancingRepository {
 
     private final DSLContext dsl;
+    private final BookingWindow window;
 
-    JooqFinancingRepository(DSLContext dsl) {
+    JooqFinancingRepository(DSLContext dsl, BookingWindow window) {
         this.dsl = dsl;
+        this.window = window;
     }
 
     @Override
@@ -261,6 +264,7 @@ class JooqFinancingRepository implements FinancingRepository {
                 .where(FINANCING_BALANCE_CHECK.FINANCING_ID.in(ids))
                 .forEach(r -> checks.computeIfAbsent(r.getFinancingId(), k -> new ArrayList<>())
                         .add(new BalanceCheck(r.getCheckDate(), Money.ofCents(r.getRemaining()))));
+        LocalDate floor = window.bookableFrom(); // WP-53: capture toggle
         return records.stream()
                 .map(r -> new Financing(
                         r.getId(),
@@ -276,6 +280,7 @@ class JooqFinancingRepository implements FinancingRepository {
                         terms.getOrDefault(r.getId(), List.of()),
                         extras.getOrDefault(r.getId(), List.of()),
                         checks.getOrDefault(r.getId(), List.of())))
+                .map(loaded -> loaded.bookingNotBefore(floor))
                 .toList();
     }
 

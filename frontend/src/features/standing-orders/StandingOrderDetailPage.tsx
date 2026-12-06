@@ -39,6 +39,8 @@ import {
   versionTags,
 } from "./model";
 import { CategoryOrTarget } from "./parts";
+import { useCaptureEnabled } from "../../app/systemInfo";
+import { PlanningOnlyNotice } from "../../app/CaptureNotice";
 
 /**
  * One standing order (design "Detail"): fixed fields read-only, end date and note editable, amount history with
@@ -97,6 +99,7 @@ export function StandingOrderDetailPage() {
           .join(" · ")}
         actions={<HeaderActions order={data} report={report} />}
       />
+      <PlanningOnlyNotice />
       {status && (
         <p className="app-status" role="status">
           {status}
@@ -232,6 +235,7 @@ function HeaderActions({ order, report }: { order: StandingOrder; report: Report
 
 /** "Auftrag": fixed fields read-only, end date and note editable (ADR-0009 §1). */
 function OrderCard({ order, report }: { order: StandingOrder; report: Report }) {
+  const capture = useCaptureEnabled();
   const client = useQueryClient();
   const categories = useCategories();
   const index = categories.data ? categoryIndex(categories.data) : new Map();
@@ -294,7 +298,7 @@ function OrderCard({ order, report }: { order: StandingOrder; report: Report }) 
           <dt className="ff-muted">Erste Ausführung</dt>
           <dd>{formatDate(order.anchorDate)}</dd>
           <dt className="ff-muted">Gebucht ab</dt>
-          <dd>{formatDate(order.bookFrom)}</dd>
+          <dd>{capture ? formatDate(order.bookFrom) : "—, Erfassung aus"}</dd>
         </dl>
         <p className="text-small ff-muted app-hint">
           Art, Konto, Kategorie, Intervall und Tag sind fest. Zum Ändern beenden und neu anlegen.

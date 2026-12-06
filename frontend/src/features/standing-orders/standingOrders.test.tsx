@@ -10,7 +10,15 @@ import type {
   StandingOrderOverview,
   StandingOrderSummary,
 } from "../../api/types";
-import { ACCOUNTS, TREES, booking, fakeApi, problem, requestsTo } from "../../test/fakeApi";
+import {
+  ACCOUNTS,
+  TREES,
+  booking,
+  fakeApi,
+  problem,
+  requestsTo,
+  systemInfo,
+} from "../../test/fakeApi";
 
 function renderAt(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -195,7 +203,7 @@ const ORDER: StandingOrder = {
 };
 
 const base = {
-  "GET /system/info": () => Response.json({ name: "FinanceFlow", version: "test" }),
+  "GET /system/info": () => systemInfo(),
   "GET /accounts": () => Response.json(ACCOUNTS),
   "GET /categories": () => Response.json(TREES),
   "GET /standing-orders": () => Response.json(ORDERS),
@@ -637,6 +645,28 @@ describe("detail", () => {
     await user.click(await screen.findByRole("button", { name: "Löschen" }));
     await user.click(screen.getByRole("button", { name: "Wirklich löschen?" }));
     expect(await screen.findByText("Dauerauftrag „Miete“ gelöscht.")).toBeInTheDocument();
+  });
+});
+
+describe("capture off (WP-53)", () => {
+  const off = { ...base, "GET /system/info": () => systemInfo(false) };
+
+  it("shows the plan without skip or undo buttons and says why", async () => {
+    fakeApi(off);
+    renderAt("/dauerauftraege");
+    await screen.findByRole("region", { name: "Zusammenfassung" });
+    expect(
+      await screen.findByText(/Daueraufträge und Finanzierungen sind deshalb/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /aussetzen/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /rückgängig/ })).not.toBeInTheDocument();
+  });
+
+  it("shows no booking start and no occurrence buttons in the detail", async () => {
+    fakeApi(off);
+    renderAt("/dauerauftraege/11");
+    expect(await screen.findByText("—, Erfassung aus")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /rückgängig/ })).not.toBeInTheDocument();
   });
 });
 

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { OccurrenceStatus } from "../../api/types";
+import { useCaptureEnabled } from "../../app/systemInfo";
 import { Button } from "../../components";
 import { formatDate } from "../../lib/format";
 import { useOccurrenceAction } from "./api";
@@ -32,6 +33,7 @@ export function OccurrenceButton({
   look = "row",
   skipLabel = "Aussetzen",
 }: Props) {
+  const capture = useCaptureEnabled();
   const [confirm, setConfirm] = useState(false);
   const mutation = useOccurrenceAction({
     onDone: (message) => {
@@ -44,7 +46,8 @@ export function OccurrenceButton({
     },
   });
   const action = occurrenceAction(status);
-  if (!action) return null;
+  // Planning data only while capture is off (WP-53 Q19): no skip, no undo
+  if (!action || !capture) return null;
 
   const run = () => mutation.mutate({ orderId, dueDate, action, name });
   const block = look === "block";

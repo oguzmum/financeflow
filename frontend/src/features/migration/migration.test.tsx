@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App";
 import type { ImportBatch, ImportPreview } from "../../api/types";
-import { fakeApi, problem, requestsTo } from "../../test/fakeApi";
+import { fakeApi, problem, requestsTo, systemInfo } from "../../test/fakeApi";
 
 // Node's File, not jsdom's: the request is built by Node's fetch, which rejects jsdom's File. Imported by a computed
 // name because the frontend has no Node types. File contents across the realms are checked in the browser (WP-30
@@ -216,7 +216,7 @@ const LATER_READY = batch("ready", {
 
 function api(current: ImportBatch | null, more: Parameters<typeof fakeApi>[0] = {}) {
   return fakeApi({
-    "GET /system/info": () => Response.json({ name: "FinanceFlow", version: "test" }),
+    "GET /system/info": () => systemInfo(),
     "GET /accounts": () => Response.json([]),
     "GET /categories": () => Response.json({ expense: [], income: [] }),
     "GET /import/runs": () => Response.json([]),
@@ -478,5 +478,28 @@ describe("import wizard", () => {
     expect(
       await screen.findByText(/nach einer Stunde ohne Bestätigung verfallen/),
     ).toBeInTheDocument();
+  });
+});
+
+describe("capture switch (WP-53)", () => {
+  it("switches capture on and shows since when", async () => {
+    const mock = api(null, {
+      "GET /system/info": () => systemInfo(false),
+      "PUT /system/capture": () => Response.json({ enabled: true, enabledSince: "2026-12-06" }),
+    });
+    renderAt("/import");
+    const toggle = await screen.findByRole("switch", {
+      name: "Buchungen in FinanceFlow erfassen",
+    });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    expect(toggle).not.toBeChecked();
+    expect(screen.getByText(/Aus: Die Buchungen kommen nur aus Money Manager/)).toBeInTheDocument();
+
+    await userEvent.click(toggle);
+    expect(await screen.findByText(/An seit 06\.12\.2026/)).toBeInTheDocument();
+    expect(toggle).toBeChecked();
+    expect(await requestsTo(mock, "PUT", "/system/capture")[0]!.json()).toEqual({
+      enabled: true,
+    });
   });
 });

@@ -5,6 +5,7 @@ import static financeflow.ledger.web.ApiMapping.toDomain;
 
 import financeflow.ledger.AccountService;
 import financeflow.ledger.BookingService;
+import financeflow.ledger.CaptureSettings;
 import financeflow.ledger.LedgerQueries;
 import financeflow.ledger.domain.AccountDetails;
 import financeflow.ledger.domain.NewAccount;
@@ -41,11 +42,14 @@ class AccountsController implements AccountsApi {
     private final AccountService accounts;
     private final BookingService bookings;
     private final LedgerQueries queries;
+    private final CaptureSettings capture;
 
-    AccountsController(AccountService accounts, BookingService bookings, LedgerQueries queries) {
+    AccountsController(
+            AccountService accounts, BookingService bookings, LedgerQueries queries, CaptureSettings capture) {
         this.accounts = accounts;
         this.bookings = bookings;
         this.queries = queries;
+        this.capture = capture;
     }
 
     /** Top-level accounts by name, each followed by its sub-accounts by name. */
@@ -108,8 +112,10 @@ class AccountsController implements AccountsApi {
         return view(accountId);
     }
 
+    /** A correction is a booking: refused while capture is off (WP-53). */
     @Override
     public BalanceCorrectionResult correctBalance(UUID key, Long accountId, BalanceCorrectionCreate body) {
+        capture.requireEnabled();
         BalanceCorrectionResult result = new BalanceCorrectionResult();
         bookings.correctBalance(
                         accountId,

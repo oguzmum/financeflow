@@ -18,6 +18,7 @@ import { cents } from "../../lib/money";
 import { useMediaQuery } from "../../lib/useMediaQuery";
 import { AccountForm, CloseForm, CorrectionForm } from "./AccountForms";
 import { ACCOUNT_KIND_LABEL, type AccountGroup, SCOPE_LABEL, cardBalance, overview } from "./model";
+import { useCaptureEnabled } from "../../app/systemInfo";
 
 type Tab = "edit" | "correct" | "close";
 
@@ -206,6 +207,7 @@ function PanelContent({
   onTab: (tab: Tab) => void;
   onDone: (message?: string) => void;
 }) {
+  const capture = useCaptureEnabled();
   if (panel.type === "create") {
     return <AccountForm mode="create" parent={parent} onDone={onDone} />;
   }
@@ -214,8 +216,13 @@ function PanelContent({
 
   const subs = accounts.filter((sub) => sub.parentId === account.id);
   const openSubs = subs.filter((sub) => !sub.closedOn);
-  // Closed accounts can still be renamed or deleted, but not corrected or closed again
-  const tabs: Tab[] = account.closedOn ? ["edit"] : ["edit", "correct", "close"];
+  // Closed accounts can still be renamed or deleted, but not corrected or closed again; a correction is a booking, so
+  // none while capture is off (WP-53)
+  const tabs: Tab[] = account.closedOn
+    ? ["edit"]
+    : capture
+      ? ["edit", "correct", "close"]
+      : ["edit", "close"];
   const tab = tabs.includes(panel.tab) ? panel.tab : "edit";
 
   return (
@@ -247,6 +254,7 @@ function AccountCard({
   onOpen: (panel: Panel) => void;
 }) {
   const { account, subs } = group;
+  const capture = useCaptureEnabled();
   const selected = selectedId === account.id || subs.some((sub) => sub.id === selectedId);
   const meta =
     account.kind === "brokerage"
@@ -295,13 +303,15 @@ function AccountCard({
         <Button variant="ghost" onClick={action("edit")} aria-label={`${account.name} bearbeiten`}>
           Bearbeiten
         </Button>
-        <Button
-          variant="ghost"
-          onClick={action("correct")}
-          aria-label={`Saldo von ${account.name} korrigieren`}
-        >
-          Saldo korrigieren
-        </Button>
+        {capture && (
+          <Button
+            variant="ghost"
+            onClick={action("correct")}
+            aria-label={`Saldo von ${account.name} korrigieren`}
+          >
+            Saldo korrigieren
+          </Button>
+        )}
         {account.parentId === undefined && (
           <Button
             variant="ghost"

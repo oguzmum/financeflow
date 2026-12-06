@@ -96,6 +96,30 @@ public record Financing(
         return !dueDate.isBefore(bookFrom);
     }
 
+    /**
+     * The financing with {@code bookFrom} moved to {@code floor} if that is later (WP-53), like
+     * {@link StandingOrder#bookingNotBefore}. The schedule's figures don't depend on it, only the payments' status.
+     */
+    public Financing bookingNotBefore(LocalDate floor) {
+        if (!floor.isAfter(bookFrom)) {
+            return this;
+        }
+        return new Financing(
+                id,
+                name,
+                accountId,
+                categoryId,
+                principal,
+                firstDueDate,
+                lastDueDate,
+                floor,
+                note,
+                bookingError,
+                terms,
+                extraPayments,
+                balanceChecks);
+    }
+
     /** The schedule, computed from the contract figures and the stored payments (ADR-0010 §2). */
     public FinancingSchedule schedule(Map<StoredPayment.Key, StoredPayment> stored) {
         return FinancingSchedule.compute(this, stored);

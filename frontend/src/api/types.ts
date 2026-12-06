@@ -19,6 +19,9 @@ export type CostType = Schemas["CostType"];
 export type CategoryTrees = Schemas["CategoryTrees"];
 export type CategoryKind = Schemas["CategoryKind"];
 
+export type CaptureSetting = Schemas["CaptureSetting"];
+export type SystemInfo = Schemas["SystemInfo"];
+
 // Category restructuring (WP-45)
 export type BookingReassign = Schemas["BookingReassign"];
 export type CategoryMerge = Schemas["CategoryMerge"];

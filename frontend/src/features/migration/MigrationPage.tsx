@@ -53,6 +53,7 @@ import {
   stepOf,
   unmappedSummary,
 } from "./model";
+import { CaptureCard } from "./CaptureCard";
 
 const number = (value: number) => value.toLocaleString("de-DE");
 
@@ -94,6 +95,7 @@ export function MigrationPage() {
       ) : (
         <ResultStep batch={batch} />
       )}
+      <CaptureCard />
     </div>
   );
 }

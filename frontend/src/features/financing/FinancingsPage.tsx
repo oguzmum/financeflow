@@ -17,6 +17,7 @@ import { useMediaQuery } from "../../lib/useMediaQuery";
 import { CreateFinancingForm } from "./FinancingForm";
 import { useFinancings } from "./api";
 import { endText, formatShare, kindText, paidShare, splitFinancings } from "./model";
+import { PlanningOnlyNotice } from "../../app/CaptureNotice";
 
 /** Messages handed over by the detail page after a delete (router state). */
 type PageState = { status?: string } | null;
@@ -102,6 +103,7 @@ export function FinancingsPage() {
           </Button>
         }
       />
+      <PlanningOnlyNotice />
       {status && (
         <p className="app-status" role="status">
           {status}

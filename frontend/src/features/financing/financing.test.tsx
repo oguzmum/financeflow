@@ -10,7 +10,15 @@ import type {
   FinancingPreview,
   FinancingSummary,
 } from "../../api/types";
-import { ACCOUNTS, TREES, booking, fakeApi, problem, requestsTo } from "../../test/fakeApi";
+import {
+  ACCOUNTS,
+  TREES,
+  booking,
+  fakeApi,
+  problem,
+  requestsTo,
+  systemInfo,
+} from "../../test/fakeApi";
 
 function renderAt(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -121,7 +129,7 @@ const SCHEDULE: FinancingPayment[] = [
 ];
 
 const base = {
-  "GET /system/info": () => Response.json({ name: "FinanceFlow", version: "test" }),
+  "GET /system/info": () => systemInfo(),
   "GET /accounts": () => Response.json(ACCOUNTS),
   "GET /categories": () => Response.json(TREES),
   "GET /financings": () => Response.json([AUTO_SUMMARY, HOUSE_SUMMARY, OLD_SUMMARY]),

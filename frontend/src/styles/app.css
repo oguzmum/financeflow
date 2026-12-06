@@ -23,6 +23,10 @@
   inset: auto 0 0;
   z-index: 10;
 }
+/* Capture off (WP-53): four tabs, no capture button in the middle */
+.app-bottomnav--no-fab {
+  grid-template-columns: repeat(4, 1fr);
+}
 
 @media (min-width: 900px) {
   .app {

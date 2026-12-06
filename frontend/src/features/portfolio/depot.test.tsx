@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App";
 import type { Account } from "../../api/types";
-import { ACCOUNTS, fakeApi, requestsTo } from "../../test/fakeApi";
+import { ACCOUNTS, fakeApi, requestsTo, systemInfo } from "../../test/fakeApi";
 import { ACCOUNT_HISTORY } from "../balances/fixtures";
 import type { BalanceHistory } from "../balances/model";
 import type { HoldingValuation, HoldingValuationDraft, Portfolio, PortfolioDepot } from "./model";
@@ -134,7 +134,7 @@ function wide() {
 function depotApi(depot: PortfolioDepot, valuations: HoldingValuation[], extra = {}) {
   const portfolio: Portfolio = { scope: "private", depots: [depot] };
   return fakeApi({
-    "GET /system/info": () => Response.json({ name: "FinanceFlow", version: "test" }),
+    "GET /system/info": () => systemInfo(),
     "GET /accounts": () => Response.json([...ACCOUNTS, DEPOT_ACCOUNT]),
     "GET /portfolio": () => Response.json(portfolio),
     "GET /portfolio/accounts/7/valuations": () => Response.json(valuations),

@@ -3,6 +3,7 @@ import { errorMessage } from "../../api/errors";
 import { useAccounts } from "../../api/queries";
 import type { Account, Scope } from "../../api/types";
 import { useCapture } from "../../app/capture";
+import { useCaptureEnabled } from "../../app/systemInfo";
 import { ROUTES } from "../../app/navigation";
 import {
   Amount,
@@ -112,16 +113,23 @@ export function OverviewPage() {
 
 function NoData({ scope }: { scope: Scope }) {
   const { openCapture } = useCapture();
+  const capture = useCaptureEnabled();
   return (
     <EmptyState
       title={`Noch keine Einnahmen oder Ausgaben (${SCOPE_LABEL[scope].toLowerCase()}).`}
       action={
-        <div className="app-actions">
-          <Button variant="primary" onClick={openCapture}>
-            Buchung erfassen
-          </Button>
-          <ButtonLink to={ROUTES.import}>Zum Import</ButtonLink>
-        </div>
+        capture ? (
+          <div className="app-actions">
+            <Button variant="primary" onClick={openCapture}>
+              Buchung erfassen
+            </Button>
+            <ButtonLink to={ROUTES.import}>Zum Import</ButtonLink>
+          </div>
+        ) : (
+          <ButtonLink to={ROUTES.import} variant="primary">
+            Zum Import
+          </ButtonLink>
+        )
       }
     >
       Sobald es Buchungen gibt, erscheinen hier die Monate und Summen.

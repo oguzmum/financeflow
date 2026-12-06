@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App";
-import { ACCOUNTS, fakeApi, requestsTo } from "../../test/fakeApi";
+import { ACCOUNTS, fakeApi, requestsTo, systemInfo } from "../../test/fakeApi";
 import { ACCOUNT_HISTORY, CORRECTED_HISTORY, EMPTY_HISTORY, TOTAL_HISTORY } from "./fixtures";
 import type { BalanceHistory } from "./model";
 
@@ -38,7 +38,7 @@ function viewport(wide: boolean) {
 
 function historyApi(respond: (url: URL) => BalanceHistory) {
   return fakeApi({
-    "GET /system/info": () => Response.json({ name: "FinanceFlow", version: "test" }),
+    "GET /system/info": () => systemInfo(),
     "GET /accounts": () => Response.json(ACCOUNTS),
     "GET /balance-history": (_, url) => Response.json(respond(url)),
   });

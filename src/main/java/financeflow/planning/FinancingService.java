@@ -7,6 +7,7 @@ import static financeflow.planning.domain.FinancingRuleViolation.Rule.FINANCING_
 import static financeflow.planning.domain.FinancingRuleViolation.Rule.PAYMENT_INVALID;
 
 import financeflow.ledger.BookingService;
+import financeflow.ledger.CaptureSettings;
 import financeflow.planning.domain.BalanceCheck;
 import financeflow.planning.domain.Financing;
 import financeflow.planning.domain.FinancingExtraPayment;
@@ -48,6 +49,7 @@ public class FinancingService {
     private final BookingService bookings;
     private final BookingGenerator generator;
     private final PlanningClock clock;
+    private final CaptureSettings capture;
     private final TransactionTemplate transaction;
 
     FinancingService(
@@ -55,7 +57,9 @@ public class FinancingService {
             BookingService bookings,
             BookingGenerator generator,
             PlanningClock clock,
+            CaptureSettings capture,
             PlatformTransactionManager transactions) {
+        this.capture = capture;
         this.repository = repository;
         this.bookings = bookings;
         this.generator = generator;
@@ -215,6 +219,7 @@ public class FinancingService {
      */
     @Transactional
     public FinancingSchedule.Row skip(long id, LocalDate dueDate, PaymentKind kind) {
+        capture.requireEnabled(); // WP-53 Q19: planning data only while capture is off
         Financing financing = lock(id);
         checkPayment(financing, dueDate, kind);
         Optional<StoredPayment> stored = Optional.ofNullable(stored(id).get(new StoredPayment.Key(dueDate, kind)));
@@ -229,6 +234,7 @@ public class FinancingService {
     /** Undoes a skip: a payment due up to today is booked right away, a later one by the generator. */
     @Transactional
     public FinancingSchedule.Row undoSkip(long id, LocalDate dueDate, PaymentKind kind) {
+        capture.requireEnabled();
         Financing financing = lock(id);
         checkPayment(financing, dueDate, kind);
         StoredPayment stored = stored(id).get(new StoredPayment.Key(dueDate, kind));
