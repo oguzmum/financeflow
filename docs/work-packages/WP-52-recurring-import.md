@@ -4,7 +4,7 @@
 | -------------- | ------------------------------------------------------------------------------------- |
 | **Owner**      | `claude`                                                                              |
 | **Phase**      | 7 · Build: frontend, CRUD, deploy                                                     |
-| **Status**     | in progress                                                                           |
+| **Status**     | done                                                                                  |
 | **Depends on** | [WP-24](WP-24-import-commit.md), [WP-30](WP-30-frontend-import-wizard.md)             |
 
 ## Goal
