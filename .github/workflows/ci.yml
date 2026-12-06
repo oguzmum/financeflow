@@ -1,7 +1,8 @@
 # CI (WP-19): build, lint, test. Runs on GitHub Actions; Gitea/Forgejo Actions use the same syntax.
 # Docker is available on the hosted runner, so jOOQ codegen and Testcontainers integration tests run here.
 # A push to main also publishes the app and backup images to GHCR (ghcr.io/<owner>/financeflow[-backup]), tagged
-# `latest` and `sha-<commit>`; the server pulls them (docs/operations/runbook.md).
+# `latest` and `sha-<commit>`; the host pulls them (docs/operations/runbook.md). The app image is multi-arch:
+# linux/amd64 and linux/arm64 (Mac mini, WP-50).
 name: CI
 
 on:
@@ -15,6 +16,7 @@ permissions:
 env:
   APP_IMAGE: ghcr.io/${{ github.repository }}
   BACKUP_IMAGE: ghcr.io/${{ github.repository }}-backup
+  IMAGE_SOURCE: ${{ github.server_url }}/${{ github.repository }}
 
 jobs:
   build:
@@ -51,14 +53,30 @@ jobs:
           docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.10.0 -s sh \
             deploy/db/init/*.sh deploy/server/financeflow-backup-ssh deploy/mac/pull-backup.sh
 
-      # The app image packs the jar that `verify` just built (see Dockerfile: jOOQ codegen can't run inside docker build)
-      - name: Build the app image
-        run: |
-          docker build -t financeflow:ci \
-            --label org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }} \
-            --label org.opencontainers.image.revision=${{ github.sha }} .
+      # WP-50: multi-arch app image. QEMU runs the few per-platform steps of the runtime stage for arm64; the jar
+      # extraction runs natively (Dockerfile: --platform=$BUILDPLATFORM). Own builder, so the plain `docker build`
+      # of the backup image below keeps using the local image store.
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
 
-      # Start the image against a throwaway PostgreSQL: Flyway migrates, the API answers, the SPA is served
+      - id: buildx
+        uses: docker/setup-buildx-action@v3
+        with:
+          use: false
+
+      # The app image packs the jar that `verify` just built (see Dockerfile: jOOQ codegen can't run inside docker build).
+      # Both platforms are built here (fills the builder cache), then each is loaded on its own for the checks.
+      - name: Build the app image (amd64 + arm64)
+        env:
+          BUILDER: ${{ steps.buildx.outputs.name }}
+        run: |
+          labels=(--label "org.opencontainers.image.source=$IMAGE_SOURCE" --label "org.opencontainers.image.revision=$GITHUB_SHA")
+          docker buildx build --builder "$BUILDER" --platform linux/amd64,linux/arm64 "${labels[@]}" .
+          docker buildx build --builder "$BUILDER" --platform linux/amd64 --load -t financeflow:ci "${labels[@]}" .
+          docker buildx build --builder "$BUILDER" --platform linux/arm64 --load -t financeflow:ci-arm64 "${labels[@]}" .
+
+      # Start the amd64 image against a throwaway PostgreSQL: Flyway migrates, the API answers, the SPA is served
       - name: Smoke test the app image
         run: |
           docker network create ff-ci
@@ -77,6 +95,14 @@ jobs:
           curl -sf http://127.0.0.1:8080/api/accounts
           curl -sf http://127.0.0.1:8080/ausgaben | grep -q '<div id="root">'
 
+      # The arm64 image under QEMU: right architecture, the JVM starts and finds the app. A full start of Spring Boot
+      # under emulation takes minutes; the real arm64 run is the Mac mini (runbook).
+      - name: Check the arm64 app image
+        run: |
+          docker image inspect financeflow:ci-arm64 --format '{{.Os}}/{{.Architecture}}' | grep -qx linux/arm64
+          docker run --rm --platform linux/arm64 --entrypoint sh financeflow:ci-arm64 -c \
+            'uname -m | grep -qx aarch64 && java -version && test -d /app/org/springframework/boot/loader'
+
       - name: App logs of the smoke test
         if: failure()
         run: docker logs ff-app || true
@@ -87,22 +113,24 @@ jobs:
             --label org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }} \
             --label org.opencontainers.image.revision=${{ github.sha }} deploy/backup
 
-      # Only what passed every step above, and only from main (never from pull requests)
+      # Only what passed every step above, and only from main (never from pull requests). The app image is pushed as
+      # one multi-arch manifest (amd64 + arm64) from the builder cache, so nothing is rebuilt.
       - name: Push images to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUILDER: ${{ steps.buildx.outputs.name }}
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           tag="sha-${GITHUB_SHA::7}"
-          for pair in "financeflow:ci $APP_IMAGE" "financeflow-backup:ci $BACKUP_IMAGE"; do
-            set -- $pair
-            for t in "$tag" latest; do
-              docker tag "$1" "$2:$t"
-              docker push -q "$2:$t"
-            done
+          labels=(--label "org.opencontainers.image.source=$IMAGE_SOURCE" --label "org.opencontainers.image.revision=$GITHUB_SHA")
+          docker buildx build --builder "$BUILDER" --platform linux/amd64,linux/arm64 "${labels[@]}" --push \
+            -t "$APP_IMAGE:$tag" -t "$APP_IMAGE:latest" .
+          for t in "$tag" latest; do
+            docker tag financeflow-backup:ci "$BACKUP_IMAGE:$t"
+            docker push -q "$BACKUP_IMAGE:$t"
           done
-          echo "Pushed $APP_IMAGE:$tag and $BACKUP_IMAGE:$tag (also :latest)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Pushed $APP_IMAGE:$tag (linux/amd64, linux/arm64) and $BACKUP_IMAGE:$tag (also :latest)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Spring Modulith docs
         if: always()

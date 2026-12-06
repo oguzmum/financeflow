@@ -76,6 +76,14 @@ WP-01/02 → WP-04 → WP-05/06/07/34 → WP-09 → WP-11/12 → WP-19 → WP-20
 | [WP-48](WP-48-wishlist.md) | Wishlist | `claude` | 7 | WP-21, WP-25, WP-28, WP-31, WP-38 | done |
 | [WP-49](WP-49-brokerage-holdings.md) | Brokerage holdings & market value | `claude` | 7 | WP-21, WP-28, WP-38, WP-41, WP-43, WP-46 | done |
 
+## Mac mini, Money Manager stays (2026-12)
+
+Plan and decisions: [PLAN-2026-12](PLAN-2026-12-mac-mini-and-monthly-import.md). Order: WP-53 → WP-52 → WP-50 + WP-51 → initial import → WP-54.
+
+| WP                                  | Title                           | Owner | Phase | Depends on          | Status |
+| ----------------------------------- | ------------------------------- | ----- | ----- | ------------------- | ------ |
+| [WP-50](WP-50-mac-mini.md) | Run on the Mac mini | `claude` | 7 | — | in progress |
+
 ## Backlog after the MVP (to be broken into packages later)
 
 | Area                                    | Requirements     | Notes                                                          |

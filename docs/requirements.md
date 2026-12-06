@@ -154,15 +154,15 @@ FinanceFlow replaces Money Manager for day-to-day capture.
 
 | ID  | Constraint |
 | --- | ---------- |
-| C-1 | Self-hosted and **deployment-agnostic**: ships as container image(s), all configuration via environment variables, no assumptions about a specific host. Today: docker-compose on my home server. |
+| C-1 | Self-hosted and **deployment-agnostic**: ships as container image(s), all configuration via environment variables, no assumptions about a specific host. Today: docker-compose with Docker Desktop on my Mac mini (since 2026-12, WP-50; before: a Linux home server). Images for `linux/amd64` and `linux/arm64`. |
 | C-2 | PostgreSQL. Must work with an existing external instance (connection via config) as well as a bundled one. |
 | C-3 | Single user. Until login is built (FR-X-1, P2), network access (LAN / VPN only, C-9) is the only protection. |
 | C-4 | Data stays local. No cloud services, no third-party APIs at runtime. |
 | C-5 | Works on desktop **and** mobile (responsive). |
 | C-6 | UI language is German. Amounts in euro, German format: `1.234,56 €`, dates `08.11.2026`. |
 | C-7 | Single currency (EUR). Foreign-currency spending abroad is entered as an estimated euro amount, as it is today. |
-| C-8 | Must run comfortably on modest, shared hardware. Reference machine today: low-power x86_64 mini PC (4 cores, 16 GB RAM), headless Linux, shared with many other services. So keep the memory footprint small. |
-| C-9 | Network: LAN only. Remote access (incl. from the phone) only via VPN. No public exposure for now. |
+| C-8 | Must run comfortably on modest, shared hardware. Reference machine today: Mac mini (Apple Silicon), also my work machine, Docker Desktop VM (until 2026-12: low-power x86_64 mini PC, 16 GB RAM, shared with many other services). So keep the memory footprint small. |
+| C-9 | Network: LAN only (the phone in the home network). No VPN for now (WP-50 Q2), no public exposure. |
 
 ## 4. Quality attributes
 

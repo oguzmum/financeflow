@@ -1,22 +1,16 @@
-# FinanceFlow, one example deployment (ADR-0006, ADR-0007, c4-container.md): app + own PostgreSQL + backup sidecar.
+# FinanceFlow, one example deployment (ADR-0006, c4-container.md): app + own PostgreSQL. Runs on the Mac mini with
+# Docker Desktop (WP-50) and on any other host with Docker; the app image is built for linux/amd64 and linux/arm64.
 # All configuration via .env (copy .env.example). Runbook: docs/operations/runbook.md
 #
 # Start / upgrade:  docker compose pull && docker compose up -d
 #   Images come from GHCR, built and tested by CI on every push to main (FINANCEFLOW_VERSION in .env picks the tag).
-#   Every `up` first runs `backup-prestart` (dump + restore check). Only if it succeeds does the app start, so Flyway
-#   never migrates without a fresh verified dump (ADR-0007 §2).
+#   Backups: no container any more (the sidecar of ADR-0007 is out); a dump script on the host does it (WP-51, until
+#   then by hand: runbook).
 # Build locally instead (needs the jar from ./mvnw -B verify): docker compose up -d --build
 #
 # External PostgreSQL instead of the bundled one: point DB_HOST/DB_PORT at it, run deploy/db/app-role.sql there once,
 # and start without the db service: docker compose up -d --scale db=0 (or delete the db service from a copy).
 name: financeflow
-
-x-db-env: &db-env
-  PGHOST: ${DB_HOST:-db}
-  PGPORT: ${DB_PORT:-5432}
-  POSTGRES_DB: ${POSTGRES_DB}
-  POSTGRES_USER: ${POSTGRES_USER}
-  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
 
 services:
   app:
@@ -24,24 +18,21 @@ services:
     image: ${FINANCEFLOW_IMAGE:-ghcr.io/oguzmum/financeflow}:${FINANCEFLOW_VERSION:-latest}
     restart: unless-stopped
     depends_on:
-      backup-prestart:
-        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+        required: false # absent with an external PostgreSQL
     environment:
       DB_URL: jdbc:postgresql://${DB_HOST:-db}:${DB_PORT:-5432}/${POSTGRES_DB}
       DB_APP_USER: ${DB_APP_USER}
       DB_APP_PASSWORD: ${DB_APP_PASSWORD}
       DB_OWNER_USER: ${POSTGRES_USER}
       DB_OWNER_PASSWORD: ${POSTGRES_PASSWORD}
-      BACKUP_STATUS_DIR: /backups
       TZ: ${TZ:-Europe/Berlin}
       # JAVA_TOOL_OPTIONS: override the JVM flags from the Dockerfile if a memory measurement requires it
     ports:
-      # Plain HTTP on the LAN; remote access only via VPN (C-9). APP_BIND=127.0.0.1 keeps it on the host only.
-      - "${APP_BIND:-0.0.0.0}:${APP_PORT:-8080}:8080"
-    volumes:
-      - ${BACKUP_DIR}:/backups:ro # status.json and the Mac's marker, read-only (ADR-0007 §5)
-    # ADR-0006 budget: app + backup sidecar <= 300 MB of actual use. Measured (WP-32): app <= 245 MiB under load,
-    # sidecar ~1 MiB idle and <= 31 MiB for a few seconds during the nightly check. Limits are ceilings, not use.
+      # Plain HTTP, home network only (C-9, WP-50 Q2). APP_BIND=127.0.0.1 keeps it on the host only.
+      - "${APP_BIND:-0.0.0.0}:${APP_PORT:-8090}:8080"
+    # ADR-0006 budget: measured (WP-32) app <= 245 MiB under load. The limit is a ceiling, not use.
     mem_limit: 280m
 
   db:
@@ -59,53 +50,12 @@ services:
       - db-data:/var/lib/postgresql
       - ./deploy/db/init/10-app-role.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
       - ./deploy/db/app-role.sql:/docker-entrypoint-initdb.d/app-role.sql.include:ro
-    # No ports: only the app and the backup sidecar reach the database (c4-container.md)
+    # No ports: only the app reaches the database (c4-container.md); dumps go through `docker compose exec db`
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 10s
       timeout: 3s
       retries: 5
-
-  # One dump + restore check before every app start (ADR-0007 §2). Exits; the app waits for its success.
-  backup-prestart:
-    build: deploy/backup
-    image: ${FINANCEFLOW_IMAGE:-ghcr.io/oguzmum/financeflow}-backup:${FINANCEFLOW_VERSION:-latest}
-    command: ["prestart"]
-    depends_on:
-      db:
-        condition: service_healthy
-        required: false # absent with an external PostgreSQL
-    environment:
-      <<: *db-env
-      KEEP_PRESTART: ${KEEP_PRESTART:-5}
-      BACKUP_UID: ${BACKUP_UID:-}
-      BACKUP_GID: ${BACKUP_GID:-}
-      TZ: ${TZ:-Europe/Berlin}
-    volumes:
-      - ${BACKUP_DIR}:/backups
-    mem_limit: 50m
-
-  # Nightly dump + restore check, retention, status file (ADR-0007)
-  backup:
-    build: deploy/backup
-    image: ${FINANCEFLOW_IMAGE:-ghcr.io/oguzmum/financeflow}-backup:${FINANCEFLOW_VERSION:-latest}
-    restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
-        required: false
-    environment:
-      <<: *db-env
-      BACKUP_TIME: ${BACKUP_TIME:-02:30}
-      KEEP_DAILY: ${KEEP_DAILY:-30}
-      KEEP_MONTHLY: ${KEEP_MONTHLY:-12}
-      KEEP_PRESTART: ${KEEP_PRESTART:-5}
-      BACKUP_UID: ${BACKUP_UID:-}
-      BACKUP_GID: ${BACKUP_GID:-}
-      TZ: ${TZ:-Europe/Berlin}
-    volumes:
-      - ${BACKUP_DIR}:/backups
-    mem_limit: 50m # idle: a shell loop; during the check a throwaway PostgreSQL for a few seconds
 
 volumes:
   db-data:

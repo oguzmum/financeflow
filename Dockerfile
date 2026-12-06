@@ -10,8 +10,11 @@
 
 ARG JRE_IMAGE=eclipse-temurin:25.0.5_8-jre-alpine
 
+# Multi-arch (WP-50): CI builds linux/amd64 and linux/arm64 (Mac mini). The jar is platform-independent, so stage 1
+# always runs on the build machine's own platform (no emulation); only the small runtime stage is per platform.
+
 # --- Stage 1: split the Spring Boot jar into layers (dependencies change rarely -> better layer caching)
-FROM ${JRE_IMAGE} AS extract
+FROM --platform=$BUILDPLATFORM ${JRE_IMAGE} AS extract
 WORKDIR /build
 COPY target/financeflow-*.jar app.jar
 RUN java -Djarmode=tools -jar app.jar extract --layers --launcher --destination extracted
