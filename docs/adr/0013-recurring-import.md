@@ -1,6 +1,6 @@
 # ADR-0013: Recurring Money Manager import
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-06
 - **Supersedes:** [ADR-0008](0008-migration-pipeline.md) §3.1 (empty-ledger guard), §5 (one batch, immutable), §6 (reset and re-run), §8 (module deleted after cutover)
 - **Related:** FR-IMP-1 to FR-IMP-5, QA-2, S-2.1 to S-2.4, ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0008, [state-import-batch](../diagrams/state-import-batch.md), [seq-csv-import](../diagrams/seq-csv-import.md), [PLAN-2026-12](../work-packages/PLAN-2026-12-mac-mini-and-monthly-import.md) (Q11–Q17, F1, F4, F7), WP-52

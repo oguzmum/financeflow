@@ -23,7 +23,7 @@ Written by me, reviewed by Claude.
 | [0010](0010-financing.md) | Financing & installments | Accepted | WP-42 |
 | [0011](0011-brokerage-valuation.md) | Brokerage holdings & market value | Accepted | WP-49 |
 | [0012](0012-backup-on-the-mac-mini.md) | Backup on the Mac mini | Accepted | WP-51 |
-| [0013](0013-recurring-import.md) | Recurring Money Manager import | Proposed | WP-52 |
+| [0013](0013-recurring-import.md) | Recurring Money Manager import | Accepted | WP-52 |
 
 ## Planned ADRs
 

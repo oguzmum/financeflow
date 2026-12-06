@@ -17,7 +17,7 @@ and decisions: [PLAN-2026-12](PLAN-2026-12-mac-mini-and-monthly-import.md) (Q11�
 ## Definition of done
 
 - [x] [ADR-0013](../adr/0013-recurring-import.md) "Recurring import" (supersedes ADR-0008 §3.1, §5, §6, §8); FR-IMP-\* and QA-2 rewritten, S-2.4 added
-- [ ] ADR-0013 accepted by me (status Proposed)
+- [x] ADR-0013 accepted by me
 - [x] Schema `V15`: `import_run`; `import_source_row` with `import_run_id` + `row_date`; mapping tables for accounts, categories, ignore lines
 - [x] Period from the file name, rows inside the period, whole months, running month "unvollständig"
 - [x] Gap rule and "the incomplete month must be imported again"
@@ -60,3 +60,4 @@ and decisions: [PLAN-2026-12](PLAN-2026-12-mac-mini-and-monthly-import.md) (Q11�
   - **Tests:** `RecurringImportIT` (14: consecutive months, same month twice, overlapping range, gap, no period / rows outside, running month, YAML on a later import, new combination, wrong-kind/archived category, new account, captured booking replaced, row on a closed account, period with a closed account, failed commit writes nothing), `ImportPeriodTest`, `ImportApiIT` (+2), wizard tests (+4), schema I1–I4 adjusted. `./mvnw verify` green (612 tests), `npm run check` green.
   - **End to end** (jar against a throwaway Postgres, fictional data): first import (February fixture) confirmed in the browser; March with a new account "Kreditkarte" → "Visa" and "Bio-Laden" → Supermarkt chosen in the wizard, balances checked by hand; April twice (second replaced 2, balances equal, first April run shown as "ersetzt"); June after April blocked with "Mai 2025 fehlt".
   - **Not done / limits:** new categories can't be created in the wizard (by design); stored mappings can't be edited outside an import; a category merge drops the merged category's mappings (the next import asks again). The real export (`RealMigrationDryRunIT`) wasn't run here.
+- 2026-12-06: ADR-0013 accepted.
