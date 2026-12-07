@@ -114,6 +114,7 @@ const OVERVIEW: StandingOrderOverview = {
         {
           standingOrderId: 20,
           name: "Autoclub",
+          account: { id: 2, name: "Tagesgeld" },
           interval: "yearly",
           amount: 5400,
           yearlyAmount: 5400,
@@ -122,6 +123,7 @@ const OVERVIEW: StandingOrderOverview = {
         {
           standingOrderId: 21,
           name: "Rundfunk",
+          account: { id: 1, name: "Girokonto" },
           interval: "quarterly",
           amount: 5508,
           yearlyAmount: 22032,
@@ -321,6 +323,9 @@ describe("monthly overview", () => {
     const card = screen.getByRole("heading", { name: "Tagesgeld" }).closest("article")!;
     expect(within(card).getByText("Übertrag pro Monat")).toBeInTheDocument();
     expect(within(card).getByText("Jan · Autoclub")).toBeInTheDocument();
+    // debited from another account than the overview's: named (WP-55); from the overview's own account: not
+    expect(within(card).getByText("· von Tagesgeld")).toBeInTheDocument();
+    expect(within(card).queryByText("· von Girokonto")).not.toBeInTheDocument();
     expect(within(card).getByText(/4 × 55,08/)).toBeInTheDocument();
     expect(within(card).getByText(/^1\.070,22/)).toBeInTheDocument();
 

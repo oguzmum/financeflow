@@ -2780,7 +2780,7 @@ components:
       enum: [private, business]
     Account:
       type: object
-      required: [id, name, kind, scope, balance]
+      required: [id, name, kind, scope, balance, annualCostsReserve]
       properties:
         id: { type: integer, format: int64 }
         name: { type: string, example: Girokonto }
@@ -2801,6 +2801,11 @@ components:
         groupBalance:
           description: Top-level accounts only; own balance plus all sub-accounts
           $ref: "#/components/schemas/Cents"
+        annualCostsReserve:
+          description: |
+            The account the yearly costs are put aside on (WP-55). At most one account; the standing-orders overview
+            recommends a transfer only into it.
+          type: boolean
     AccountCreate:
       type: object
       required: [name, kind, scope]
@@ -2814,6 +2819,9 @@ components:
           description: Makes it a sub-account; must be a top-level account with the same scope
           type: integer
           format: int64
+        annualCostsReserve:
+          description: Mark it as the annual-costs account; takes the mark from any other account. Default false
+          type: boolean
     AccountUpdate:
       type: object
       properties:
@@ -2822,6 +2830,9 @@ components:
           $ref: "#/components/schemas/AccountKind"
         scope:
           $ref: "#/components/schemas/Scope"
+        annualCostsReserve:
+          description: true takes the mark from any other account; false removes it; absent keeps it
+          type: boolean
     AccountClosure:
       type: object
       required: [closedOn]
@@ -4493,8 +4504,10 @@ components:
         bookingError: { type: string }
     TransferRecommendation:
       description: |
-        Recommended monthly transfer into `account` = Σ over the expense orders paid from it of (amount × occurrences
-        per year) / 12, with the amounts valid today, rounded to the cent. Display only (ADR-0009 §5).
+        Only for transfers into the annual-costs account (`Account.annualCostsReserve`, WP-55). Recommended monthly
+        transfer = Σ over the expense orders not ended today with an interval other than monthly, on any account, of
+        (amount × occurrences per year) / 12, with the amounts valid today, rounded to the cent. Display only
+        (ADR-0009 §5).
       type: object
       required: [account, recommendedMonthly, actualMonthly, yearlyTotal, paidFrom]
       properties:
@@ -4506,19 +4519,22 @@ components:
           description: What the transfer orders into it actually move per month (amount × occurrences per year / 12)
           $ref: "#/components/schemas/Cents"
         yearlyTotal:
-          description: Sum per year of the expense orders paid from it
+          description: Sum per year of the counted expense orders
           $ref: "#/components/schemas/Cents"
         paidFrom:
-          description: The expense orders paid from it, by name
+          description: The counted expense orders (non-monthly, any account), by name
           type: array
           items:
             $ref: "#/components/schemas/PaidFromItem"
     PaidFromItem:
       type: object
-      required: [standingOrderId, name, interval, amount, yearlyAmount]
+      required: [standingOrderId, name, account, interval, amount, yearlyAmount]
       properties:
         standingOrderId: { type: integer, format: int64 }
         name: { type: string }
+        account:
+          description: The account the order is debited from
+          $ref: "#/components/schemas/AccountRef"
         interval:
           $ref: "#/components/schemas/StandingOrderInterval"
         amount:

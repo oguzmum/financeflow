@@ -83,6 +83,9 @@ class AccountsController implements AccountsApi {
                 toDomain(body.getKind(), financeflow.ledger.domain.AccountKind.class),
                 toDomain(body.getScope(), financeflow.ledger.domain.AccountScope.class),
                 body.getParentId()));
+        if (Boolean.TRUE.equals(body.getAnnualCostsReserve())) {
+            accounts.setAnnualCostsReserve(id, true);
+        }
         return view(id);
     }
 
@@ -93,6 +96,9 @@ class AccountsController implements AccountsApi {
                 body.getName() == null ? null : body.getName().strip(),
                 toDomain(body.getKind(), financeflow.ledger.domain.AccountKind.class),
                 toDomain(body.getScope(), financeflow.ledger.domain.AccountScope.class));
+        if (body.getAnnualCostsReserve() != null) {
+            accounts.setAnnualCostsReserve(accountId, body.getAnnualCostsReserve());
+        }
         return view(accountId);
     }
 
@@ -145,7 +151,8 @@ class AccountsController implements AccountsApi {
                         a.name(),
                         AccountKind.fromValue(lower(a.kind())),
                         Scope.fromValue(lower(a.scope())),
-                        own.cents())
+                        own.cents(),
+                        a.annualCostsReserve())
                 .parentId(a.parentId())
                 .closedOn(a.closedOn());
         if (a.isTopLevel()) {

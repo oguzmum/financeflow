@@ -19,6 +19,7 @@ import financeflow.shared.Money;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -76,6 +77,30 @@ public class AccountService {
                 name != null ? name : account.name(),
                 kind != null ? kind : account.kind(),
                 scope != null ? scope : account.scope());
+    }
+
+    /**
+     * Marks the account as the one the yearly costs are put aside on, or removes the mark (WP-55). Marking takes the
+     * mark from any other account. A closed account can't be marked.
+     */
+    public void setAnnualCostsReserve(long accountId, boolean reserve) {
+        AccountDetails account = details(accountId);
+        if (reserve && account.isClosed()) {
+            throw invalid("Das Konto „" + account.name() + "“ ist geschlossen und kann nicht das Konto für jährliche"
+                    + " Kosten sein.");
+        }
+        if (account.annualCostsReserve() != reserve) {
+            masterData.setAnnualCostsReserve(accountId, reserve);
+        }
+    }
+
+    /** The account marked for the yearly costs, if any (WP-55). */
+    @Transactional(readOnly = true)
+    public Optional<Long> annualCostsReserve() {
+        return masterData.accounts().stream()
+                .filter(AccountDetails::annualCostsReserve)
+                .map(AccountDetails::id)
+                .findFirst();
     }
 
     /** Deletes an account without history (FR-X-2). One with bookings or sub-accounts must be closed instead. */

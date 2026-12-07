@@ -69,6 +69,7 @@ describe("accounts page", () => {
     await user.type(within(sheet).getByLabelText("Name"), "  Geschäftskasse ");
     await user.selectOptions(within(sheet).getByLabelText("Kontoart"), "cash");
     await user.click(within(sheet).getByRole("button", { name: "Geschäftlich" }));
+    await user.click(within(sheet).getByLabelText("Konto für jährliche Kosten"));
     await user.click(within(sheet).getByRole("button", { name: "Anlegen" }));
 
     expect(
@@ -78,7 +79,12 @@ describe("accounts page", () => {
       }),
     ).toBeInTheDocument();
     const [post] = requestsTo(api, "POST", "/accounts");
-    expect(await post!.json()).toEqual({ name: "Geschäftskasse", kind: "cash", scope: "business" });
+    expect(await post!.json()).toEqual({
+      name: "Geschäftskasse",
+      kind: "cash",
+      scope: "business",
+      annualCostsReserve: true,
+    });
   });
 
   it("creates a sub-account in the parent's scope", async () => {
@@ -232,6 +238,8 @@ describe("accounts page", () => {
     await user.click(await screen.findByRole("button", { name: /Tagesgeld/ }));
     const sheet = await screen.findByRole("dialog", { name: "Tagesgeld" });
 
+    // the annual-costs mark is shown and kept (WP-55)
+    expect(within(sheet).getByLabelText("Konto für jährliche Kosten")).toBeChecked();
     const name = within(sheet).getByLabelText("Name");
     await user.clear(name);
     await user.type(name, "Notgroschen");
@@ -244,7 +252,11 @@ describe("accounts page", () => {
       }),
     ).toBeInTheDocument();
     const [patch] = requestsTo(api, "PATCH", "/accounts/2");
-    expect(await patch!.json()).toEqual({ name: "Notgroschen", kind: "savings" });
+    expect(await patch!.json()).toEqual({
+      name: "Notgroschen",
+      kind: "savings",
+      annualCostsReserve: true,
+    });
   });
 });
 

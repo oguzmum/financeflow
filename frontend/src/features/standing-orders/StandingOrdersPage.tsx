@@ -449,6 +449,7 @@ function MonthView({
               <RecommendationCard
                 key={recommendation.account.id}
                 recommendation={recommendation}
+                overviewAccountId={overview.accountId}
                 balance={accounts.find((a) => a.id === recommendation.account.id)?.balance}
               />
             ))}
@@ -770,12 +771,17 @@ function ItemSheet({ item, report }: { item: OverviewItem; report: Report }) {
   );
 }
 
-/** Side card per account that pays expense orders and gets a transfer: actual vs. recommended (display only). */
+/**
+ * Side card for the annual-costs account (WP-55): actual vs. recommended transfer (display only) and the non-monthly
+ * expense orders it covers, with the account they're debited from if that isn't the overview's account.
+ */
 function RecommendationCard({
   recommendation,
+  overviewAccountId,
   balance,
 }: {
   recommendation: TransferRecommendation;
+  overviewAccountId: number;
   balance?: number;
 }) {
   return (
@@ -800,7 +806,12 @@ function RecommendationCard({
       <ul className="ff-subaccounts app-so-reco-card__list">
         {recommendation.paidFrom.map((item) => (
           <li key={item.standingOrderId}>
-            <span>{paidFromLabel(item)}</span>
+            <span>
+              <span>{paidFromLabel(item)}</span>
+              {item.account.id !== overviewAccountId && (
+                <span className="ff-muted"> · von {item.account.name}</span>
+              )}
+            </span>
             <span className="ff-amount">
               {item.interval === "yearly"
                 ? formatAmount(cents(item.amount), "transfer")

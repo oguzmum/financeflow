@@ -119,6 +119,20 @@ class JooqMasterDataRepository implements MasterDataRepository {
     }
 
     @Override
+    public void setAnnualCostsReserve(long accountId, boolean reserve) {
+        if (reserve) {
+            dsl.update(ACCOUNT)
+                    .set(ACCOUNT.ANNUAL_COSTS_RESERVE, false)
+                    .where(ACCOUNT.ANNUAL_COSTS_RESERVE.isTrue().and(ACCOUNT.ID.ne(accountId)))
+                    .execute();
+        }
+        dsl.update(ACCOUNT)
+                .set(ACCOUNT.ANNUAL_COSTS_RESERVE, reserve)
+                .where(ACCOUNT.ID.eq(accountId))
+                .execute();
+    }
+
+    @Override
     public boolean hasSubAccounts(long accountId) {
         return dsl.fetchExists(ACCOUNT, ACCOUNT.PARENT_ID.eq(accountId));
     }
@@ -189,7 +203,8 @@ class JooqMasterDataRepository implements MasterDataRepository {
                 AccountKind.valueOf(r.getKind().toUpperCase(Locale.ROOT)),
                 AccountScope.valueOf(r.getScope().toUpperCase(Locale.ROOT)),
                 r.getParentId(),
-                r.getClosedOn());
+                r.getClosedOn(),
+                r.getAnnualCostsReserve());
     }
 
     private static CategoryDetails toCategory(CategoryRecord r) {

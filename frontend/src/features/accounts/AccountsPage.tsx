@@ -177,6 +177,7 @@ function PanelHead({
         ACCOUNT_KIND_LABEL[account.kind],
         SCOPE_LABEL[account.scope],
         account.parentId !== undefined && "Unterkonto",
+        account.annualCostsReserve && "Konto für jährliche Kosten",
         account.closedOn && `geschlossen am ${formatDate(account.closedOn)}`,
       ]
         .filter(Boolean)

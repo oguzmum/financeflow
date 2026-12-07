@@ -4,6 +4,7 @@ import { cents } from "../../lib/money";
 import { cardBalance, correctionPreview, nameError, overview } from "./model";
 
 const account = (partial: Partial<Account> & Pick<Account, "id" | "name">): Account => ({
+  annualCostsReserve: false,
   kind: "checking",
   scope: "private",
   balance: 0,

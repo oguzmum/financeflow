@@ -135,23 +135,63 @@ class MonthlyOverviewTest {
 
     @Test
     void recommendationForTheAnnualCostsAccountIsDisplayedOnlyAndNeverSummed() {
-        MonthlyOverview may = MonthlyOverview.compute(GIRO, YearMonth.of(2026, 5), TODAY, ALL, Map.of());
+        MonthlyOverview may = withAnnualCosts(GIRO, ALL);
 
-        assertThat(may.recommendations()).hasSize(1); // Notgroschen pays nothing: no recommendation
+        assertThat(may.recommendations()).hasSize(1); // only the marked account, not Notgroschen
         MonthlyOverview.Recommendation r = may.recommendations().getFirst();
         assertThat(r.accountId()).isEqualTo(JAHRESKOSTEN);
-        long yearly = 6_000 + 12_000 + 2 * 5_005;
+        // every non-monthly expense order counts, wherever it is debited (Rundfunk from the main account, WP-55);
+        // monthly ones (Miete, Fitness) and ended ones don't
+        long yearly = 6_000 + 12_000 + 2 * 5_005 + 22_000;
         assertThat(r.yearlyTotal()).isEqualTo(Money.ofCents(yearly));
-        assertThat(r.recommendedMonthly()).isEqualTo(Money.ofCents(Math.round(yearly / 12.0))); // 2334,17 → 2334
+        assertThat(r.recommendedMonthly()).isEqualTo(Money.ofCents(Math.round(yearly / 12.0))); // 4167,5 → 4168
         assertThat(r.actualMonthly()).isEqualTo(Money.ofCents(10_000));
-        assertThat(r.paidFrom()).extracting(p -> p.order().name()).containsExactly("ADAC", "Haftpflicht", "Kfz-Steuer");
+        assertThat(r.paidFrom())
+                .extracting(p -> p.order().name())
+                .containsExactly("ADAC", "Haftpflicht", "Kfz-Steuer", "Rundfunk");
         assertThat(r.paidFrom().getFirst().nextDueDate()).contains(parse("2026-06-01"));
         assertThat(r.paidFrom().get(2).nextDueDate()).contains(parse("2026-05-20"));
+        assertThat(r.paidFrom().get(3).order().accountId()).isEqualTo(GIRO);
 
         MonthlyOverview.Item transfer = may.transfers().items().getFirst();
         assertThat(transfer.recommendedAmount()).contains(r.recommendedMonthly());
         assertThat(may.transfers().items().get(1).recommendedAmount()).isEmpty();
         assertThat(may.transfers().total()).isEqualTo(Money.ofCents(15_000)); // actual amounts only
+    }
+
+    @Test
+    void noMarkedAccountMeansNoRecommendation() {
+        MonthlyOverview may = MonthlyOverview.compute(GIRO, YearMonth.of(2026, 5), TODAY, ALL, Map.of());
+
+        assertThat(may.recommendations()).isEmpty();
+        assertThat(may.transfers().items())
+                .allSatisfy(i -> assertThat(i.recommendedAmount()).isEmpty());
+    }
+
+    @Test
+    void anUnmarkedTargetThatPaysAnExpenseGetsNoRecommendation() {
+        long fun = 4;
+        StandingOrder toFun =
+                order(11, "Spaß", StandingOrderKind.TRANSFER, GIRO, fun, Interval.MONTHLY, "2026-01-02", null, 15_000);
+        StandingOrder subscription =
+                order(12, "Abo", StandingOrderKind.EXPENSE, fun, null, Interval.MONTHLY, "2026-01-10", null, 2_290);
+        List<StandingOrder> orders = new java.util.ArrayList<>(ALL);
+        orders.addAll(List.of(toFun, subscription));
+
+        MonthlyOverview may = withAnnualCosts(GIRO, orders);
+
+        assertThat(may.recommendations())
+                .extracting(MonthlyOverview.Recommendation::accountId)
+                .containsExactly(JAHRESKOSTEN);
+        assertThat(may.transfers().items())
+                .filteredOn(i -> i.order().id() == 11)
+                .singleElement()
+                .satisfies(i -> assertThat(i.recommendedAmount()).isEmpty());
+    }
+
+    @Test
+    void noRecommendationWithoutATransferIntoTheMarkedAccount() {
+        assertThat(withAnnualCosts(JAHRESKOSTEN, ALL).recommendations()).isEmpty();
     }
 
     @Test
@@ -265,5 +305,10 @@ class MonthlyOverviewTest {
                 null,
                 null,
                 amounts);
+    }
+
+    private static MonthlyOverview withAnnualCosts(long accountId, List<StandingOrder> orders) {
+        return MonthlyOverview.compute(
+                accountId, YearMonth.of(2026, 5), TODAY, orders, Map.of(), List.of(), JAHRESKOSTEN);
     }
 }

@@ -3,15 +3,38 @@ import type { Account, Booking, CategoryTrees } from "../api/types";
 
 /** Fictional master data for UI tests (the repo is public: no real names or amounts). */
 export const ACCOUNTS: Account[] = [
-  { id: 1, name: "Girokonto", kind: "checking", scope: "private", balance: 120000 },
-  { id: 2, name: "Tagesgeld", kind: "savings", scope: "private", balance: 500000, parentId: 1 },
-  { id: 3, name: "Bargeld", kind: "cash", scope: "private", balance: 5000 },
+  {
+    id: 1,
+    name: "Girokonto",
+    kind: "checking",
+    scope: "private",
+    balance: 120000,
+    annualCostsReserve: false,
+  },
+  {
+    id: 2,
+    name: "Tagesgeld",
+    kind: "savings",
+    scope: "private",
+    balance: 500000,
+    annualCostsReserve: true,
+    parentId: 1,
+  },
+  {
+    id: 3,
+    name: "Bargeld",
+    kind: "cash",
+    scope: "private",
+    balance: 5000,
+    annualCostsReserve: false,
+  },
   {
     id: 4,
     name: "Altkonto",
     kind: "checking",
     scope: "private",
     balance: 0,
+    annualCostsReserve: false,
     closedOn: "2024-01-31",
   },
 ];

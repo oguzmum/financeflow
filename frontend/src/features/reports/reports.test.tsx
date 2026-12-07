@@ -40,6 +40,7 @@ function wide() {
 const BUSINESS: Account = {
   id: 7,
   name: "Geschäftskonto",
+  annualCostsReserve: false,
   kind: "checking",
   scope: "business",
   balance: 90000,

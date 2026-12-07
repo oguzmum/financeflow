@@ -6,7 +6,6 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -56,8 +55,9 @@ public record MonthlyOverview(
             Optional<Money> recommendedAmount) {}
 
     /**
-     * Recommended monthly transfer into {@code accountId} = Σ (amount × occurrences per year) / 12 over the expense
-     * orders paid from it, with the amounts valid today.
+     * Recommended monthly transfer into the annual-costs account {@code accountId} (WP-55) = Σ (amount × occurrences per
+     * year) / 12 over the expense orders not ended today with an interval other than monthly, on any account, with the
+     * amounts valid today.
      *
      * @param actualMonthly what the transfer orders from the overview's account into it move per month
      */
@@ -86,13 +86,15 @@ public record MonthlyOverview(
             LocalDate today,
             List<StandingOrder> orders,
             Map<Long, Map<LocalDate, StoredOccurrence>> stored) {
-        return compute(accountId, month, today, orders, stored, List.of());
+        return compute(accountId, month, today, orders, stored, List.of(), null);
     }
 
     /**
-     * Computes the overview including financing payments.
+     * Computes the overview including financing payments and the recommendation.
      *
      * @param financingPayments payments of all financings; those of other accounts or months are ignored
+     * @param annualCostsAccountId the account marked for the yearly costs (WP-55), {@code null} if none: then there is
+     *     no recommendation
      */
     public static MonthlyOverview compute(
             long accountId,
@@ -100,11 +102,14 @@ public record MonthlyOverview(
             LocalDate today,
             List<StandingOrder> orders,
             Map<Long, Map<LocalDate, StoredOccurrence>> stored,
-            List<FinancingItem> financingPayments) {
+            List<FinancingItem> financingPayments,
+            Long annualCostsAccountId) {
         List<StandingOrder> own =
                 orders.stream().filter(o -> o.accountId() == accountId).toList();
 
-        Map<Long, Recommendation> recommendations = recommendations(accountId, today, orders);
+        Map<Long, Recommendation> recommendations = annualCostsAccountId == null
+                ? Map.of()
+                : recommendation(accountId, annualCostsAccountId, today, orders);
 
         Map<StandingOrderKind, List<Item>> byKind = new HashMap<>();
         for (StandingOrder order : own) {
@@ -168,46 +173,40 @@ public record MonthlyOverview(
     }
 
     /**
-     * One recommendation per account the overview's account transfers to (with an order not ended today) and that pays
-     * at least one expense order not ended today. Ordered by the first transfer order's name.
+     * The recommendation for the annual-costs account (WP-55), keyed by its id: only if the overview's account transfers
+     * to it (with an order not ended today) and at least one expense order not ended today runs less often than
+     * monthly, on any account. Every other transfer target gets none.
      */
-    private static Map<Long, Recommendation> recommendations(
-            long accountId, LocalDate today, List<StandingOrder> orders) {
-        Map<Long, List<StandingOrder>> transfersByTarget = new LinkedHashMap<>();
-        orders.stream()
-                .filter(o ->
-                        o.kind() == StandingOrderKind.TRANSFER && o.accountId() == accountId && !o.isEndedOn(today))
+    private static Map<Long, Recommendation> recommendation(
+            long accountId, long target, LocalDate today, List<StandingOrder> orders) {
+        List<StandingOrder> transfers = orders.stream()
+                .filter(o -> o.kind() == StandingOrderKind.TRANSFER
+                        && o.accountId() == accountId
+                        && Long.valueOf(target).equals(o.toAccountId())
+                        && !o.isEndedOn(today))
+                .toList();
+        List<PaidFrom> paidFrom = orders.stream()
+                .filter(o -> o.kind() == StandingOrderKind.EXPENSE
+                        && o.interval() != Interval.MONTHLY
+                        && !o.isEndedOn(today))
                 .sorted(BY_NAME)
-                .forEach(o -> transfersByTarget
-                        .computeIfAbsent(o.toAccountId(), k -> new ArrayList<>())
-                        .add(o));
-
-        Map<Long, Recommendation> result = new LinkedHashMap<>();
-        transfersByTarget.forEach((target, transfers) -> {
-            List<PaidFrom> paidFrom = orders.stream()
-                    .filter(o ->
-                            o.kind() == StandingOrderKind.EXPENSE && o.accountId() == target && !o.isEndedOn(today))
-                    .sorted(BY_NAME)
-                    .map(o -> {
-                        Money amount = amountToday(o, today);
-                        return new PaidFrom(
-                                o,
-                                amount,
-                                times(amount, o.interval().perYear()),
-                                o.schedule().nextAfter(today));
-                    })
-                    .toList();
-            if (paidFrom.isEmpty()) {
-                return;
-            }
-            Money yearly =
-                    Money.sum(paidFrom.stream().map(PaidFrom::yearlyAmount).toList());
-            Money actualYearly = Money.sum(transfers.stream()
-                    .map(o -> times(amountToday(o, today), o.interval().perYear()))
-                    .toList());
-            result.put(target, new Recommendation(target, perMonth(yearly), perMonth(actualYearly), yearly, paidFrom));
-        });
-        return result;
+                .map(o -> {
+                    Money amount = amountToday(o, today);
+                    return new PaidFrom(
+                            o,
+                            amount,
+                            times(amount, o.interval().perYear()),
+                            o.schedule().nextAfter(today));
+                })
+                .toList();
+        if (transfers.isEmpty() || paidFrom.isEmpty()) {
+            return Map.of();
+        }
+        Money yearly = Money.sum(paidFrom.stream().map(PaidFrom::yearlyAmount).toList());
+        Money actualYearly = Money.sum(transfers.stream()
+                .map(o -> times(amountToday(o, today), o.interval().perYear()))
+                .toList());
+        return Map.of(target, new Recommendation(target, perMonth(yearly), perMonth(actualYearly), yearly, paidFrom));
     }
 
     private static List<PlannedChange> plannedChanges(List<StandingOrder> own, LocalDate today) {

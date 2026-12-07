@@ -14,6 +14,7 @@ import type { HoldingValuation, HoldingValuationDraft, Portfolio, PortfolioDepot
 const DEPOT_ACCOUNT: Account = {
   id: 7,
   name: "Depot",
+  annualCostsReserve: false,
   kind: "brokerage",
   scope: "private",
   balance: 1000000,
