@@ -68,7 +68,7 @@ reserve account – "expense orders paid from the target" can't find them.
       the marked account gets one with the non-monthly orders of other accounts; monthly and ended orders don't count;
       no marked account → none. `AccountsApiIT` (flag, only one marked), `StandingOrdersApiIT` shape; frontend tests:
       checkbox in the account form, no card/tag for an unmarked target
-- [ ] Real data: mark Jährliche Kosten; the Girokonto overview shows the card for Jährliche Kosten (Automobilclub 60,00 + Kfz Steuer
+- [x] Real data: mark Jährliche Kosten; the Girokonto overview shows the card for Jährliche Kosten (Automobilclub 60,00 + Kfz Steuer
       120,00 + Haftpflicht 84,00 = 264,00 €/year → **22,00 €/month** recommended vs. 30,00 € actual) and none for Zweitkonto
 - [ ] Checked by me in the browser
 
@@ -100,5 +100,6 @@ reserve account – "expense orders paid from the target" can't find them.
     unmarked target that pays a monthly subscription → none, no transfer into the marked account → none),
     `AccountsApiIT` (mark on create, moving, absent keeps, false removes, closed refused), `StandingOrdersApiIT` (none
     before marking, then the card incl. `paidFrom.account`).
-  - Verified: `./mvnw verify` green (326 integration tests, incl. `npm run check`), 392 frontend tests. Not yet on the
-    real data: the running container still has the old image.
+  - Verified: `./mvnw verify` green (326 integration tests, incl. `npm run check`), 392 frontend tests. Real data
+    (local image, after a dump): V17 applied, Jährliche Kosten marked, Girokonto overview recommends 22,00 € (Automobilclub, Kfz
+    Steuer, Haftpflicht, all "von Girokonto") next to the actual 30,00 €; no recommendation on Zweitkonto, Notgroschen, Sparrate.
