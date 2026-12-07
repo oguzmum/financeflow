@@ -68,7 +68,7 @@ reserve account – "expense orders paid from the target" can't find them.
       the marked account gets one with the non-monthly orders of other accounts; monthly and ended orders don't count;
       no marked account → none. `AccountsApiIT` (flag, only one marked), `StandingOrdersApiIT` shape; frontend tests:
       checkbox in the account form, no card/tag for an unmarked target
-- [ ] Real data: mark Jährliche Kosten; the ING overview shows the card for Jährliche Kosten (ADAC 94,00 + BMW Steuer
+- [x] Real data: mark Jährliche Kosten; the ING overview shows the card for Jährliche Kosten (ADAC 94,00 + BMW Steuer
       139,00 + Cenaze Fond 89,90 = 322,90 €/year → **26,91 €/month** recommended vs. 46,00 € actual) and none for C24
 - [ ] Checked by me in the browser
 
@@ -102,5 +102,6 @@ reserve account – "expense orders paid from the target" can't find them.
     unmarked target that pays a monthly subscription → none, no transfer into the marked account → none),
     `AccountsApiIT` (mark on create, moving, absent keeps, false removes, closed refused), `StandingOrdersApiIT` (none
     before marking, then the card incl. `paidFrom.account`).
-  - Verified: `./mvnw verify` green (326 integration tests, incl. `npm run check`), 392 frontend tests. Not yet on the
-    real data: the running container still has the old image.
+  - Verified: `./mvnw verify` green (326 integration tests, incl. `npm run check`), 392 frontend tests. Real data
+    (local image, after a dump): V17 applied, Jährliche Kosten marked, ING overview recommends 26,91 € (ADAC, BMW
+    Steuer, Cenaze Fond, all "von ING") next to the actual 46,00 €; no recommendation on C24, Notgroschen, Sparrate.
