@@ -4,7 +4,7 @@
 | -------------- | ------------------------------------------------------------------------------------------------- |
 | **Owner**      | `claude`                                                                                          |
 | **Phase**      | 7 · Build: frontend, CRUD, deploy                                                                 |
-| **Status**     | todo                                                                                              |
+| **Status**     | in progress                                                                                              |
 | **Depends on** | [WP-39](WP-39-standing-orders.md), [WP-40](WP-40-frontend-standing-orders.md)                     |
 
 ## Problem
@@ -62,9 +62,9 @@ reserve account – "expense orders paid from the target" can't find them.
 
 - [x] D1 decided
 - [x] D2 decided
-- [ ] Migration + account flag (API, account form checkbox)
-- [ ] `MonthlyOverview` recommends only for the marked account, costs = non-monthly expense orders on any account
-- [ ] Tests: `MonthlyOverviewTest` – an unmarked transfer target that pays an expense order gets no recommendation;
+- [x] Migration + account flag (API, account form checkbox)
+- [x] `MonthlyOverview` recommends only for the marked account, costs = non-monthly expense orders on any account
+- [x] Tests: `MonthlyOverviewTest` – an unmarked transfer target that pays an expense order gets no recommendation;
       the marked account gets one with the non-monthly orders of other accounts; monthly and ended orders don't count;
       no marked account → none. `AccountsApiIT` (flag, only one marked), `StandingOrdersApiIT` shape; frontend tests:
       checkbox in the account form, no card/tag for an unmarked target
@@ -86,3 +86,21 @@ reserve account – "expense orders paid from the target" can't find them.
 - **Cenaze Fond** (yearly, 89,90 €) and **Ditib Cenaze Fond** (monthly, 89,90 €) – the same thing twice?
 
 ## Log
+
+- 2026-12-07: built
+  - **Schema:** V17 `account.annual_costs_reserve boolean NOT NULL DEFAULT false`, partial unique index (at most one).
+  - **Backend:** `AccountService.setAnnualCostsReserve` – marking moves the mark (the other account loses it, no
+    error); a closed account can't be marked (`ACCOUNT_INVALID`). `annualCostsReserve` on `Account` (always),
+    `AccountCreate` and `AccountUpdate` (absent keeps it). `MonthlyOverview.compute(..., annualCostsAccountId)`:
+    recommendation only for transfers from the overview's account into the marked account; costs = expense orders not
+    ended today with an interval other than monthly, on any account; no marked account → no recommendation.
+    `PaidFromItem.account` = the account the order is debited from. ADR-0009 amended.
+  - **Frontend:** checkbox "Konto für jährliche Kosten" in the account form (hidden for closed accounts unless set),
+    "Konto für jährliche Kosten" in the account panel's context line, the recommendation card shows "· von ING" for
+    orders debited from another account than the overview's.
+  - **Tests:** `MonthlyOverviewTest` (marked account with non-monthly orders of every account, no mark → none, an
+    unmarked target that pays a monthly subscription → none, no transfer into the marked account → none),
+    `AccountsApiIT` (mark on create, moving, absent keeps, false removes, closed refused), `StandingOrdersApiIT` (none
+    before marking, then the card incl. `paidFrom.account`).
+  - Verified: `./mvnw verify` green (326 integration tests, incl. `npm run check`), 392 frontend tests. Not yet on the
+    real data: the running container still has the old image.

@@ -35,6 +35,9 @@ public interface MasterDataRepository {
 
     void deleteAccount(long id);
 
+    /** Sets or clears the annual-costs mark; setting it clears it on every other account first (WP-55). */
+    void setAnnualCostsReserve(long accountId, boolean reserve);
+
     Optional<CategoryDetails> category(long id);
 
     List<CategoryDetails> categories();

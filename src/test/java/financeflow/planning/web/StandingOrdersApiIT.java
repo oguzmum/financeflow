@@ -239,6 +239,13 @@ class StandingOrdersApiIT extends ApiTestSupport {
                 .andExpect(status().isCreated());
         put("/api/standing-orders/" + rent + "/occurrences/2026-06-01/skip", "").andExpect(status().isOk());
 
+        // no account marked for the yearly costs: no recommendation at all (WP-55)
+        get("/api/standing-orders/overview?accountId=%d&year=2026&month=6".formatted(giro))
+                .andExpect(jsonPath("$.recommendations", hasSize(0)))
+                .andExpect(jsonPath("$.transfers.items[0].recommendedAmount").doesNotExist());
+        patch("/api/accounts/" + jahreskosten, """
+                {"annualCostsReserve": true}""").andExpect(status().isOk());
+
         get("/api/standing-orders/overview?accountId=%d&year=2026&month=6".formatted(giro))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.year").value(2026))
@@ -261,6 +268,8 @@ class StandingOrdersApiIT extends ApiTestSupport {
                 .andExpect(jsonPath("$.recommendations[0].actualMonthly").value(2500))
                 .andExpect(jsonPath("$.recommendations[0].yearlyTotal").value(12000))
                 .andExpect(jsonPath("$.recommendations[0].paidFrom[0].name").value("Haftpflicht"))
+                .andExpect(jsonPath("$.recommendations[0].paidFrom[0].account.name")
+                        .value("Jahreskosten"))
                 .andExpect(
                         jsonPath("$.recommendations[0].paidFrom[0].nextDueDate").value("2026-06-15"))
                 .andExpect(jsonPath("$.plannedChanges[0].validFrom").value("2026-07-01"))

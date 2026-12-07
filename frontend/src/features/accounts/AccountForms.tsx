@@ -58,6 +58,7 @@ export function AccountForm(props: AccountFormProps) {
     existing?.kind ?? (parent ? "savings" : "checking"),
   );
   const [scope, setScope] = useState<Scope>(existing?.scope ?? parent?.scope ?? "private");
+  const [annualCosts, setAnnualCosts] = useState(existing?.annualCostsReserve ?? false);
   const [error, setError] = useState<string>();
   const [message, setMessage] = useState<string>();
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -76,10 +77,21 @@ export function AccountForm(props: AccountFormProps) {
   const save = useMutation({
     mutationFn: (trimmed: string) => {
       if (!existing) {
-        const body: AccountCreate = { name: trimmed, kind, scope, parentId: parent?.id };
+        const body: AccountCreate = {
+          name: trimmed,
+          kind,
+          scope,
+          parentId: parent?.id,
+          annualCostsReserve: annualCosts || undefined,
+        };
         return call<Account>(() => api.POST("/accounts", { body }));
       }
-      const body: AccountUpdate = { name: trimmed, kind, scope: isSub ? undefined : scope };
+      const body: AccountUpdate = {
+        name: trimmed,
+        kind,
+        scope: isSub ? undefined : scope,
+        annualCostsReserve: annualCosts,
+      };
       return call<Account>(() =>
         api.PATCH("/accounts/{accountId}", { params: { path: { accountId: existing.id } }, body }),
       );
@@ -160,6 +172,22 @@ export function AccountForm(props: AccountFormProps) {
           {existing && props.mode === "edit" && props.hasSubs && (
             <span className="ff-field__help">Die Unterkonten wechseln den Bereich mit.</span>
           )}
+        </div>
+      )}
+      {(!existing?.closedOn || annualCosts) && (
+        <div className="ff-field">
+          <label className="app-check">
+            <input
+              type="checkbox"
+              checked={annualCosts}
+              onChange={(event) => setAnnualCosts(event.target.checked)}
+            />
+            Konto für jährliche Kosten
+          </label>
+          <span className="ff-field__help">
+            Die Daueraufträge empfehlen nur für Überweisungen auf dieses Konto einen Betrag. Es kann
+            nur ein Konto sein; ein anderes verliert die Markierung.
+          </span>
         </div>
       )}
       {kind === "brokerage" && (

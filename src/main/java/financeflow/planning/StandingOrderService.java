@@ -6,6 +6,7 @@ import static financeflow.planning.domain.StandingOrderRuleViolation.Rule.STANDI
 import static financeflow.planning.domain.StandingOrderRuleViolation.Rule.STANDING_ORDER_IN_USE;
 import static financeflow.planning.domain.StandingOrderRuleViolation.Rule.STANDING_ORDER_NOT_FOUND;
 
+import financeflow.ledger.AccountService;
 import financeflow.ledger.BookingService;
 import financeflow.ledger.CaptureSettings;
 import financeflow.planning.domain.AmountVersion;
@@ -45,6 +46,7 @@ public class StandingOrderService {
 
     private final StandingOrderRepository repository;
     private final BookingService bookings;
+    private final AccountService accounts;
     private final BookingGenerator generator;
     private final PlanningClock clock;
     private final CaptureSettings capture;
@@ -53,6 +55,7 @@ public class StandingOrderService {
     StandingOrderService(
             StandingOrderRepository repository,
             BookingService bookings,
+            AccountService accounts,
             BookingGenerator generator,
             PlanningClock clock,
             CaptureSettings capture,
@@ -60,6 +63,7 @@ public class StandingOrderService {
         this.capture = capture;
         this.repository = repository;
         this.bookings = bookings;
+        this.accounts = accounts;
         this.generator = generator;
         this.clock = clock;
         this.transaction = new TransactionTemplate(transactions);
@@ -285,7 +289,8 @@ public class StandingOrderService {
                 clock.today(),
                 orders,
                 repository.occurrences(orders.stream().map(StandingOrder::id).toList()),
-                financingPayments);
+                financingPayments,
+                accounts.annualCostsReserve().orElse(null));
     }
 
     /** Which standing order produced which of these bookings; bookings without one are left out. */

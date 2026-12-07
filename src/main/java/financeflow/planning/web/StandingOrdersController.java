@@ -333,6 +333,7 @@ class StandingOrdersController implements StandingOrdersApi {
                         .map(p -> new PaidFromItem(
                                         p.order().id(),
                                         p.order().name(),
+                                        names.account(p.order().accountId()),
                                         interval(p.order().interval()),
                                         p.amount().cents(),
                                         p.yearlyAmount().cents())

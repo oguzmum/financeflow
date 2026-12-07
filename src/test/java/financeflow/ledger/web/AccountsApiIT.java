@@ -125,6 +125,37 @@ class AccountsApiIT extends ApiTestSupport {
     }
 
     @Test
+    void onlyOneAccountIsTheAnnualCostsAccount() throws Exception {
+        get("/api/accounts/" + giro).andExpect(jsonPath("$.annualCostsReserve").value(false));
+
+        long reserve = id(post("/api/accounts", """
+                {"name": "Rücklage", "kind": "savings", "scope": "private", "annualCostsReserve": true}"""));
+        get("/api/accounts/" + reserve)
+                .andExpect(jsonPath("$.annualCostsReserve").value(true));
+
+        // marking another account takes the mark away from the first
+        patch("/api/accounts/" + tagesgeld, """
+                {"annualCostsReserve": true}""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.annualCostsReserve").value(true));
+        get("/api/accounts/" + reserve)
+                .andExpect(jsonPath("$.annualCostsReserve").value(false));
+
+        // absent keeps it, false removes it
+        patch("/api/accounts/" + tagesgeld, """
+                {"name": "Jährliche Kosten"}""")
+                .andExpect(jsonPath("$.annualCostsReserve").value(true));
+        patch("/api/accounts/" + tagesgeld, """
+                {"annualCostsReserve": false}""")
+                .andExpect(jsonPath("$.annualCostsReserve").value(false));
+
+        put("/api/accounts/" + bar + "/closure", """
+                {"closedOn": "2026-03-31"}""").andExpect(status().isOk());
+        assertProblem(patch("/api/accounts/" + bar, """
+                {"annualCostsReserve": true}"""), 422, "ACCOUNT_INVALID");
+    }
+
+    @Test
     void scopeChangesOnTheParentAndCascadesToSubAccounts() throws Exception {
         assertProblem(patch("/api/accounts/" + tagesgeld, """
                 {"scope": "business"}"""), 422, "ACCOUNT_INVALID");
