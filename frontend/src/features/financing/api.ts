@@ -13,9 +13,10 @@ import type {
 import { formatDate } from "../../lib/format";
 
 /** All financings, paid-off ones included (ADR-0010). */
-export function useFinancings() {
+export function useFinancings(enabled = true) {
   return useQuery({
     queryKey: [...KEYS.financings, "list"],
+    enabled,
     queryFn: () => call<FinancingSummary[]>(() => api.GET("/financings")),
   });
 }

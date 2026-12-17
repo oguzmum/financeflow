@@ -4751,8 +4751,8 @@ components:
     FinancingSummary:
       type: object
       required:
-        [id, name, account, principal, interestRate, installment, remainingToday, paidOff, payoffDate, totalInterest,
-         installmentsLeft, assumed]
+        [id, name, account, principal, interestRate, installment, remainingToday, paidOff, firstDueDate, payoffDate,
+         totalInterest, installmentsLeft, assumed]
       properties:
         id: { type: integer, format: int64 }
         name: { type: string, example: Auto }
@@ -4773,6 +4773,10 @@ components:
         paidOff:
           description: The last payment is due today or earlier
           type: boolean
+        firstDueDate:
+          description: Due date of the first installment; the following ones are monthly from it
+          type: string
+          format: date
         payoffDate:
           description: Due date of the last payment
           type: string

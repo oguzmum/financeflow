@@ -38,6 +38,15 @@ export function useOrders(accountId: number | undefined) {
   });
 }
 
+/** Every order of every account, ended ones included (the "Alle" list). */
+export function useAllOrders(enabled: boolean) {
+  return useQuery({
+    queryKey: [...KEYS.standingOrders, "list", "all"],
+    enabled,
+    queryFn: () => call<StandingOrderSummary[]>(() => api.GET("/standing-orders")),
+  });
+}
+
 export function useOrder(id: number) {
   return useQuery({
     queryKey: [...KEYS.standingOrders, "order", id],

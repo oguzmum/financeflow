@@ -211,6 +211,7 @@ const base = {
   "GET /standing-orders": () => Response.json(ORDERS),
   "GET /standing-orders/overview": () => Response.json(OVERVIEW),
   "GET /standing-orders/11": () => Response.json(ORDER),
+  "GET /financings": () => Response.json([]),
 };
 
 const region = (name: string) => screen.getByRole("region", { name });
@@ -268,7 +269,7 @@ describe("monthly overview", () => {
           balloon: false,
         }),
     });
-    renderAt("/dauerauftraege");
+    renderAt("/dauerauftraege?ansicht=monat");
     const costs = await screen.findByRole("region", { name: "Kosten" });
     const row = within(within(costs).getByRole("table"))
       .getByRole("link", { name: "Auto" })
@@ -293,7 +294,7 @@ describe("monthly overview", () => {
 
   it("shows the server's sums, struck-through skipped items and no sum for recommendations", async () => {
     const api = fakeApi(base);
-    renderAt("/dauerauftraege");
+    renderAt("/dauerauftraege?ansicht=monat");
 
     const summary = await screen.findByRole("region", { name: "Zusammenfassung" });
     expect(within(summary).getByText(/^\+2\.850,00/)).toBeInTheDocument();
@@ -345,7 +346,7 @@ describe("monthly overview", () => {
   it("steps to the next month", async () => {
     const user = userEvent.setup();
     const api = fakeApi(base);
-    renderAt("/dauerauftraege");
+    renderAt("/dauerauftraege?ansicht=monat");
     await screen.findByRole("region", { name: "Zusammenfassung" });
     await user.click(screen.getByRole("button", { name: "Nächster Monat" }));
     expect(screen.getByText("Dezember 2026")).toBeInTheDocument();
@@ -364,7 +365,7 @@ describe("monthly overview", () => {
       "DELETE /standing-orders/12/occurrences/2026-11-01/skip": () =>
         Response.json({ dueDate: "2026-11-01", amount: 2990, status: "booked", bookingId: 9 }),
     });
-    renderAt("/dauerauftraege");
+    renderAt("/dauerauftraege?ansicht=monat");
     await screen.findByRole("region", { name: "Zusammenfassung" });
     const overviewCalls = requestsTo(api, "GET", "/standing-orders/overview").length;
 
@@ -402,7 +403,7 @@ describe("monthly overview", () => {
   it("opens the actions of a row in a sheet on the phone", async () => {
     const user = userEvent.setup();
     fakeApi(base);
-    renderAt("/dauerauftraege");
+    renderAt("/dauerauftraege?ansicht=monat");
     const income = await screen.findByRole("region", { name: "Einnahmen" });
     await user.click(
       within(within(income).getByRole("list")).getByRole("button", { name: /Gehalt/ }),
@@ -419,7 +420,7 @@ describe("monthly overview", () => {
 
   it("offers to create the first order when the account has none", async () => {
     fakeApi({ ...base, "GET /standing-orders": () => Response.json([]) });
-    renderAt("/dauerauftraege");
+    renderAt("/dauerauftraege?ansicht=monat");
     expect(await screen.findByText("Noch keine Daueraufträge")).toBeInTheDocument();
   });
 
@@ -452,7 +453,7 @@ describe("monthly overview", () => {
           errors: [],
         }),
     });
-    renderAt("/dauerauftraege");
+    renderAt("/dauerauftraege?ansicht=monat");
     const costs = await screen.findByRole("region", { name: "Kosten" });
     expect(
       within(within(costs).getByRole("table")).getByRole("link", { name: "Auto" }),
@@ -472,12 +473,23 @@ describe("monthly overview", () => {
           left: 0,
         }),
     });
-    renderAt("/dauerauftraege?monat=2026-11");
+    renderAt("/dauerauftraege?ansicht=monat&monat=2026-11");
     expect(await screen.findByText("Keine Ausführungen im November 2026.")).toBeInTheDocument();
   });
 });
 
 describe("all orders", () => {
+  it("is what the page opens with; the month view has to be picked", async () => {
+    const user = userEvent.setup();
+    fakeApi(base);
+    renderAt("/dauerauftraege");
+    expect(
+      await screen.findByText("Alle Aufträge aller Konten, auch beendete"),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Monat" }));
+    expect(await screen.findByRole("region", { name: "Einnahmen" })).toBeInTheDocument();
+  });
+
   it("lists running orders and ended ones in a collapsible section", async () => {
     fakeApi(base);
     renderAt("/dauerauftraege?ansicht=alle");
@@ -488,6 +500,156 @@ describe("all orders", () => {
     expect(within(table).getByRole("link", { name: "Miete" })).toBeInTheDocument();
     expect(within(table).queryByText("Altvertrag")).not.toBeInTheDocument();
     expect(within(table).getAllByText("monatlich am 01.")[0]).toBeInTheDocument();
+  });
+
+  it("shows the orders and financings of every account at once, each with whether it is due this month", async () => {
+    const api = fakeApi({
+      ...base,
+      "GET /standing-orders": () =>
+        Response.json([
+          ...ORDERS,
+          summaryOf({
+            id: 16,
+            name: "Autoclub",
+            account: { id: 2, name: "Tagesgeld" },
+            interval: "yearly",
+            anchorDate: "2026-03-10",
+            currentAmount: 5400,
+          }),
+          summaryOf({
+            id: 17,
+            name: "Sparen",
+            kind: "transfer",
+            toAccount: { id: 5, name: "Depot" },
+            currentAmount: 20000,
+          }),
+          summaryOf({
+            id: 18,
+            name: "Jahreskosten",
+            kind: "transfer",
+            toAccount: { id: 2, name: "Tagesgeld" },
+            currentAmount: 4600,
+          }),
+        ]),
+      "GET /accounts": () =>
+        Response.json([
+          ...ACCOUNTS,
+          {
+            id: 5,
+            name: "Depot",
+            kind: "brokerage",
+            scope: "private",
+            balance: 0,
+            annualCostsReserve: false,
+          },
+        ]),
+      "GET /financings": () =>
+        Response.json([
+          {
+            id: 5,
+            name: "Auto",
+            account: { id: 1, name: "Girokonto" },
+            category: { id: 20, main: "Wohnen" },
+            principal: 1200000,
+            interestRate: 3.99,
+            installment: 25000,
+            remainingToday: 900000,
+            paidOff: false,
+            firstDueDate: "2025-01-15",
+            payoffDate: "2029-01-15",
+            totalInterest: 120000,
+            installmentsLeft: 26,
+            assumed: false,
+          },
+          {
+            id: 6,
+            name: "Fernseher",
+            account: { id: 1, name: "Girokonto" },
+            principal: 120000,
+            interestRate: 0,
+            installment: 10000,
+            remainingToday: 0,
+            paidOff: true,
+            firstDueDate: "2025-01-01",
+            payoffDate: "2025-12-01",
+            totalInterest: 0,
+            installmentsLeft: 0,
+            assumed: false,
+          },
+        ]),
+    });
+    renderAt("/dauerauftraege?konto=1&ansicht=alle");
+    const table = (await screen.findAllByRole("table"))[0]!;
+
+    const url = new URL(requestsTo(api, "GET", "/standing-orders")[0]!.url);
+    expect(url.searchParams.has("accountId")).toBe(false);
+    expect(screen.queryByLabelText("Konto")).not.toBeInTheDocument();
+
+    const autoclub = within(table).getByRole("link", { name: "Autoclub" }).closest("tr")!;
+    expect(within(autoclub).getByText("Tagesgeld")).toBeInTheDocument();
+    expect(within(autoclub).getByText("nein, nächste 10.03.2027")).toBeInTheDocument();
+    const miete = within(table).getByRole("link", { name: "Miete" }).closest("tr")!;
+    expect(within(miete).getByText("Girokonto")).toBeInTheDocument();
+    expect(within(miete).getByText("fällig 01.11.")).toBeInTheDocument();
+
+    // A financing's installment is a monthly expense, linked to the financing; a paid-off one is under "Beendet"
+    const auto = within(table).getByRole("link", { name: "Auto" }).closest("tr")!;
+    expect(within(table).getByRole("link", { name: "Auto" })).toHaveAttribute(
+      "href",
+      "/finanzierungen/5",
+    );
+    expect(within(auto).getByText("Finanzierung")).toBeInTheDocument();
+    expect(within(auto).getByText("fällig 15.11.")).toBeInTheDocument();
+    expect(within(auto).getByText("15.01.2029")).toBeInTheDocument();
+    expect(within(table).queryByText("Fernseher")).not.toBeInTheDocument();
+    expect(screen.getByText("Beendet (2)")).toBeInTheDocument();
+
+    // Totals of the running orders and financings: Autoclub (yearly 54,00) counts as 4,50 a month, the car loan with
+    // 250,00; the transfer to the brokerage comes off what's left; Spaßgeld to cash and the transfer to the
+    // annual-costs reserve Tagesgeld (its costs are expenses already) don't; ended ones don't count
+    const summary = region("Zusammenfassung");
+    expect(within(summary).getByText(/^\+2\.850,00/)).toBeInTheDocument();
+    expect(within(summary).getByText(/^−1\.074,50/)).toBeInTheDocument();
+    expect(within(summary).getByText(/^−200,00/)).toBeInTheDocument();
+    expect(within(summary).getByText(/^1\.575,50/)).toBeInTheDocument();
+    expect(within(summary).getByText(/\(10,00\s€ pro Monat\)/)).toBeInTheDocument();
+
+    // Each row says what it counts as, with its monthly share when it isn't monthly
+    const countsAs = (name: string) =>
+      within(table).getByRole("link", { name }).closest("tr")!.querySelector("td:last-child")!;
+    expect(countsAs("Autoclub")).toHaveTextContent(/^AusgabeØ 4,50\s€ \/ Monat$/);
+    expect(countsAs("Sparen")).toHaveTextContent(/^Übertrag$/);
+    expect(countsAs("Spaßgeld")).toHaveTextContent(/^zum Ausgeben$/);
+    expect(countsAs("Jahreskosten")).toHaveTextContent(/^jährl\. Kosten$/);
+    expect(countsAs("Auto")).toHaveTextContent(/^Ausgabe$/);
+
+    // Hovering a tag explains it; the legend lists every tag with its meaning
+    expect(within(countsAs("Spaßgeld") as HTMLElement).getByText("zum Ausgeben")).toHaveAttribute(
+      "title",
+      expect.stringContaining("bleibt zum Ausgeben"),
+    );
+    const legend = within(summary).getByText("Legende").closest("details")!;
+    expect(within(legend).getByText("jährl. Kosten").closest("div")).toHaveTextContent(
+      /Konto für jährliche Kosten.*nicht abgezogen/,
+    );
+    expect(within(legend).getByText("zählt nicht")).toBeInTheDocument();
+
+    // The breakdown lists every row of a bucket with its share, and the sum behind "Übrig"
+    const breakdown = within(summary).getByText("Aufschlüsselung").closest("details")!;
+    const transfers = within(breakdown).getByRole("list", { name: /^Überträge, abgezogen/ });
+    expect(within(transfers).getByText("Sparen")).toBeInTheDocument();
+    expect(within(transfers).queryByText("Spaßgeld")).not.toBeInTheDocument();
+    const expenses = within(breakdown).getByRole("list", { name: /^Ausgaben/ });
+    expect(within(expenses).getByText(/1 × 54,00\s€ im Jahr/)).toBeInTheDocument();
+    expect(within(breakdown).getByRole("list", { name: /^Jährliche Kosten/ })).toHaveTextContent(
+      "Jahreskosten",
+    );
+    expect(
+      within(breakdown).getByText(
+        /^Übrig: 2\.850,00\s€ − 1\.074,50\s€ − 200,00\s€ = 1\.575,50\s€$/,
+      ),
+    ).toBeInTheDocument();
+    expect(within(summary).getByText(/^12\.894,00\s€ pro Jahr$/)).toBeInTheDocument();
   });
 });
 
@@ -503,7 +665,7 @@ describe("create", () => {
         return Response.json({ ...ORDER, id: 30, name: "Rundfunk" }, { status: 201 });
       },
     });
-    renderAt("/dauerauftraege");
+    renderAt("/dauerauftraege?ansicht=monat");
     await user.click(await screen.findByRole("button", { name: "Dauerauftrag anlegen" }));
     const sheet = await screen.findByRole("dialog", { name: "Dauerauftrag anlegen" });
 
@@ -550,7 +712,7 @@ describe("create", () => {
       "POST /standing-orders": () =>
         problem(422, "CATEGORY_ARCHIVED", "Die Kategorie „Wohnen“ ist archiviert."),
     });
-    renderAt("/dauerauftraege");
+    renderAt("/dauerauftraege?ansicht=monat");
     await user.click(await screen.findByRole("button", { name: "Dauerauftrag anlegen" }));
     const sheet = await screen.findByRole("dialog", { name: "Dauerauftrag anlegen" });
     await user.type(within(sheet).getByLabelText("Bezeichnung"), "Miete");
@@ -658,7 +820,7 @@ describe("capture off (WP-53)", () => {
 
   it("shows the plan without skip or undo buttons and says why", async () => {
     fakeApi(off);
-    renderAt("/dauerauftraege");
+    renderAt("/dauerauftraege?ansicht=monat");
     await screen.findByRole("region", { name: "Zusammenfassung" });
     expect(
       await screen.findByText(/Daueraufträge und Finanzierungen sind deshalb/),
