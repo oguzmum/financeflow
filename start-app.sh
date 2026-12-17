@@ -1,35 +1,56 @@
 #!/usr/bin/env bash
-# Starts FinanceFlow locally for development: PostgreSQL (Docker), the Spring Boot app and the Vite dev server.
+# Starts FinanceFlow locally for development against the PostgreSQL that already runs on this machine
+# (localhost:5434), then the Spring Boot app and the Vite dev server. No database is started or stopped here.
 #
-#   ./start-app.sh          start everything, open http://localhost:5173; Ctrl-C stops app and Vite
-#   ./start-app.sh --stop   also stop the dev database (its data stays in the Docker volume)
+#   ./start-app.sh          start app and Vite, open http://localhost:5173; Ctrl-C stops both
 #
-# The app log goes to target/dev-app.log. The database keeps its data between runs (volume dev-db-data).
+# Credentials come from the .env of the running instance (FINANCEFLOW_ENV, default below). Override host/port with
+# DB_HOST / DB_PORT. Note: on start Flyway applies this checkout's migrations to that database.
+# The app log goes to target/dev-app.log.
 set -euo pipefail
 
 cd "$(dirname "$0")"
 
-COMPOSE=(docker compose -f docker-compose.dev.yml)
+ENV_FILE=${FINANCEFLOW_ENV:-/Volumes/adamantium/selfhost/financeflow/.env}
+DB_HOST=${DB_HOST:-localhost}
+DB_PORT=${DB_PORT:-5434}
 APP_LOG=target/dev-app.log
 APP_URL=http://localhost:8080/api/system/info
 
-if [[ "${1:-}" == "--stop" ]]; then
-    "${COMPOSE[@]}" stop
-    exit 0
+if [[ ! -r "$ENV_FILE" ]]; then
+    echo "Keine Zugangsdaten gefunden: $ENV_FILE (Pfad mit FINANCEFLOW_ENV setzen)." >&2
+    exit 1
 fi
+# Read only the database variables, without exporting everything else from that file
+env_value() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1 | sed -E 's/^"(.*)"$/\1/; s/^'"'"'(.*)'"'"'$/\1/'; }
+POSTGRES_DB=$(env_value POSTGRES_DB)
+export DB_URL="jdbc:postgresql://$DB_HOST:$DB_PORT/$POSTGRES_DB"
+export DB_APP_USER DB_APP_PASSWORD DB_OWNER_USER DB_OWNER_PASSWORD
+DB_APP_USER=$(env_value DB_APP_USER)
+DB_APP_PASSWORD=$(env_value DB_APP_PASSWORD)
+DB_OWNER_USER=$(env_value POSTGRES_USER)
+DB_OWNER_PASSWORD=$(env_value POSTGRES_PASSWORD)
+for v in POSTGRES_DB DB_APP_USER DB_APP_PASSWORD DB_OWNER_USER DB_OWNER_PASSWORD; do
+    if [[ -z "${!v}" ]]; then
+        echo "$v fehlt in $ENV_FILE." >&2
+        exit 1
+    fi
+done
 
-if ! docker info >/dev/null 2>&1; then
-    echo "Docker läuft nicht. Bitte Docker Desktop starten." >&2
+if ! (exec 3<>"/dev/tcp/$DB_HOST/$DB_PORT") 2>/dev/null; then
+    echo "Keine Datenbank auf $DB_HOST:$DB_PORT erreichbar. Läuft der Container?" >&2
     exit 1
 fi
 if curl -sf "$APP_URL" >/dev/null 2>&1; then
     echo "Auf Port 8080 läuft schon eine App. Bitte erst beenden." >&2
     exit 1
 fi
+echo "==> Datenbank: $DB_HOST:$DB_PORT/$POSTGRES_DB"
 
-echo "==> Datenbank starten"
-"${COMPOSE[@]}" up -d
-until "${COMPOSE[@]}" exec -T db pg_isready -q -U financeflow -d financeflow; do sleep 1; done
+if ! command -v npm >/dev/null 2>&1; then
+    echo "npm nicht gefunden. Bitte Node.js installieren (z. B. brew install node)." >&2
+    exit 1
+fi
 
 APP_PID=""
 cleanup() {
@@ -39,7 +60,6 @@ cleanup() {
         kill "$APP_PID" 2>/dev/null || true
         wait "$APP_PID" 2>/dev/null || true
     fi
-    echo "Datenbank läuft weiter. Stoppen mit: ./start-app.sh --stop"
 }
 trap cleanup EXIT
 
