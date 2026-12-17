@@ -1,3 +1,4 @@
+import { HoverChart, type HoverPoint, type HoverRow } from "../../components";
 import { formatAmount, monthName, monthShort } from "../../lib/format";
 import { cents } from "../../lib/money";
 import { axisTicks, formatAxis } from "../reports/model";
@@ -35,10 +36,13 @@ function Grid({ ticks, y }: { ticks: number[]; y: (value: number) => number }) {
 export function YearLines({
   current,
   previous,
+  year,
   label,
 }: {
   current: readonly number[];
   previous: readonly number[];
+  /** The year of `current`; `previous` is the year before. */
+  year: number;
   label: string;
 }) {
   const { ticks, y } = scale(Math.max(0, ...current, ...previous));
@@ -46,22 +50,52 @@ export function YearLines({
   const [previousLine = ""] = polyline(previous, x, y);
   const [currentLine = ""] = polyline(current, x, y);
   const last = current.length - 1;
+  const hover: HoverPoint[] = Array.from({ length: 12 }, (_, index) => {
+    const now = current[index];
+    const before = previous[index];
+    const rows: HoverRow[] = [];
+    const dots: { y: number; color?: string }[] = [];
+    if (now !== undefined) {
+      rows.push({ label: String(year), value: formatAmount(cents(now)), color: "var(--accent)" });
+      dots.push({ y: y(now) });
+    }
+    if (before !== undefined) {
+      rows.push({
+        label: String(year - 1),
+        value: formatAmount(cents(before)),
+        color: "var(--ink-muted)",
+        dashed: true,
+      });
+      dots.push({ y: y(before), color: "var(--ink-muted)" });
+    }
+    if (now !== undefined && before !== undefined) {
+      rows.push({
+        label: "Differenz",
+        value: formatAmount(cents(now - before), "neutral", true),
+        muted: true,
+      });
+    }
+    return { x: x(index), title: monthName(index + 1), rows, dots };
+  });
   return (
-    <svg className="ff-chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={label}>
+    <HoverChart
+      width={WIDTH}
+      height={HEIGHT}
+      top={TOP}
+      bottom={BOTTOM}
+      label={label}
+      points={hover}
+    >
       <Grid ticks={ticks} y={y} />
       <polyline className="app-line-previous" points={previousLine} />
       <polyline className="app-line-current" points={currentLine} />
-      {last >= 0 && (
-        <circle className="app-line-end" cx={x(last)} cy={y(current[last]!)} r={3.5}>
-          <title>{`${monthName(last + 1)}: ${formatAmount(cents(current[last]!))}`}</title>
-        </circle>
-      )}
+      {last >= 0 && <circle className="app-line-end" cx={x(last)} cy={y(current[last]!)} r={3.5} />}
       {Array.from({ length: 12 }, (_, index) => (
         <text key={index} className="axis" x={x(index)} y={HEIGHT - 6} textAnchor="middle">
           {monthShort(index + 1)}
         </text>
       ))}
-    </svg>
+    </HoverChart>
   );
 }
 
@@ -94,8 +128,34 @@ export function TrendBars({
   const labelled = (m: TrendMonth, index: number) =>
     months.length <= 12 ? true : every >= 12 ? m.month === 1 : index % every === 0;
 
+  const hover: HoverPoint[] = months.map((m, index) => {
+    const rows: HoverRow[] = [{ label: "Summe", value: formatAmount(cents(m.sum)) }];
+    const dots: { y: number; color?: string }[] = [];
+    if (m.movingAverage !== undefined && m.movingAverage !== null) {
+      rows.push({
+        label: "Ø 12 Monate",
+        value: formatAmount(cents(m.movingAverage)),
+        color: "var(--ink)",
+      });
+      dots.push({ y: y(m.movingAverage), color: "var(--ink)" });
+    }
+    return {
+      x: center(index),
+      title: `${monthName(m.month)} ${m.year}${m.current ? " (laufend)" : ""}`,
+      rows,
+      dots,
+    };
+  });
+
   return (
-    <svg className="ff-chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={label}>
+    <HoverChart
+      width={WIDTH}
+      height={HEIGHT}
+      top={TOP}
+      bottom={BOTTOM}
+      label={label}
+      points={hover}
+    >
       <Grid ticks={ticks} y={y} />
       {months.map((m, index) => {
         const text = `${monthName(m.month)} ${m.year}: ${formatAmount(cents(m.sum))}${m.current ? " (laufend)" : ""}`;
@@ -130,7 +190,6 @@ export function TrendBars({
               height={height}
               rx={2}
             />
-            <title>{text}</title>
           </g>
         );
       })}
@@ -153,6 +212,6 @@ export function TrendBars({
             </text>
           ),
       )}
-    </svg>
+    </HoverChart>
   );
 }

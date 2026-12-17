@@ -125,6 +125,7 @@ export function OverviewPage() {
             />
             <MonthChart
               months={monthResults(income.data, expense.data)}
+              year={year}
               label={`Einnahmen und Ausgaben pro Monat ${year}, ${scopeLabel.toLowerCase()}`}
             />
           </Card>

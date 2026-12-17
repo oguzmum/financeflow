@@ -1,3 +1,4 @@
+import { HoverChart, type HoverPoint, type HoverRow } from "../../components";
 import { formatAmount, monthName, monthShort } from "../../lib/format";
 import { type MonthResult, axisTicks, formatAxis } from "./model";
 import type { YearResult } from "./period";
@@ -14,14 +15,22 @@ const BAR = 16;
  * Income and expenses per month as paired bars (WP-17 chart styles). The month table next to it carries the exact
  * numbers; each bar has a tooltip.
  */
-export function MonthChart({ months, label }: { months: readonly MonthResult[]; label: string }) {
+export function MonthChart({
+  months,
+  year,
+  label,
+}: {
+  months: readonly MonthResult[];
+  year: number;
+  label: string;
+}) {
   return (
     <PairBars
       label={label}
       slots={months.map((m) => ({
         key: m.month,
         short: monthShort(m.month),
-        name: monthName(m.month),
+        name: `${monthName(m.month)} ${year}`,
         income: m.income,
         expense: m.expense,
         planned: m.planned,
@@ -68,9 +77,34 @@ function PairBars({ slots, label }: { slots: readonly Slot[]; label: string }) {
   const y = (value: number) => BOTTOM - (Math.max(value, 0) / max) * (BOTTOM - TOP);
   const slot = (WIDTH - LEFT) / Math.max(months.length, 1);
   const bar = Math.min(BAR, slot / 2 - 3);
+  const hover: HoverPoint[] = months.map((m, index) => {
+    const rows: HoverRow[] = [
+      { label: "Einnahmen", value: formatAmount(m.income, "income"), color: "var(--income)" },
+      { label: "Ausgaben", value: formatAmount(m.expense, "expense"), color: "var(--expense)" },
+    ];
+    if (m.planned > 0) {
+      rows.push({
+        label: "davon Wunschliste geplant",
+        value: formatAmount(m.planned, "expense"),
+        muted: true,
+      });
+    }
+    rows.push({
+      label: "Saldo",
+      value: formatAmount(cents(m.income - m.expense), "neutral", true),
+    });
+    return { x: LEFT + slot * index + slot / 2, title: m.name, rows };
+  });
 
   return (
-    <svg className="ff-chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={label}>
+    <HoverChart
+      width={WIDTH}
+      height={HEIGHT}
+      top={TOP}
+      bottom={BOTTOM}
+      label={label}
+      points={hover}
+    >
       {hasPlanned && (
         <defs>
           <pattern
@@ -104,9 +138,7 @@ function PairBars({ slots, label }: { slots: readonly Slot[]; label: string }) {
               width={bar}
               height={BOTTOM - y(m.income)}
               rx={2}
-            >
-              <title>{`${m.name}: Einnahmen ${formatAmount(m.income, "income")}`}</title>
-            </rect>
+            />
             <rect
               className="bar-expense"
               x={center + 1}
@@ -114,9 +146,7 @@ function PairBars({ slots, label }: { slots: readonly Slot[]; label: string }) {
               width={bar}
               height={BOTTOM - y(m.expense)}
               rx={2}
-            >
-              <title>{`${m.name}: Ausgaben ${formatAmount(m.expense, "expense")}`}</title>
-            </rect>
+            />
             {m.planned > 0 && (
               // WP-48: the planned wishlist part sits on top of the bar, hatched
               <rect
@@ -127,9 +157,7 @@ function PairBars({ slots, label }: { slots: readonly Slot[]; label: string }) {
                 width={bar}
                 height={y(m.expense - m.planned) - y(m.expense)}
                 fill="url(#ff-planned-hatch)"
-              >
-                <title>{`${m.name}: davon Wunschliste geplant ${formatAmount(m.planned, "expense")}`}</title>
-              </rect>
+              />
             )}
             <text className="axis" x={center} y={HEIGHT - 6} textAnchor="middle">
               {m.short}
@@ -137,6 +165,6 @@ function PairBars({ slots, label }: { slots: readonly Slot[]; label: string }) {
           </g>
         );
       })}
-    </svg>
+    </HoverChart>
   );
 }

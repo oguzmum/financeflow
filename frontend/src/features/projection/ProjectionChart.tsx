@@ -1,8 +1,9 @@
-import { formatAmount, monthShort } from "../../lib/format";
+import { HoverChart, type HoverPoint, type HoverRow } from "../../components";
+import { formatAmount, monthName, monthShort } from "../../lib/format";
 import { cents } from "../../lib/money";
 import { formatAxis } from "../reports/model";
 import { polyline } from "../statistics/model";
-import { type Projection, balanceTicks, dayMonth, monthLabel, partBalance } from "./model";
+import { type Projection, balanceTicks, dayMonth, partBalance } from "./model";
 
 const WIDTH = 760;
 const HEIGHT = 230;
@@ -37,12 +38,10 @@ export function ProjectionChart({ projection, label }: { projection: Projection;
   // At most ~12 axis labels: every n-th month
   const every = Math.ceil(months.length / 12);
 
+  const liquid = [partBalance(projection, "liquid", "start"), ...months.map((m) => m.liquid ?? 0)];
+
   let areas = null;
   if (stacked) {
-    const liquid = [
-      partBalance(projection, "liquid", "start"),
-      ...months.map((m) => m.liquid ?? 0),
-    ];
     const top = liquid.map((value, index) => `${x(index).toFixed(1)},${y(value).toFixed(1)}`);
     const totals = ends.map((value, index) => `${x(index).toFixed(1)},${y(value).toFixed(1)}`);
     const zero = y(0).toFixed(1);
@@ -64,8 +63,50 @@ export function ProjectionChart({ projection, label }: { projection: Projection;
     );
   }
 
+  const amount = (value: number) => formatAmount(cents(value));
+  const hover: HoverPoint[] = ends.map((value, index) => {
+    const m = index === 0 ? undefined : months[index - 1]!;
+    const rows: HoverRow[] = stacked
+      ? [
+          { label: "Gesamt", value: amount(value) },
+          { label: "Liquide", value: amount(liquid[index]!), color: "var(--accent)" },
+          { label: "Depots", value: amount(value - liquid[index]!), color: "var(--transfer)" },
+        ]
+      : [{ label: "Kontostand", value: amount(value), color: "var(--accent)" }];
+    const dots = [{ y: y(value) }];
+    if (m) {
+      if (!stacked) {
+        rows.push({
+          label: `Tiefststand (${dayMonth(m.lowestDate)})`,
+          value: amount(m.lowestBalance),
+          color: "var(--ink-muted)",
+          dashed: true,
+        });
+        dots.push({ y: y(m.lowestBalance) });
+      }
+      rows.push(
+        { label: "Eingänge", value: formatAmount(cents(m.inflows), "neutral", true), muted: true },
+        { label: "Ausgänge", value: amount(m.outflows), muted: true },
+      );
+    }
+    if (stacked) dots.push({ y: y(liquid[index]!) });
+    return {
+      x: x(index),
+      title: m ? `${monthName(m.month)} ${m.year}` : "Heute",
+      rows,
+      dots,
+    };
+  });
+
   return (
-    <svg className="ff-chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={label}>
+    <HoverChart
+      width={WIDTH}
+      height={HEIGHT}
+      top={TOP}
+      bottom={BOTTOM}
+      label={label}
+      points={hover}
+    >
       {lo < 0 && (
         <rect
           className="app-prj-negative-zone"
@@ -94,11 +135,7 @@ export function ProjectionChart({ projection, label }: { projection: Projection;
       <polyline className={stacked ? "app-line-moving" : "app-line-current"} points={line} />
       {!stacked &&
         ends.map((value, index) => (
-          <circle key={index} className="app-line-end" cx={x(index)} cy={y(value)} r={3}>
-            <title>
-              {`${index === 0 ? "Heute" : monthLabel(months[index - 1]!)}: ${formatAmount(cents(value))}`}
-            </title>
-          </circle>
+          <circle key={index} className="app-line-end" cx={x(index)} cy={y(value)} r={3} />
         ))}
       {months.map(
         (m, index) =>
@@ -110,9 +147,7 @@ export function ProjectionChart({ projection, label }: { projection: Projection;
               cx={x(index + 1)}
               cy={y(m.lowestBalance)}
               r={4.5}
-            >
-              <title>{`${monthLabel(m)}: Tiefststand ${formatAmount(cents(m.lowestBalance))} am ${dayMonth(m.lowestDate)}`}</title>
-            </circle>
+            />
           ),
       )}
       {lowest && lowest.lowestBalance >= 0 && (
@@ -140,6 +175,6 @@ export function ProjectionChart({ projection, label }: { projection: Projection;
             </text>
           ),
       )}
-    </svg>
+    </HoverChart>
   );
 }

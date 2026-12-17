@@ -1,4 +1,5 @@
 import type { FinancingPayment } from "../../api/types";
+import { HoverChart, type HoverPoint, type HoverRow } from "../../components";
 import { formatAmount, formatDate } from "../../lib/format";
 import { cents } from "../../lib/money";
 import { balanceTicks } from "../projection/model";
@@ -56,12 +57,37 @@ export function DebtChart({
 
   const label = `Restschuld von ${formatAmount(cents(principal))} am ${formatDate(firstDueDate)} bis 0 € am ${formatDate(points.at(-1)!.date)}${firstAssumed >= 0 ? ", ab " + formatDate(points[firstAssumed]!.date) + " mit angenommenem Anschlusszins (gestrichelt)" : ""}`;
 
+  const amount = (value: number) => formatAmount(cents(value));
+  const hover: HoverPoint[] = points.map((p, index) => {
+    const row = index === 0 ? undefined : rows[index - 1]!;
+    const lines: HoverRow[] = [
+      { label: "Restschuld", value: amount(p.remaining), color: "var(--accent)" },
+    ];
+    if (row) {
+      lines.push(
+        { label: row.kind === "extra" ? "Sondertilgung" : "Rate", value: amount(row.payment) },
+        { label: "davon Zinsen", value: amount(row.interest), muted: true },
+        { label: "davon Tilgung", value: amount(row.principal), muted: true },
+      );
+      if (row.assumed) lines.push({ label: "Anschlusszins", value: "angenommen", muted: true });
+    }
+    return {
+      x: x(p.date),
+      title: row ? formatDate(p.date) : `Start ${formatDate(p.date)}`,
+      rows: lines,
+      dots: [{ y: y(p.remaining) }],
+    };
+  });
+
   return (
-    <svg
+    <HoverChart
       className="ff-chart app-fin-chart"
-      viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-      role="img"
-      aria-label={label}
+      width={WIDTH}
+      height={HEIGHT}
+      top={TOP}
+      bottom={BOTTOM}
+      label={label}
+      points={hover}
     >
       {ticks.map((tick) => (
         <g key={tick}>
@@ -96,9 +122,7 @@ export function DebtChart({
             cx={x(p.date)}
             cy={y(p.remaining)}
             r={4}
-          >
-            <title>{`Sondertilgung ${formatDate(p.date)}: Restschuld ${formatAmount(cents(p.remaining))}`}</title>
-          </circle>
+          />
         ))}
       {years.map((year) => {
         const at = x(`${year}-01-01`);
@@ -108,6 +132,6 @@ export function DebtChart({
           </text>
         );
       })}
-    </svg>
+    </HoverChart>
   );
 }

@@ -721,6 +721,7 @@ function Comparison({ stats, onCell }: { stats: YearStatistics; onCell: (t: Targ
       <YearLines
         current={stats.monthly.current}
         previous={stats.monthly.previous}
+        year={stats.year}
         label={`${title} pro Monat ${stats.year} und ${previous}`}
       />
       {wide ? (
