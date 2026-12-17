@@ -254,6 +254,7 @@ class FinancingsController implements FinancingsApi {
                         figures.terms().installment().cents(),
                         schedule.remainingOn(today).cents(),
                         schedule.isPaidOffOn(today),
+                        f.firstDueDate(),
                         schedule.payoffDate(),
                         schedule.totalInterest().cents(),
                         schedule.installmentsAfter(today),

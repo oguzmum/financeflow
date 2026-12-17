@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
-import type { StandingOrderOverview } from "../../api/types";
+import type { StandingOrderOverview, StandingOrderSummary } from "../../api/types";
 import {
   dueDate,
   emptyOrderForm,
   firstDueOnOrAfter,
   formatShare,
+  bucketOf,
+  monthDue,
+  monthlyAmount,
+  orderTotals,
   occurrenceAction,
   paidFromLabel,
   parseMonthParam,
@@ -44,6 +48,33 @@ describe("due dates", () => {
     expect(firstDueOnOrAfter("2026-01-15", "quarterly", "2026-11-25")).toBe("2027-01-15");
     expect(firstDueOnOrAfter("2020-03-01", "yearly", "2026-03-01")).toBe("2026-03-01");
     expect(firstDueOnOrAfter("2026-01-15", "monthly", "2026-11-25", "2026-11-30")).toBeUndefined();
+  });
+
+  it("finds the first one when the date's month is earlier in the year than the anchor's", () => {
+    expect(firstDueOnOrAfter("2025-12-15", "monthly", "2026-01-01")).toBe("2026-01-15");
+    expect(firstDueOnOrAfter("2025-11-10", "yearly", "2026-02-01")).toBe("2026-11-10");
+  });
+});
+
+describe("due in a month", () => {
+  const order = { interval: "quarterly", anchorDate: "2026-01-15" } as const;
+  const december = { year: 2026, month: 12 };
+
+  it("gives the due date in the month, else the next one", () => {
+    expect(monthDue({ ...order, anchorDate: "2025-12-15" }, december)).toEqual({
+      due: "2026-12-15",
+    });
+    expect(monthDue(order, december)).toEqual({ next: "2027-01-15" });
+    expect(monthDue({ interval: "monthly", anchorDate: "2026-01-31" }, december)).toEqual({
+      due: "2026-12-31",
+    });
+  });
+
+  it("knows nothing is due after the end date or before the start", () => {
+    expect(monthDue({ ...order, endDate: "2026-12-31" }, december)).toEqual({});
+    expect(monthDue({ interval: "monthly", anchorDate: "2027-03-01" }, december)).toEqual({
+      next: "2027-03-01",
+    });
   });
 });
 
@@ -176,5 +207,102 @@ describe("create form", () => {
       ),
     ).toEqual({ endDate: "Die letzte Ausführung liegt vor …" });
     expect(serverOrderErrors("INTERNAL", "Fehler", {}, "income")).toEqual({});
+  });
+});
+
+describe("totals of all orders", () => {
+  const order = (
+    partial: Partial<StandingOrderSummary> & Pick<StandingOrderSummary, "kind" | "currentAmount">,
+  ): StandingOrderSummary => ({
+    id: 1,
+    name: "x",
+    account: { id: 1, name: "Girokonto" },
+    interval: "monthly",
+    anchorDate: "2026-01-01",
+    ended: false,
+    ...partial,
+  });
+
+  // Girokonto (checking), Tagesgeld (savings), Bargeld (cash), Depot (brokerage), Jährliche Kosten (savings, the
+  // annual-costs reserve)
+  const accounts = [
+    { id: 1, kind: "checking", annualCostsReserve: false },
+    { id: 2, kind: "savings", annualCostsReserve: false },
+    { id: 3, kind: "cash", annualCostsReserve: false },
+    { id: 4, kind: "brokerage", annualCostsReserve: false },
+    { id: 5, kind: "savings", annualCostsReserve: true },
+  ] as const;
+  const transfer = (to: number, amount: number, partial: Partial<StandingOrderSummary> = {}) =>
+    order({
+      kind: "transfer",
+      currentAmount: amount,
+      toAccount: { id: to, name: `#${to}` },
+      ...partial,
+    });
+
+  it("adds up running income and expenses per year and as a monthly average", () => {
+    const totals = orderTotals(
+      [
+        order({ kind: "income", currentAmount: 285000 }),
+        order({ kind: "expense", currentAmount: 82000 }),
+        order({ kind: "expense", currentAmount: 5400, interval: "yearly" }),
+        order({ kind: "expense", currentAmount: 5508, interval: "quarterly" }),
+        order({ kind: "expense", currentAmount: 2490, ended: true }),
+      ],
+      accounts,
+    );
+    expect(totals.income).toEqual({ yearly: 3420000, monthly: 285000 });
+    // 984000 + 5400 + 22032 = 1011432 per year
+    expect(totals.expenses).toEqual({ yearly: 1011432, monthly: 84286 });
+    expect(totals.left).toEqual({ yearly: 2408568, monthly: 200714 });
+  });
+
+  it("takes transfers to savings and brokerage off what's left, but not those to spending accounts", () => {
+    const totals = orderTotals(
+      [
+        order({ kind: "income", currentAmount: 285000 }),
+        transfer(2, 50000),
+        transfer(4, 30000, { interval: "quarterly" }),
+        // to cash: still money to spend
+        transfer(3, 15000),
+        // savings to brokerage: the money had left the spending accounts already
+        transfer(4, 10000, { account: { id: 2, name: "Tagesgeld" } }),
+        transfer(2, 99999, { ended: true }),
+        // to the annual-costs reserve: the yearly costs it pays are in the expenses already
+        transfer(5, 4600),
+      ],
+      accounts,
+    );
+    expect(totals.transfers).toEqual({ yearly: 720000, monthly: 60000 });
+    expect(totals.spending).toEqual({ yearly: 180000, monthly: 15000 });
+    expect(totals.left).toEqual({ yearly: 2700000, monthly: 225000 });
+  });
+
+  it("names the bucket each order counts in", () => {
+    expect(bucketOf(order({ kind: "income", currentAmount: 1 }), accounts)).toBe("income");
+    expect(bucketOf(order({ kind: "expense", currentAmount: 1 }), accounts)).toBe("expenses");
+    expect(bucketOf(transfer(2, 1), accounts)).toBe("transfers");
+    expect(bucketOf(transfer(4, 1), accounts)).toBe("transfers");
+    expect(bucketOf(transfer(3, 1), accounts)).toBe("spending");
+    expect(bucketOf(transfer(5, 1), accounts)).toBe("reserve");
+    expect(bucketOf(transfer(4, 1, { account: { id: 2, name: "Tagesgeld" } }), accounts)).toBe(
+      "fromSavings",
+    );
+    expect(bucketOf(order({ kind: "expense", currentAmount: 1, ended: true }), accounts)).toBe(
+      undefined,
+    );
+  });
+
+  it("adds up the rounded monthly share of each order, so the rows sum to the total", () => {
+    expect(
+      monthlyAmount(order({ kind: "expense", currentAmount: 5508, interval: "quarterly" })),
+    ).toBe(1836);
+    expect(monthlyAmount(order({ kind: "expense", currentAmount: 1000, interval: "yearly" }))).toBe(
+      83,
+    );
+    const yearlyThousand = order({ kind: "expense", currentAmount: 1000, interval: "yearly" });
+    const totals = orderTotals([yearlyThousand, yearlyThousand, yearlyThousand], accounts);
+    expect(totals.expenses).toEqual({ yearly: 3000, monthly: 249 });
+    expect(totals.left).toEqual({ yearly: -3000, monthly: -249 });
   });
 });

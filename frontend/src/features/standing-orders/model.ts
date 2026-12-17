@@ -5,7 +5,9 @@
  */
 import type {
   Account,
+  AccountKind,
   AmountVersion,
+  FinancingSummary,
   OccurrenceStatus,
   StandingOrderCreate,
   StandingOrderInterval,
@@ -126,7 +128,7 @@ export function monthTitle({ year, month }: YearMonth): string {
   return `${monthName(month)} ${year}`;
 }
 
-// --- due dates (for the create hint only; the server owns the schedule) ---------------------------------------------
+// --- due dates (display hints only; the server owns the schedule) ---------------------------------------------------
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const lastDay = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -149,7 +151,9 @@ export function firstDueOnOrAfter(
   from: string,
   endDate?: string,
 ): string | undefined {
-  const months = (monthOf(from).year - monthOf(anchorDate).year) * 12;
+  const start = monthOf(anchorDate);
+  const target = monthOf(from);
+  const months = (target.year - start.year) * 12 + (target.month - start.month);
   // Start a little before the target month, then walk forward
   let n = Math.max(0, Math.floor(months / INTERVAL_MONTHS[interval]) - 1);
   let due = dueDate(anchorDate, interval, n);
@@ -158,6 +162,21 @@ export function firstDueOnOrAfter(
     due = dueDate(anchorDate, interval, n);
   }
   return endDate && due > endDate ? undefined : due;
+}
+
+/**
+ * Whether an order is due in `month` (the "Alle" list): `due` is that month's due date; otherwise `next` is the next one
+ * after the month, and neither if the order has ended by then. Computed from anchor and interval, so a skipped
+ * occurrence still counts as due.
+ */
+export function monthDue(
+  order: { interval: StandingOrderInterval; anchorDate: string; endDate?: string },
+  month: YearMonth,
+): { due?: string; next?: string } {
+  const first = `${monthParam(month)}-01`;
+  const date = firstDueOnOrAfter(order.anchorDate, order.interval, first, order.endDate);
+  if (!date) return {};
+  return monthParam(monthOf(date)) === monthParam(month) ? { due: date } : { next: date };
 }
 
 // --- overview --------------------------------------------------------------------------------------------------------
@@ -222,10 +241,144 @@ export function overviewAccounts(accounts: readonly Account[]): Account[] {
   return accounts.filter((account) => account.parentId === undefined && !account.closedOn);
 }
 
+/** One row of the "Alle" list: a standing order, or a financing's monthly installment (WP-42, `financingId` set). */
+export type ListRow = StandingOrderSummary & { financingId?: number };
+
+/** A financing as a monthly expense from its first to its last payment, with the installment valid today. */
+export function financingRow(financing: FinancingSummary): ListRow {
+  return {
+    id: financing.id,
+    financingId: financing.id,
+    name: financing.name,
+    kind: "expense",
+    account: financing.account,
+    category: financing.category,
+    interval: "monthly",
+    anchorDate: financing.firstDueDate,
+    endDate: financing.payoffDate,
+    ended: financing.paidOff,
+    currentAmount: financing.installment,
+    bookingError: financing.bookingError,
+  };
+}
+
+/** Standing orders and financings together, by name like the server's list. */
+export function listRows(
+  orders: readonly StandingOrderSummary[],
+  financings: readonly FinancingSummary[],
+): ListRow[] {
+  return [...orders, ...financings.map(financingRow)].sort((a, b) =>
+    a.name.localeCompare(b.name, "de", { sensitivity: "base" }),
+  );
+}
+
+export type Total = { yearly: Cents; monthly: Cents };
+
+/** Checking and cash accounts hold money to spend; savings and brokerage accounts don't. */
+const SPENDING: ReadonlySet<AccountKind> = new Set(["checking", "cash"]);
+
+/**
+ * What a running order counts as in the totals of the "Alle" list:
+ *
+ * - `income`, `expenses`: as they are (a financing's installment is an expense).
+ * - `transfers`: money moved from a spending account (checking, cash) to savings or brokerage; it is put aside, so it
+ *   comes off what's left.
+ * - `spending`: transfers between spending accounts (e.g. fun money to a second checking account); still money to
+ *   spend, so it doesn't come off.
+ * - `reserve`: transfers to the annual-costs reserve (WP-55); the yearly costs paid with that money are in the
+ *   expenses already (proportionally), so taking the transfer off too would count them twice.
+ * - `fromSavings`: transfers out of savings or brokerage; that money had left the spending accounts already.
+ */
+export type Bucket = "income" | "expenses" | "transfers" | "spending" | "reserve" | "fromSavings";
+
+export const BUCKET_LABEL: Record<Bucket, string> = {
+  income: "Einnahme",
+  expenses: "Ausgabe",
+  transfers: "Übertrag",
+  spending: "zum Ausgeben",
+  reserve: "jährl. Kosten",
+  fromSavings: "zählt nicht",
+};
+
+/** What each bucket means, for the tooltip on the tag and the legend. */
+export const BUCKET_HINT: Record<Bucket, string> = {
+  income: "Wiederkehrende Einnahme. Kommt zu „Übrig“ dazu.",
+  expenses:
+    "Wiederkehrende Ausgabe oder Finanzierungsrate. Wird von „Übrig“ abgezogen; vierteljährliche und jährliche anteilig pro Monat.",
+  transfers:
+    "Übertrag von einem Giro- oder Bargeldkonto auf ein Spar- oder Depotkonto. Das Geld wird zurückgelegt und von „Übrig“ abgezogen.",
+  spending:
+    "Übertrag auf ein Giro- oder Bargeldkonto, z. B. Spaßgeld. Das Geld bleibt zum Ausgeben und wird nicht abgezogen.",
+  reserve:
+    "Übertrag auf das Konto für jährliche Kosten. Wird nicht abgezogen: Die jährlichen Kosten, die davon bezahlt werden, stecken schon anteilig in den Ausgaben.",
+  fromSavings:
+    "Übertrag von einem Spar- oder Depotkonto. Zählt nicht: Das Geld war schon zurückgelegt.",
+};
+
+type AccountInfo = Pick<Account, "id" | "kind" | "annualCostsReserve">;
+
+/** The bucket of a running order, `undefined` for an ended one. An unknown account counts as a spending one. */
+export function bucketOf(
+  order: StandingOrderSummary,
+  accounts: readonly AccountInfo[],
+): Bucket | undefined {
+  if (order.ended) return undefined;
+  if (order.kind === "income") return "income";
+  if (order.kind === "expense") return "expenses";
+  const find = (id: number | undefined) => accounts.find((account) => account.id === id);
+  const spends = (id: number | undefined) => {
+    const kind = find(id)?.kind;
+    return kind === undefined || SPENDING.has(kind);
+  };
+  if (!spends(order.account.id)) return "fromSavings";
+  if (find(order.toAccount?.id)?.annualCostsReserve) return "reserve";
+  return spends(order.toAccount?.id) ? "spending" : "transfers";
+}
+
+/** The order's amount per year: current amount × executions per year. */
+export function yearlyAmount(order: StandingOrderSummary): Cents {
+  return cents(order.currentAmount * perYear(order.interval));
+}
+
+/** The order's monthly share (per year ÷ 12, rounded to the cent); the totals add up exactly these. */
+export function monthlyAmount(order: StandingOrderSummary): Cents {
+  return cents(Math.round(yearlyAmount(order) / 12));
+}
+
+/**
+ * Totals per bucket of the running orders and financings of every account (the "Alle" list), per year and as a
+ * monthly average, plus what's left: income − expenses − transfers.
+ */
+export function orderTotals(
+  orders: readonly StandingOrderSummary[],
+  accounts: readonly AccountInfo[],
+): Record<Bucket, Total> & { left: Total } {
+  const sums = Object.fromEntries(
+    (Object.keys(BUCKET_LABEL) as Bucket[]).map((bucket) => [bucket, { yearly: 0, monthly: 0 }]),
+  ) as Record<Bucket, { yearly: number; monthly: number }>;
+  for (const order of orders) {
+    const bucket = bucketOf(order, accounts);
+    if (!bucket) continue;
+    sums[bucket].yearly += yearlyAmount(order);
+    sums[bucket].monthly += monthlyAmount(order);
+  }
+  const totals = Object.fromEntries(
+    Object.entries(sums).map(([bucket, sum]) => [
+      bucket,
+      { yearly: cents(sum.yearly), monthly: cents(sum.monthly) },
+    ]),
+  ) as Record<Bucket, Total>;
+  const left = (key: keyof Total) =>
+    cents(totals.income[key] - totals.expenses[key] - totals.transfers[key]);
+  return { ...totals, left: { yearly: left("yearly"), monthly: left("monthly") } };
+}
+
 /** Running and ended orders of the "Alle" list. */
-export function splitOrders(orders: readonly StandingOrderSummary[]): {
-  active: StandingOrderSummary[];
-  ended: StandingOrderSummary[];
+export function splitOrders<T extends { ended: boolean }>(
+  orders: readonly T[],
+): {
+  active: T[];
+  ended: T[];
 } {
   return {
     active: orders.filter((order) => !order.ended),

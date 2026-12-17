@@ -1986,6 +1986,45 @@
   border-left: 1px solid var(--line);
   padding-left: var(--space-4);
 }
+.app-so-breakdown {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-3);
+}
+.app-so-bucket {
+  cursor: help;
+}
+.app-so-legend {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+}
+.app-so-legend > div {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: var(--space-3);
+  align-items: baseline;
+}
+.app-so-legend dd {
+  margin: 0;
+}
+.app-so-breakdown__group {
+  margin-top: var(--space-3);
+}
+.app-so-breakdown__list {
+  list-style: none;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+}
+.app-so-breakdown__list li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--line);
+}
+.app-so-breakdown__list .ff-amount {
+  white-space: nowrap;
+}
 .app-so-section {
   display: flex;
   flex-direction: column;

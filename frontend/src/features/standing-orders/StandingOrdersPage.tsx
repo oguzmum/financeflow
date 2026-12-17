@@ -34,21 +34,31 @@ import { cents } from "../../lib/money";
 import { readLocal, writeLocal } from "../../lib/storage";
 import { useMediaQuery } from "../../lib/useMediaQuery";
 import { type CategoryInfo, categoryIndex } from "../bookings/model";
+import { useFinancings } from "../financing/api";
 import { PaymentButton } from "../financing/PaymentButton";
 import { OccurrenceButton } from "./OccurrenceButton";
 import { CreateOrderForm } from "./OrderForm";
-import { useOrders, useOverview } from "./api";
+import { useAllOrders, useOrders, useOverview } from "./api";
 import {
+  BUCKET_HINT,
+  BUCKET_LABEL,
+  type Bucket,
   INTERVAL_LABEL,
+  type ListRow,
   STATUS_LABEL,
   type YearMonth,
   dayMonth,
   formatShare,
   isEmptyMonth,
+  listRows,
   monthOf,
   monthParam,
   monthTitle,
+  bucketOf,
+  monthDue,
+  monthlyAmount,
   monthYear,
+  orderTotals,
   overviewAccounts,
   paidFromLabel,
   parseMonthParam,
@@ -71,8 +81,9 @@ type PageState = { status?: string } | null;
 
 /**
  * Standing orders (WP-40, FR-OV-1/2, ADR-0009): the monthly overview of one top-level account (Netto − Kosten −
- * Überträge = Frei verfügbar), the list of all its orders incl. ended ones, and "Dauerauftrag anlegen" in a side panel
- * (sheet below 1200px). Account, month and view live in the URL (`?konto=1&monat=2026-11&ansicht=alle`).
+ * Überträge = Frei verfügbar), the list of all orders of every account incl. ended ones with whether each is due this
+ * month, and "Dauerauftrag anlegen" in a side panel (sheet below 1200px). Account, month and view live in the URL
+ * (`?ansicht=monat&konto=1&monat=2026-11`); "Alle" is the default and ignores account and month.
  */
 export function StandingOrdersPage() {
   const accounts = useAccounts();
@@ -94,10 +105,14 @@ export function StandingOrdersPage() {
     choices.find((choice) => choice.kind === "checking") ??
     choices[0];
   const month = parseMonthParam(params.get("monat")) ?? monthOf(todayIso());
-  const view: View = params.get("ansicht") === "alle" ? "all" : "month";
+  // "Alle" is the default; the month view is `?ansicht=monat`
+  const view: View = params.get("ansicht") === "monat" ? "month" : "all";
 
-  const overview = useOverview(account?.id, month);
-  const orders = useOrders(account?.id);
+  const overview = useOverview(view === "month" ? account?.id : undefined, month);
+  const accountOrders = useOrders(view === "month" ? account?.id : undefined);
+  const allOrders = useAllOrders(view === "all");
+  const financings = useFinancings(view === "all");
+  const orders = view === "all" ? allOrders : accountOrders;
   const index = useMemo(
     () => (categories.data ? categoryIndex(categories.data) : new Map<number, CategoryInfo>()),
     [categories.data],
@@ -111,7 +126,7 @@ export function StandingOrdersPage() {
     }
     if (patch.monat) next.set("monat", monthParam(patch.monat));
     if (patch.ansicht) {
-      if (patch.ansicht === "all") next.set("ansicht", "alle");
+      if (patch.ansicht === "month") next.set("ansicht", "monat");
       else next.delete("ansicht");
     }
     setParams(next, { replace: true });
@@ -149,11 +164,11 @@ export function StandingOrdersPage() {
       context={
         view === "month"
           ? "Plan aus den Daueraufträgen · wird bei jedem Aufruf berechnet"
-          : "Alle Aufträge des Kontos, auch beendete"
+          : "Alle Aufträge aller Konten, auch beendete"
       }
       actions={
         <>
-          {choices.length > 0 && account && (
+          {view === "month" && choices.length > 0 && account && (
             <Field label="Konto" className="app-so-account">
               {(control) => (
                 <Select
@@ -174,8 +189,8 @@ export function StandingOrdersPage() {
             label="Ansicht"
             className="app-so-view"
             options={[
-              { value: "month", label: "Monat" },
               { value: "all", label: "Alle" },
+              { value: "month", label: "Monat" },
             ]}
             value={view}
             onChange={(value) => update({ ansicht: value })}
@@ -205,16 +220,25 @@ export function StandingOrdersPage() {
         Daueraufträge buchen immer auf ein Konto.
       </EmptyState>
     );
-  } else if (orders.isError || (view === "month" && overview.isError)) {
+  } else if (
+    orders.isError ||
+    (view === "month" && overview.isError) ||
+    (view === "all" && financings.isError)
+  ) {
     body = (
       <ErrorState title="Daueraufträge nicht geladen">
-        {errorMessage(orders.error ?? overview.error)}
+        {errorMessage(orders.error ?? overview.error ?? financings.error)}
       </ErrorState>
     );
-  } else if (!orders.data || (view === "month" && !overview.data)) {
+  } else if (
+    !orders.data ||
+    (view === "month" && !overview.data) ||
+    (view === "all" && !financings.data)
+  ) {
     body = <LoadingState />;
   } else if (
     orders.data.length === 0 &&
+    (view === "month" || financings.data?.length === 0) &&
     // financing payments (WP-42) show up in the month even without any standing order
     (view === "all" || !overview.data?.costs.items.some((item) => item.financingId !== undefined))
   ) {
@@ -227,7 +251,9 @@ export function StandingOrdersPage() {
           </Button>
         }
       >
-        Für „{account.name}“ gibt es noch keine wiederkehrenden Einnahmen, Ausgaben oder Überträge.
+        {view === "all"
+          ? "Es gibt noch keine wiederkehrenden Einnahmen, Ausgaben oder Überträge."
+          : `Für „${account.name}“ gibt es noch keine wiederkehrenden Einnahmen, Ausgaben oder Überträge.`}
       </EmptyState>
     );
   } else {
@@ -244,7 +270,11 @@ export function StandingOrdersPage() {
             report={report}
           />
         ) : (
-          <AllOrders orders={orders.data} accountId={account.id} index={index} />
+          <AllOrders
+            rows={listRows(orders.data, financings.data ?? [])}
+            accounts={accounts.data}
+            index={index}
+          />
         )}
       </>
     );
@@ -859,14 +889,231 @@ function PlannedChanges({
 
 // --- all orders ------------------------------------------------------------------------------------------------------
 
+/**
+ * Income, expenses, transfers put aside and what's left, over all running orders and financings, as a monthly average
+ * and per year (see `orderTotals`).
+ */
+function TotalsCard({
+  rows,
+  accounts,
+}: {
+  rows: readonly ListRow[];
+  accounts: readonly Account[];
+}) {
+  const totals = orderTotals(rows, accounts);
+  const yearly = (value: number) => (
+    <dd className="text-small ff-muted">{formatAmount(cents(value), "neutral")} pro Jahr</dd>
+  );
+  return (
+    <section className="ff-card app-so-summary" aria-label="Zusammenfassung">
+      <dl className="app-so-summary__grid">
+        <div>
+          <dt className="text-label ff-muted">Einnahmen Ø / Monat</dt>
+          <dd className="ff-balance">
+            <Amount value={totals.income.monthly} kind="income" />
+          </dd>
+          {yearly(totals.income.yearly)}
+        </div>
+        <div>
+          <dt className="text-label ff-muted">− Ausgaben Ø / Monat</dt>
+          <dd className="ff-balance">
+            <Amount value={totals.expenses.monthly} kind="expense" />
+          </dd>
+          {yearly(totals.expenses.yearly)}
+        </div>
+        <div>
+          <dt className="text-label ff-muted">− Überträge Ø / Monat</dt>
+          <dd className="ff-balance">
+            <span className="ff-amount ff-amount--transfer">
+              {formatAmount(cents(-totals.transfers.monthly), "neutral")}
+            </span>
+          </dd>
+          {yearly(totals.transfers.yearly)}
+        </div>
+        <div className="app-so-summary__result">
+          <dt className="text-label ff-muted">= Übrig Ø / Monat</dt>
+          <dd className="ff-balance">
+            <Amount value={totals.left.monthly} />
+          </dd>
+          {yearly(totals.left.yearly)}
+        </div>
+      </dl>
+      <p className="text-small ff-muted app-hint">
+        Laufende Daueraufträge und Finanzierungsraten aller Konten mit dem aktuellen Betrag;
+        vierteljährliche und jährliche zählen anteilig. Überträge zählen, wenn sie von einem Giro-
+        oder Bargeldkonto auf ein Spar- oder Depotkonto gehen, außer auf das Konto für jährliche
+        Kosten: Diese Kosten stecken schon anteilig in den Ausgaben.
+        {totals.spending.monthly > 0 &&
+          ` Überträge auf Giro- und Bargeldkonten (${formatAmount(totals.spending.monthly, "neutral")} pro Monat) bleiben zum Ausgeben und sind in „Übrig“ enthalten.`}
+      </p>
+      <BucketLegend />
+      <Breakdown rows={rows} accounts={accounts} totals={totals} />
+    </section>
+  );
+}
+
+const BREAKDOWN: readonly { bucket: Bucket; title: string }[] = [
+  { bucket: "income", title: "Einnahmen" },
+  { bucket: "expenses", title: "Ausgaben" },
+  { bucket: "transfers", title: "Überträge, abgezogen (auf Spar- und Depotkonten)" },
+  {
+    bucket: "spending",
+    title: "Überträge zum Ausgeben, nicht abgezogen (auf Giro- und Bargeldkonten)",
+  },
+  { bucket: "reserve", title: "Jährliche Kosten, nicht abgezogen (stecken schon in den Ausgaben)" },
+  { bucket: "fromSavings", title: "Überträge von Spar- und Depotkonten, zählen nicht" },
+];
+
+/** Every running row by bucket with its share per month, so each number of the card can be checked by hand. */
+function Breakdown({
+  rows,
+  accounts,
+  totals,
+}: {
+  rows: readonly ListRow[];
+  accounts: readonly Account[];
+  totals: ReturnType<typeof orderTotals>;
+}) {
+  const money = (value: number) => formatAmount(cents(value), "neutral");
+  return (
+    <details className="app-so-breakdown">
+      <summary className="text-body-strong app-closed__summary">Aufschlüsselung</summary>
+      {BREAKDOWN.map(({ bucket, title }) => {
+        const items = rows.filter((row) => bucketOf(row, accounts) === bucket);
+        if (items.length === 0) return null;
+        const label = `${title}: ${money(totals[bucket].monthly)} pro Monat`;
+        return (
+          <div key={bucket} className="app-so-breakdown__group">
+            <h3 className="text-label ff-muted">
+              {title} · Ø {money(totals[bucket].monthly)} / Monat
+            </h3>
+            <ul aria-label={label} className="app-so-breakdown__list">
+              {items.map((row) => (
+                <li key={rowKey(row)}>
+                  <span>
+                    <Link to={rowLink(row)}>{row.name}</Link>
+                    <span className="text-small ff-muted">
+                      {" "}
+                      · {row.account.name}
+                      {row.toAccount && ` → ${row.toAccount.name}`} · {perYear(row.interval)} ×{" "}
+                      {money(row.currentAmount)} im Jahr
+                    </span>
+                  </span>
+                  <span className="ff-amount">Ø {money(monthlyAmount(row))}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+      <p className="text-small app-hint">
+        Übrig: {money(totals.income.monthly)} − {money(totals.expenses.monthly)} −{" "}
+        {money(totals.transfers.monthly)} = {money(totals.left.monthly)}
+      </p>
+    </details>
+  );
+}
+
+/** The "Zählt als" tag; hovering it shows what it means. */
+function BucketTag({ bucket }: { bucket: Bucket }) {
+  return (
+    <span className="ff-tag app-so-bucket" title={BUCKET_HINT[bucket]}>
+      {BUCKET_LABEL[bucket]}
+    </span>
+  );
+}
+
+/** Every "Zählt als" tag with its meaning (the tooltip doesn't work on a phone). */
+function BucketLegend() {
+  return (
+    <details className="app-so-breakdown">
+      <summary className="text-body-strong app-closed__summary">Legende</summary>
+      <dl className="app-so-legend">
+        {(Object.keys(BUCKET_LABEL) as Bucket[]).map((bucket) => (
+          <div key={bucket}>
+            <dt>
+              <BucketTag bucket={bucket} />
+            </dt>
+            <dd className="text-small">{BUCKET_HINT[bucket]}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
+/** "zählt als Ausgabe (Ø 4,50 € / Monat)" for the phone rows. */
+function bucketText(row: ListRow, accounts: readonly Account[]): string | undefined {
+  const bucket = bucketOf(row, accounts);
+  if (!bucket) return undefined;
+  const share =
+    row.interval === "monthly" ? "" : ` (Ø ${formatAmount(monthlyAmount(row), "neutral")} / Monat)`;
+  return `zählt als ${BUCKET_LABEL[bucket]}${share}`;
+}
+
+/** What the row counts as in the totals, with its monthly share when it isn't monthly anyway. */
+function BucketCell({ row, accounts }: { row: ListRow; accounts: readonly Account[] }) {
+  const bucket = bucketOf(row, accounts);
+  if (!bucket) return null;
+  return (
+    <>
+      <BucketTag bucket={bucket} />
+      {row.interval !== "monthly" && (
+        <div className="text-small ff-muted">
+          Ø {formatAmount(monthlyAmount(row), "neutral")} / Monat
+        </div>
+      )}
+    </>
+  );
+}
+
+/** "fällig 03.12." or "nein, nächste 10.03.2027" for this month (computed from the schedule, see `monthDue`). */
+function dueText(order: ListRow): string {
+  const { due, next } = monthDue(order, monthOf(todayIso()));
+  if (due) return `fällig ${dayMonth(due)}`;
+  return next ? `nein, nächste ${formatDate(next)}` : "nein";
+}
+
+function DueCell({ order }: { order: ListRow }) {
+  const text = dueText(order);
+  return (
+    <span className={text.startsWith("fällig") ? "text-body-strong" : "ff-muted"}>{text}</span>
+  );
+}
+
+/** Link to the order, or to the financing with a "Finanzierung" tag. */
+function RowName({ row, muted }: { row: ListRow; muted?: boolean }) {
+  if (row.financingId === undefined) return <OrderName id={row.id} name={row.name} muted={muted} />;
+  return (
+    <>
+      <Link
+        to={`${ROUTES.financings}/${row.financingId}`}
+        className={`text-body-strong app-so-order-link${muted ? " ff-muted" : ""}`}
+      >
+        {row.name}
+      </Link>{" "}
+      <span className="ff-tag app-origin-tag">
+        <Icon name="financing" />
+        Finanzierung
+      </span>
+    </>
+  );
+}
+
+const rowKey = (row: ListRow) => (row.financingId !== undefined ? `f${row.id}` : `o${row.id}`);
+const rowLink = (row: ListRow) =>
+  row.financingId !== undefined
+    ? `${ROUTES.financings}/${row.financingId}`
+    : `${ROUTES.standingOrders}/${row.id}`;
+
 function OrderTable({
   orders,
-  accountId,
+  accounts,
   index,
   ended,
 }: {
-  orders: readonly StandingOrderSummary[];
-  accountId: number;
+  orders: readonly ListRow[];
+  accounts: readonly Account[];
   index: ReadonlyMap<number, CategoryInfo>;
   ended?: boolean;
 }) {
@@ -877,19 +1124,21 @@ function OrderTable({
           <tr>
             <th>Bezeichnung</th>
             <th>Art</th>
+            <th>Konto</th>
             <th>Kategorie / Ziel</th>
             <th>Intervall</th>
-            <th>Seit</th>
+            <th>{ended ? "Seit" : "Diesen Monat"}</th>
             <th>Ende</th>
             <th className="num">{ended ? "Letzter Betrag" : "Betrag aktuell"}</th>
+            {!ended && <th>Zählt als</th>}
           </tr>
         </thead>
         <tbody>
           {orders.map((order) => (
-            <tr key={order.id} className={ended ? "app-so-ended" : undefined}>
+            <tr key={rowKey(order)} className={ended ? "app-so-ended" : undefined}>
               <td>
                 <div className="app-so-name">
-                  <OrderName id={order.id} name={order.name} muted={ended} />
+                  <RowName row={order} muted={ended} />
                   {order.bookingError && (
                     <div className="app-so-row-error">
                       <span className="ff-tag app-so-error-tag">Fehler</span>
@@ -901,22 +1150,27 @@ function OrderTable({
               <td>
                 <KindBadge kind={order.kind} />
               </td>
+              <td>{order.account.name}</td>
               <td>
                 <CategoryOrTarget
                   category={order.category}
                   toAccount={order.toAccount}
-                  from={order.toAccount?.id === accountId ? order.account : undefined}
                   index={index}
                 />
               </td>
               <td>{scheduleText(order.interval, order.anchorDate)}</td>
-              <td>{monthYear(order.anchorDate)}</td>
+              <td>{ended ? monthYear(order.anchorDate) : <DueCell order={order} />}</td>
               <td className={order.endDate ? undefined : "ff-muted"}>
                 {order.endDate ? formatDate(order.endDate) : "unbefristet"}
               </td>
               <td className="num">
                 <Amount value={cents(order.currentAmount)} kind={order.kind} />
               </td>
+              {!ended && (
+                <td>
+                  <BucketCell row={order} accounts={accounts} />
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
@@ -927,37 +1181,38 @@ function OrderTable({
 
 function OrderRows({
   orders,
-  accountId,
+  accounts,
+  ended,
 }: {
-  orders: readonly StandingOrderSummary[];
-  accountId: number;
+  orders: readonly ListRow[];
+  accounts: readonly Account[];
+  ended?: boolean;
 }) {
   return (
     <ul className="ff-rows app-only-narrow app-rows">
       {orders.map((order) => {
-        const target =
-          order.toAccount?.id === accountId
-            ? `← ${order.account.name}`
-            : order.toAccount
-              ? `→ ${order.toAccount.name}`
-              : order.category?.subcategory
-                ? `${order.category.main} › ${order.category.subcategory}`
-                : order.category?.main;
+        const target = order.toAccount
+          ? `${order.account.name} → ${order.toAccount.name}`
+          : order.category?.subcategory
+            ? `${order.account.name} · ${order.category.main} › ${order.category.subcategory}`
+            : [order.account.name, order.category?.main].filter(Boolean).join(" · ");
         const meta = [
           scheduleText(order.interval, order.anchorDate),
           target,
+          !ended && dueText(order),
+          bucketText(order, accounts),
           order.endDate ? `bis ${formatDate(order.endDate)}` : "unbefristet",
           order.bookingError && "Fehler beim Buchen",
         ]
           .filter(Boolean)
           .join(" · ");
         return (
-          <li key={order.id}>
-            <Link
-              to={`${ROUTES.standingOrders}/${order.id}`}
-              className="ff-row app-row-tap app-so-link-row"
-            >
-              <span className="ff-row__main">{order.name}</span>
+          <li key={rowKey(order)}>
+            <Link to={rowLink(order)} className="ff-row app-row-tap app-so-link-row">
+              <span className="ff-row__main">
+                {order.name}
+                {order.financingId !== undefined && " · Finanzierung"}
+              </span>
               <Amount value={cents(order.currentAmount)} kind={order.kind} />
               <span className={`ff-row__meta${order.bookingError ? " app-so-danger" : ""}`}>
                 {meta}
@@ -971,33 +1226,34 @@ function OrderRows({
 }
 
 function AllOrders({
-  orders,
-  accountId,
+  rows,
+  accounts,
   index,
 }: {
-  orders: readonly StandingOrderSummary[];
-  accountId: number;
+  rows: readonly ListRow[];
+  accounts: readonly Account[];
   index: ReadonlyMap<number, CategoryInfo>;
 }) {
-  const { active, ended } = splitOrders(orders);
+  const { active, ended } = splitOrders(rows);
   return (
     <>
+      {active.length > 0 && <TotalsCard rows={rows} accounts={accounts} />}
       {active.length === 0 ? (
         <EmptyState title="Keine laufenden Daueraufträge.">
           Die beendeten stehen darunter.
         </EmptyState>
       ) : (
         <>
-          <OrderTable orders={active} accountId={accountId} index={index} />
-          <OrderRows orders={active} accountId={accountId} />
+          <OrderTable orders={active} accounts={accounts} index={index} />
+          <OrderRows orders={active} accounts={accounts} />
         </>
       )}
       {ended.length > 0 && (
         <details className="ff-card app-closed">
           <summary className="text-heading app-closed__summary">Beendet ({ended.length})</summary>
           <div className="app-so-ended-list">
-            <OrderTable orders={ended} accountId={accountId} index={index} ended />
-            <OrderRows orders={ended} accountId={accountId} />
+            <OrderTable orders={ended} accounts={accounts} index={index} ended />
+            <OrderRows orders={ended} accounts={accounts} ended />
           </div>
         </details>
       )}

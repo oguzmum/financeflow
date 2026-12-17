@@ -76,7 +76,9 @@ class FinancingsApiIT extends ApiTestSupport {
                 .andExpect(jsonPath("$[0].kind").value("installment"))
                 .andExpect(jsonPath("$[35].last").value(true))
                 .andExpect(jsonPath("$[35].remaining").value(0));
-        get("/api/financings").andExpect(jsonPath("$[*].name").value(contains("Auto")));
+        get("/api/financings")
+                .andExpect(jsonPath("$[*].name").value(contains("Auto")))
+                .andExpect(jsonPath("$[0].firstDueDate").value("2026-12-01"));
         assertThat(dsl.fetchCount(BOOKING)).isZero();
     }
 
