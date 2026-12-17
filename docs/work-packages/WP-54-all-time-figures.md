@@ -4,7 +4,7 @@
 | -------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | **Owner**      | `claude`                                                                                                                 |
 | **Phase**      | 7 · Build: frontend, CRUD, deploy                                                                                        |
-| **Status**     | in progress                                                                                                              |
+| **Status**     | done                                                                                                                     |
 | **Depends on** | [WP-25](WP-25-reporting-queries.md), [WP-31](WP-31-frontend-income-expenses.md), [WP-44](WP-44-statistics.md)            |
 
 ## Goal
@@ -42,7 +42,7 @@ data until today) or **a range of whole years** (from–to). Plan and decisions:
       today; drill-down sums = shown values; shares sum = total
 - [x] Performance: the period endpoints on the WP-25 benchmark dataset (150k bookings, 16 years) below QA-9
 - [x] Verified: backend and frontend tests, `npm run check`, `npm run build`, end to end against a throwaway database
-- [ ] Checked by me in the browser
+- [x] Checked by me in the browser
 
 ## Decisions
 

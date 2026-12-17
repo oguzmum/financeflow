@@ -4,7 +4,7 @@
 | -------------- | ------------------------------------------------------------------------------------------------- |
 | **Owner**      | `claude`                                                                                          |
 | **Phase**      | 7 · Build: frontend, CRUD, deploy                                                                 |
-| **Status**     | in progress                                                                                              |
+| **Status**     | done                                                                                                     |
 | **Depends on** | [WP-39](WP-39-standing-orders.md), [WP-40](WP-40-frontend-standing-orders.md)                     |
 
 ## Problem
@@ -70,7 +70,7 @@ reserve account – "expense orders paid from the target" can't find them.
       checkbox in the account form, no card/tag for an unmarked target
 - [x] Real data: mark Jährliche Kosten; the Girokonto overview shows the card for Jährliche Kosten (Automobilclub 60,00 + Kfz Steuer
       120,00 + Haftpflicht 84,00 = 264,00 €/year → **22,00 €/month** recommended vs. 30,00 € actual) and none for Zweitkonto
-- [ ] Checked by me in the browser
+- [x] Checked by me in the browser
 
 ## Decisions
 

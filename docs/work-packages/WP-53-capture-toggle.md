@@ -4,7 +4,7 @@
 | -------------- | ------------------------------------------------------------------------------------- |
 | **Owner**      | `claude`                                                                              |
 | **Phase**      | 7 · Build: frontend, CRUD, deploy                                                     |
-| **Status**     | in progress                                                                           |
+| **Status**     | done                                                                                  |
 | **Depends on** | [WP-37](WP-37-frontend-capture.md), [WP-39](WP-39-standing-orders.md), [WP-42](WP-42-financing.md) |
 
 ## Goal
@@ -21,7 +21,7 @@ switched on again. Plan and decisions: [PLAN-2026-12](PLAN-2026-12-mac-mini-and-
 - [x] Switching on books from that day only, never the months Money Manager delivered meanwhile
 - [x] On: everything behaves as before (existing tests run with the toggle on)
 - [x] Requirements (FR-TX-1…3, QA-11), ADR-0009 and ADR-0010 note the toggle; `openapi.yaml`
-- [ ] Checked by me in the browser
+- [x] Checked by me in the browser
 
 ## Decisions
 
