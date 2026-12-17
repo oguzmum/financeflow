@@ -5,6 +5,7 @@ export { CategoryChip, KIND_LABEL, KindBadge, Tag } from "./Badges";
 export { Button, ButtonLink } from "./Button";
 export { Card, Legend, Meter } from "./Card";
 export { AmountInput, Field, Input, Select } from "./Field";
+export { type HoverPoint, type HoverRow, HoverChart } from "./HoverChart";
 export { Icon, type IconName } from "./Icon";
 export { EmptyState, ErrorState, LoadingState, PageHeader } from "./Page";
 export { Segmented } from "./Segmented";

@@ -134,6 +134,20 @@ select.ff-input { appearance: none; padding-right: 32px; background-image: linea
 .ff-chart .area-balance { fill: var(--accent-soft); }
 .ff-chart .dot-end { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
 .ff-chart .value { fill: var(--ink); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ff-chart-hover { position: relative; }
+.ff-chart-hover > .ff-chart { touch-action: pan-y; }
+.ff-chart-hover__marks { pointer-events: none; }
+.ff-chart .ff-chart-hover__guide { stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 3 3; }
+.ff-chart .ff-chart-hover__dot { fill: var(--surface); stroke: var(--accent); stroke-width: 2.5; }
+.ff-chart-tip { position: absolute; z-index: 5; pointer-events: none; transform: translateX(12px); min-width: 150px; max-width: 260px; padding: 8px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-overlay); font-size: 12px; color: var(--ink); white-space: nowrap; }
+.ff-chart-tip--left { transform: translateX(calc(-100% - 12px)); }
+.ff-chart-tip__title { font-weight: 600; margin-bottom: 4px; }
+.ff-chart-tip__row { display: flex; justify-content: space-between; gap: var(--space-3); line-height: 1.6; }
+.ff-chart-tip__row--muted { color: var(--ink-muted); }
+.ff-chart-tip__label { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-muted); }
+.ff-chart-tip__label i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; flex: none; }
+.ff-chart-tip__label i.ff-chart-tip__swatch--dashed { height: 0; border-radius: 0; border-top: 2px dashed; }
+.ff-chart-tip__value { font-variant-numeric: tabular-nums; font-weight: 600; }
 .ff-legend { display: flex; flex-wrap: wrap; gap: var(--space-3); font-size: 12px; color: var(--ink-muted); }
 .ff-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .ff-legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }

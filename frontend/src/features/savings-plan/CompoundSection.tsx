@@ -1,6 +1,16 @@
 import { useState } from "react";
 import type { CompoundInterest, CompoundResult } from "../../api/types";
-import { Amount, AmountInput, Button, Field, Icon, Input, Legend } from "../../components";
+import {
+  Amount,
+  AmountInput,
+  Button,
+  Field,
+  HoverChart,
+  type HoverPoint,
+  Icon,
+  Input,
+  Legend,
+} from "../../components";
 import { formatAmount } from "../../lib/format";
 import { type Cents, cents, parseAmountInput } from "../../lib/money";
 import { axisTicks } from "../reports/model";
@@ -236,6 +246,32 @@ export function CompoundChart({ data }: { data: CompoundInterest }) {
   const summary = data.results
     .map((r) => `${formatRate(cents(r.rate))}: ${formatAmount(cents(r.yearly.at(-1)!.endValue))}`)
     .join(", ");
+  const thisYear = new Date().getFullYear();
+  const hover: HoverPoint[] = (first?.yearly ?? []).map((point, index) => ({
+    x: x(point.years),
+    title: point.years === 0 ? "Heute" : `Nach ${point.years} Jahren (${thisYear + point.years})`,
+    rows: [
+      ...data.results.map((result, i) => ({
+        label: `${formatRate(cents(result.rate))} / Monat`,
+        value: formatAmount(cents(result.yearly[index]?.endValue ?? 0)),
+        color: rateColor(i),
+      })),
+      {
+        label: `${formatRate(cents(first!.rate))}: eingezahlt`,
+        value: formatAmount(cents(point.paidIn)),
+        muted: true,
+      },
+      {
+        label: `${formatRate(cents(first!.rate))}: Ertrag`,
+        value: formatAmount(cents(point.endValue - point.paidIn), "neutral", true),
+        muted: true,
+      },
+    ],
+    dots: data.results.map((result, i) => ({
+      y: y(result.yearly[index]?.endValue ?? 0),
+      color: rateColor(i),
+    })),
+  }));
 
   return (
     <div className="app-sp-chart">
@@ -259,11 +295,13 @@ export function CompoundChart({ data }: { data: CompoundInterest }) {
             : []),
         ]}
       />
-      <svg
-        className="ff-chart"
-        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-        role="img"
-        aria-label={`Wert nach ${lastYear} Jahren: ${summary}`}
+      <HoverChart
+        width={WIDTH}
+        height={HEIGHT}
+        top={TOP}
+        bottom={BOTTOM}
+        label={`Wert nach ${lastYear} Jahren: ${summary}`}
+        points={hover}
       >
         {ticks.map((tick) => (
           <g key={tick}>
@@ -302,12 +340,10 @@ export function CompoundChart({ data }: { data: CompoundInterest }) {
               strokeLinejoin="round"
               strokeDasharray={i === 2 ? "6 4" : undefined}
               points={line(result.yearly.map((p) => ({ years: p.years, v: p.endValue })))}
-            >
-              <title>{`${formatRate(cents(result.rate))} / Monat`}</title>
-            </polyline>
+            />
           ))
           .reverse()}
-      </svg>
+      </HoverChart>
     </div>
   );
 }

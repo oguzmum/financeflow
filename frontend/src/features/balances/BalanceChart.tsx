@@ -1,6 +1,7 @@
-import { formatAmount, monthShort } from "../../lib/format";
+import { HoverChart, type HoverPoint, type HoverRow } from "../../components";
+import { formatAmount, monthName, monthShort } from "../../lib/format";
 import { cents } from "../../lib/money";
-import { balanceTicks, monthLabel } from "../projection/model";
+import { balanceTicks } from "../projection/model";
 import { formatAxis } from "../reports/model";
 import { polyline } from "../statistics/model";
 import type { BalanceHistory } from "./model";
@@ -38,9 +39,10 @@ export function BalanceChart({ history, label }: { history: BalanceHistory; labe
   const openingYear = Number((history.openingDate ?? "").slice(0, 4));
   const openingMonth = Number((history.openingDate ?? "").slice(5, 7));
 
+  const liquid = [history.openingLiquid ?? 0, ...months.map((m) => m.liquid ?? 0)];
+
   let areas = null;
   if (stacked) {
-    const liquid = [history.openingLiquid ?? 0, ...months.map((m) => m.liquid ?? 0)];
     const top = liquid.map((value, index) => `${x(index).toFixed(1)},${y(value).toFixed(1)}`);
     const totals = values.map((value, index) => `${x(index).toFixed(1)},${y(value).toFixed(1)}`);
     const zero = y(0).toFixed(1);
@@ -69,8 +71,54 @@ export function BalanceChart({ history, label }: { history: BalanceHistory; labe
     return m.month === 1 ? `${monthShort(1)} ${String(m.year).slice(2)}` : monthShort(m.month);
   };
 
+  const amount = (value: number) => formatAmount(cents(value));
+  const hover: HoverPoint[] = values.map((value, index) => {
+    const m = index === 0 ? undefined : months[index - 1]!;
+    const title = m
+      ? `${monthName(m.month)} ${m.year}${m.current ? " (heute)" : ""}`
+      : `Ende ${monthName(openingMonth)} ${openingYear}`;
+    const rows: HoverRow[] = [];
+    if (stacked) {
+      rows.push(
+        { label: market ? "Gesamt (Marktwert)" : "Gesamt", value: amount(value) },
+        { label: "Liquide", value: amount(liquid[index]!), color: "var(--accent)" },
+        { label: "Depots", value: amount(value - liquid[index]!), color: "var(--transfer)" },
+      );
+      if (market) rows.push({ label: "Gebucht", value: amount(ends[index]!), muted: true });
+    } else if (market) {
+      rows.push(
+        { label: "Marktwert", value: amount(value), color: "var(--accent)" },
+        { label: "Gebucht", value: amount(ends[index]!), color: "var(--ink-muted)", dashed: true },
+      );
+    } else {
+      rows.push({ label: "Kontostand", value: amount(value), color: "var(--accent)" });
+    }
+    if (m) {
+      rows.push(
+        { label: "Eingänge", value: formatAmount(cents(m.inflows), "neutral", true), muted: true },
+        { label: "Ausgänge", value: formatAmount(cents(m.outflows)), muted: true },
+        {
+          label: "ggü. Vormonat",
+          value: formatAmount(cents(m.change), "neutral", true),
+          muted: true,
+        },
+      );
+    }
+    const dots = [{ y: y(value) }];
+    if (market) dots.push({ y: y(ends[index]!) });
+    if (stacked) dots.push({ y: y(liquid[index]!) });
+    return { x: x(index), title, rows, dots };
+  });
+
   return (
-    <svg className="ff-chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={label}>
+    <HoverChart
+      width={WIDTH}
+      height={HEIGHT}
+      top={TOP}
+      bottom={BOTTOM}
+      label={label}
+      points={hover}
+    >
       {lo < 0 && (
         <rect
           className="app-prj-negative-zone"
@@ -102,11 +150,7 @@ export function BalanceChart({ history, label }: { history: BalanceHistory; labe
       {!stacked &&
         months.length <= 60 &&
         values.map((value, index) => (
-          <circle key={index} className="app-line-end" cx={x(index)} cy={y(value)} r={3}>
-            <title>
-              {`${index === 0 ? "Vorher" : monthLabel(months[index - 1]!)}: ${formatAmount(cents(value))}`}
-            </title>
-          </circle>
+          <circle key={index} className="app-line-end" cx={x(index)} cy={y(value)} r={3} />
         ))}
       {months.map(
         (m, index) =>
@@ -118,9 +162,7 @@ export function BalanceChart({ history, label }: { history: BalanceHistory; labe
               cx={x(index + 1)}
               cy={y(m.endBalance)}
               r={4.5}
-            >
-              <title>{`${monthLabel(m)}: ${formatAmount(cents(m.endBalance))}`}</title>
-            </circle>
+            />
           ),
       )}
       {ends.map(
@@ -138,6 +180,6 @@ export function BalanceChart({ history, label }: { history: BalanceHistory; labe
             </text>
           ),
       )}
-    </svg>
+    </HoverChart>
   );
 }
