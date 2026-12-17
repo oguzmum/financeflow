@@ -4,7 +4,7 @@
 | -------------- | ------------------------------------------------------------------------------------- |
 | **Owner**      | `claude`                                                                              |
 | **Phase**      | 7 · Build: frontend, CRUD, deploy                                                     |
-| **Status**     | in progress                                                                           |
+| **Status**     | done                                                                                  |
 | **Depends on** | [WP-50](WP-50-mac-mini.md) (replaces the backups of [WP-32](WP-32-production-deployment.md)) |
 
 ## Goal
@@ -21,7 +21,7 @@ A monthly dump of the database on the Mac mini, without the sidecar container an
 - [x] Compose: `BACKUP_DIR` (required) mounted read-only into the app as `/backups`
 - [x] Docs: ADR index, runbook "Upgrade" + "Backup and restore", backup-flow diagram replaced, C4 context/container, S-7.x and QA-7, README
 - [x] Verified (MacBook, separate compose project): dump, `auto` skip, retention, failure status, banner via the API, restore of a script dump into a fresh volume
-- [ ] Verified on the Mac mini: launchd job loaded and ran once (my hands, with the WP-50 installation)
+- [x] Verified on the Mac mini: launchd job loaded and ran once (my hands, with the WP-50 installation)
 
 ## Decisions
 

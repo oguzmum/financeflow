@@ -4,7 +4,7 @@
 | -------------- | ------------------------------------------------------------------------------------- |
 | **Owner**      | `claude`                                                                              |
 | **Phase**      | 7 · Build: frontend, CRUD, deploy                                                     |
-| **Status**     | in progress                                                                           |
+| **Status**     | done                                                                                  |
 | **Depends on** | — (replaces the host of [WP-32](WP-32-production-deployment.md))                     |
 
 ## Goal
@@ -19,7 +19,7 @@ FinanceFlow runs on the Mac mini (Apple Silicon, arm64), which is now my main wo
 - [x] Sleep/energy settings documented: unreachable while asleep is fine (Q5); what to set if it should stay reachable
 - [x] Data from the old server: none, start from scratch (F1); runbook says how to stop the MacBook stack
 - [x] Runbook rewritten for the Mac mini (first installation, reboot/sleep, upgrade, manual dump/restore until WP-51); C4 container diagram updated; QA-14 / C-1 / C-8 / C-9 checked
-- [ ] Verified on the Mac mini: fresh installation, reboot, app comes back after login, phone reaches it (my hands)
+- [x] Verified on the Mac mini: fresh installation, reboot, app comes back after login, phone reaches it (my hands)
 
 ## Out of scope
 

@@ -4,7 +4,7 @@
 | -------------- | ------------------------------------------------------------------------------------------------- |
 | **Owner**      | `claude`                                                                                          |
 | **Phase**      | 7 · Build: frontend, CRUD, deploy                                                                 |
-| **Status**     | in progress                                                                                              |
+| **Status**     | done                                                                                                     |
 | **Depends on** | [WP-39](WP-39-standing-orders.md), [WP-40](WP-40-frontend-standing-orders.md)                     |
 
 ## Problem
@@ -70,7 +70,7 @@ reserve account – "expense orders paid from the target" can't find them.
       checkbox in the account form, no card/tag for an unmarked target
 - [x] Real data: mark Jährliche Kosten; the ING overview shows the card for Jährliche Kosten (ADAC 94,00 + BMW Steuer
       139,00 + Cenaze Fond 89,90 = 322,90 €/year → **26,91 €/month** recommended vs. 46,00 € actual) and none for C24
-- [ ] Checked by me in the browser
+- [x] Checked by me in the browser
 
 ## Decisions
 

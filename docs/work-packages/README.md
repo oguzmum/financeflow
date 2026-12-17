@@ -82,12 +82,12 @@ Plan and decisions: [PLAN-2026-12](PLAN-2026-12-mac-mini-and-monthly-import.md).
 
 | WP                                  | Title                           | Owner | Phase | Depends on          | Status |
 | ----------------------------------- | ------------------------------- | ----- | ----- | ------------------- | ------ |
-| [WP-50](WP-50-mac-mini.md) | Run on the Mac mini | `claude` | 7 | — | in progress |
-| [WP-51](WP-51-mac-mini-backups.md) | Simple backups on the Mac mini | `claude` | 7 | WP-50 | in progress |
+| [WP-50](WP-50-mac-mini.md) | Run on the Mac mini | `claude` | 7 | — | done |
+| [WP-51](WP-51-mac-mini-backups.md) | Simple backups on the Mac mini | `claude` | 7 | WP-50 | done |
 | [WP-52](WP-52-recurring-import.md) | Recurring Money Manager import (monthly) | `claude` | 7 | WP-24, WP-30 | done |
-| [WP-53](WP-53-capture-toggle.md) | Capture behind a feature toggle | `claude` | 7 | WP-37, WP-39, WP-42 | in progress |
-| [WP-54](WP-54-all-time-figures.md) | All-time figures in overview, matrix and statistics | `claude` | 7 | WP-25, WP-31, WP-44 | in progress |
-| [WP-55](WP-55-annual-costs-recommendation.md) | Bug: transfer recommendation on the wrong account | `claude` | 7 | WP-39, WP-40 | todo |
+| [WP-53](WP-53-capture-toggle.md) | Capture behind a feature toggle | `claude` | 7 | WP-37, WP-39, WP-42 | done |
+| [WP-54](WP-54-all-time-figures.md) | All-time figures in overview, matrix and statistics | `claude` | 7 | WP-25, WP-31, WP-44 | done |
+| [WP-55](WP-55-annual-costs-recommendation.md) | Bug: transfer recommendation on the wrong account | `claude` | 7 | WP-39, WP-40 | done |
 
 ## Backlog after the MVP (to be broken into packages later)
 
