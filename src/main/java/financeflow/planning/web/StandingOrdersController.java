@@ -116,7 +116,12 @@ class StandingOrdersController implements StandingOrdersApi {
     @Override
     public generated.financeflow.api.model.StandingOrder updateStandingOrder(
             Long standingOrderId, StandingOrderUpdate body) {
-        orders.updateDetails(standingOrderId, body.getEndDate(), body.getNote());
+        orders.updateDetails(
+                standingOrderId,
+                body.getName(),
+                body.getEndDate(),
+                body.getNote(),
+                body.getAmount() == null ? null : Money.ofCents(body.getAmount()));
         return detail(standingOrderId);
     }
 

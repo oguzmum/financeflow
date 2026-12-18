@@ -28,11 +28,9 @@ public record NewStandingOrder(
     public static final int NOTE_MAX = 200;
 
     public NewStandingOrder {
-        name = name == null ? null : name.strip();
+        name = StandingOrder.checkName(name);
         note = StandingOrder.normalizeNote(note);
 
-        require(name != null && !name.isEmpty(), "Der Name fehlt.");
-        require(name.length() <= NAME_MAX, "Der Name ist länger als " + NAME_MAX + " Zeichen.");
         require(kind != null, "Die Art fehlt.");
         require(
                 (kind == StandingOrderKind.TRANSFER) == (toAccountId != null),

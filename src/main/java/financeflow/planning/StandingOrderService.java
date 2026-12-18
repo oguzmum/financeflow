@@ -15,10 +15,12 @@ import financeflow.planning.domain.MonthlyOverview;
 import financeflow.planning.domain.NewStandingOrder;
 import financeflow.planning.domain.Occurrence;
 import financeflow.planning.domain.OccurrenceStatus;
+import financeflow.planning.domain.Schedule;
 import financeflow.planning.domain.StandingOrder;
 import financeflow.planning.domain.StandingOrderRepository;
 import financeflow.planning.domain.StandingOrderRuleViolation;
 import financeflow.planning.domain.StoredOccurrence;
+import financeflow.shared.Money;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
@@ -36,7 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Use cases for standing orders (WP-39, ADR-0009): create, edit, end, delete, amount versions, skip and undo, the
+ * Use cases for standing orders (WP-39, ADR-0009): create, edit (name, end date, note, amount), end, delete, amount versions, skip and undo, the
  * monthly overview, occurrences for a date range (the base of the projection) and the origin lookup for bookings.
  */
 @Service
@@ -115,14 +117,31 @@ public class StandingOrderService {
     }
 
     /**
-     * Replaces the editable fields (ADR-0009 §1: everything else means end and create a new one). Bookings already
-     * created stay as they are.
+     * Replaces the editable fields (ADR-0009 §1 amendment: name, end date, note, amount; everything else means end and
+     * create a new one). Bookings already created stay as they are.
+     *
+     * @param name {@code null} keeps the name
+     * @param amount {@code null} keeps the amount; otherwise the amount from the next due date after today on (an
+     *     amount version on that date, replacing one there). No change if it is the amount already valid then.
      */
     @Transactional
-    public void updateDetails(long id, LocalDate endDate, String note) {
+    public void updateDetails(long id, String name, LocalDate endDate, String note, Money amount) {
         StandingOrder order = load(id);
+        String newName = name == null ? order.name() : StandingOrder.checkName(name);
         StandingOrder.checkDetails(order.anchorDate(), endDate, note);
-        repository.updateDetails(id, endDate, StandingOrder.normalizeNote(note));
+        Optional<AmountVersion> version = Optional.empty();
+        if (amount != null) {
+            LocalDate next = new Schedule(order.anchorDate(), order.interval(), endDate)
+                    .nextAfter(clock.today())
+                    .orElseThrow(() -> new StandingOrderRuleViolation(
+                            STANDING_ORDER_INVALID,
+                            "„" + order.name() + "“ hat keine weitere Ausführung mehr. Ein neuer Betrag gälte nie."));
+            if (!order.amountOn(next).equals(amount)) {
+                version = Optional.of(new AmountVersion(next, amount));
+            }
+        }
+        repository.updateDetails(id, newName, endDate, StandingOrder.normalizeNote(note));
+        version.ifPresent(v -> repository.upsertAmount(id, v, null));
     }
 
     /** Ends the order on {@code endDate} (inclusive). Bookings already created stay. */
@@ -135,7 +154,7 @@ public class StandingOrderService {
                     "„" + order.name() + "“ beginnt erst am " + GERMAN_DATE.format(order.anchorDate())
                             + ". Ein Dauerauftrag, der noch nicht begonnen hat, lässt sich löschen statt beenden.");
         }
-        repository.updateDetails(id, endDate, order.note());
+        repository.updateDetails(id, order.name(), endDate, order.note());
     }
 
     /** Deletes an order whose bookings don't exist (any more). Otherwise it has history: end it instead. */

@@ -95,8 +95,9 @@ class JooqStandingOrderRepository implements StandingOrderRepository {
     }
 
     @Override
-    public void updateDetails(long id, LocalDate endDate, String note) {
+    public void updateDetails(long id, String name, LocalDate endDate, String note) {
         dsl.update(STANDING_ORDER)
+                .set(STANDING_ORDER.NAME, name)
                 .set(STANDING_ORDER.END_DATE, endDate)
                 .set(STANDING_ORDER.NOTE, note)
                 .where(STANDING_ORDER.ID.eq(id))

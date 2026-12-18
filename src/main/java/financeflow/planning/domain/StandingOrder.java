@@ -12,7 +12,7 @@ import java.util.Optional;
 
 /**
  * A stored standing order (ADR-0009 §1): a template that produces ordinary bookings. Only the amount is versioned
- * ({@link #amounts()}); everything else is fixed for the order's life, except end date and note.
+ * ({@link #amounts()}); everything else is fixed for the order's life, except name, end date and note.
  *
  * @param toAccountId transfers only
  * @param categoryId income and expenses only
@@ -115,7 +115,17 @@ public record StandingOrder(
         };
     }
 
-    /** Checks a new end date and note (the only fields that can change besides the amount). */
+    /** Checks a name (required, at most {@link NewStandingOrder#NAME_MAX} chars) and returns it stripped. */
+    public static String checkName(String name) {
+        String stripped = name == null ? null : name.strip();
+        require(stripped != null && !stripped.isEmpty(), "Der Name fehlt.");
+        require(
+                stripped.length() <= NewStandingOrder.NAME_MAX,
+                "Der Name ist länger als " + NewStandingOrder.NAME_MAX + " Zeichen.");
+        return stripped;
+    }
+
+    /** Checks a new end date and note. */
     public static void checkDetails(LocalDate anchorDate, LocalDate endDate, String note) {
         checkEndDate(anchorDate, endDate);
         String normalized = normalizeNote(note);

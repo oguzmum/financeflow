@@ -32,7 +32,7 @@ public interface StandingOrderRepository {
     /** Orders that book on the account, as source or as transfer target. */
     List<StandingOrder> findByAccount(long accountId);
 
-    void updateDetails(long id, LocalDate endDate, String note);
+    void updateDetails(long id, String name, LocalDate endDate, String note);
 
     /** @param message {@code null} clears it */
     void setBookingError(long id, String message);
