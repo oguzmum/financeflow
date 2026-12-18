@@ -25,13 +25,14 @@ import {
   Tag,
 } from "../../components";
 import { formatDate, todayIso } from "../../lib/format";
-import { cents } from "../../lib/money";
+import { cents, formatCents, parseAmountInput } from "../../lib/money";
 import { newUuid } from "../../lib/uuid";
 import { categoryIndex } from "../bookings/model";
 import { OccurrenceButton } from "./OccurrenceButton";
 import { useOrder } from "./api";
 import {
   INTERVAL_LABEL,
+  NAME_MAX,
   NOTE_MAX,
   STATUS_LABEL,
   scheduleText,
@@ -43,7 +44,7 @@ import { useCaptureEnabled } from "../../app/systemInfo";
 import { PlanningOnlyNotice } from "../../app/CaptureNotice";
 
 /**
- * One standing order (design "Detail"): fixed fields read-only, end date and note editable, amount history with
+ * One standing order (design "Detail"): fixed fields read-only, name, amount, end date and note editable, amount history with
  * "Betragsänderung hinzufügen", the next 3 and last 6 occurrences with Aussetzen / Rückgängig, Beenden and Löschen.
  */
 export function StandingOrderDetailPage() {
@@ -121,7 +122,11 @@ export function StandingOrderDetailPage() {
       )}
       <div className="app-so-detail">
         <div className="app-so-detail__col">
-          <OrderCard key={`${data.endDate}-${data.note}`} order={data} report={report} />
+          <OrderCard
+            key={`${data.name}-${data.endDate}-${data.note}-${data.upcoming[0]?.amount}`}
+            order={data}
+            report={report}
+          />
           <AmountsCard order={data} report={report} />
         </div>
         <OccurrencesCard order={data} report={report} />
@@ -233,15 +238,28 @@ function HeaderActions({ order, report }: { order: StandingOrder; report: Report
   );
 }
 
-/** "Auftrag": fixed fields read-only, end date and note editable (ADR-0009 §1). */
+/** Amount for an input field: `82000` → `"820,00"`. */
+function amountInput(value: number): string {
+  return formatCents(cents(value)).replace(/\s*€$/, "");
+}
+
+type OrderErrors = { name?: string; amount?: string; endDate?: string; note?: string };
+
+/**
+ * "Auftrag": fixed fields read-only; name, amount, end date and note editable (ADR-0009 §1). A changed amount applies
+ * from the next execution on (the server adds an amount version there).
+ */
 function OrderCard({ order, report }: { order: StandingOrder; report: Report }) {
   const capture = useCaptureEnabled();
   const client = useQueryClient();
   const categories = useCategories();
   const index = categories.data ? categoryIndex(categories.data) : new Map();
+  const next = order.upcoming[0];
+  const [name, setName] = useState(order.name);
+  const [amount, setAmount] = useState(next ? amountInput(next.amount) : "");
   const [endDate, setEndDate] = useState(order.endDate ?? "");
   const [note, setNote] = useState(order.note ?? "");
-  const [error, setError] = useState<{ endDate?: string; note?: string }>({});
+  const [error, setError] = useState<OrderErrors>({});
 
   const save = useMutation({
     mutationFn: (body: StandingOrderUpdate) =>
@@ -258,7 +276,10 @@ function OrderCard({ order, report }: { order: StandingOrder; report: Report }) 
     onError: (failure) => {
       const fields = failure instanceof ApiError ? failure.fieldErrors() : {};
       const message = errorMessage(failure);
-      if (fields.endDate || /letzte Ausführung|Ende/.test(message))
+      if (fields.name || /Name/.test(message)) setError({ name: fields.name ?? message });
+      else if (fields.amount || /Betrag/.test(message))
+        setError({ amount: fields.amount ?? message });
+      else if (fields.endDate || /letzte Ausführung|Ende/.test(message))
         setError({ endDate: fields.endDate ?? message });
       else if (fields.note || /Notiz/.test(message)) setError({ note: fields.note ?? message });
       else report.onError(message);
@@ -268,13 +289,28 @@ function OrderCard({ order, report }: { order: StandingOrder; report: Report }) 
   function submit(event: FormEvent) {
     event.preventDefault();
     if (save.isPending) return;
-    if (endDate && endDate < order.anchorDate) {
-      setError({ endDate: "Die letzte Ausführung liegt vor der ersten." });
+    const errors: OrderErrors = {};
+    const trimmedName = name.trim();
+    if (trimmedName === "") errors.name = "Name fehlt.";
+    else if (trimmedName.length > NAME_MAX) errors.name = `Höchstens ${NAME_MAX} Zeichen.`;
+    const newAmount = next ? parseAmountInput(amount) : null;
+    if (next && amount.trim() === "") errors.amount = "Betrag fehlt.";
+    else if (next && newAmount === null)
+      errors.amount = "Betrag ungültig, größer als 0, z. B. 42,90.";
+    if (endDate && endDate < order.anchorDate)
+      errors.endDate = "Die letzte Ausführung liegt vor der ersten.";
+    if (Object.keys(errors).length > 0) {
+      setError(errors);
       return;
     }
     setError({});
     const trimmed = note.trim();
-    save.mutate({ ...(endDate && { endDate }), ...(trimmed && { note: trimmed }) });
+    save.mutate({
+      ...(trimmedName !== order.name && { name: trimmedName }),
+      ...(next && newAmount !== null && newAmount !== next.amount && { amount: newAmount }),
+      ...(endDate && { endDate }),
+      ...(trimmed && { note: trimmed }),
+    });
   }
 
   return (
@@ -304,6 +340,40 @@ function OrderCard({ order, report }: { order: StandingOrder; report: Report }) 
           Art, Konto, Kategorie, Intervall und Tag sind fest. Zum Ändern beenden und neu anlegen.
         </p>
         <hr className="app-divider" />
+        <div className="ff-capture__row">
+          <Field label="Name" error={error.name}>
+            {(control) => (
+              <Input
+                {...control}
+                maxLength={NAME_MAX}
+                value={name}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  setError({});
+                }}
+              />
+            )}
+          </Field>
+          {next && (
+            <Field
+              label="Betrag"
+              error={error.amount}
+              help={`Gilt ab der nächsten Ausführung (${formatDate(next.dueDate)})`}
+            >
+              {(control) => (
+                <AmountInput
+                  {...control}
+                  placeholder="0,00"
+                  value={amount}
+                  onChange={(event) => {
+                    setAmount(event.target.value);
+                    setError({});
+                  }}
+                />
+              )}
+            </Field>
+          )}
+        </div>
         <div className="ff-capture__row">
           <Field label="Letzte Ausführung" error={error.endDate} help="Leer: unbefristet">
             {(control) => (

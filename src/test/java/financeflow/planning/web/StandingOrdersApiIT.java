@@ -160,6 +160,30 @@ class StandingOrdersApiIT extends ApiTestSupport {
     }
 
     @Test
+    void nameAndAmountCanBeEditedDirectly() throws Exception {
+        long rent = rent(); // today 2026-05-10, due on the 1st
+
+        put("/api/standing-orders/" + rent, """
+                {"name": "  Miete Lindenstraße ", "amount": 85000}""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Miete Lindenstraße"))
+                .andExpect(jsonPath("$.amounts[*].validFrom").value(contains("2026-01-01", "2026-06-01")))
+                .andExpect(jsonPath("$.upcoming[*].amount").value(contains(85000, 85000, 85000)));
+
+        // Same amount again and no name: nothing changes, no extra version
+        put("/api/standing-orders/" + rent, """
+                {"amount": 85000}""")
+                .andExpect(jsonPath("$.name").value("Miete Lindenstraße"))
+                .andExpect(jsonPath("$.amounts", hasSize(2)));
+
+        assertProblem(put("/api/standing-orders/" + rent, """
+                {"name": "   "}"""), 422, "STANDING_ORDER_INVALID");
+        // Ends before the next due date: a new amount would never apply
+        assertProblem(put("/api/standing-orders/" + rent, """
+                {"endDate": "2026-05-31", "amount": 1000}"""), 422, "STANDING_ORDER_INVALID");
+    }
+
+    @Test
     void orderWithBookingsCantBeDeleted() throws Exception {
         long rent = rent(); // due on the 1st; book June
         clock.setToday(parse("2026-06-01"));

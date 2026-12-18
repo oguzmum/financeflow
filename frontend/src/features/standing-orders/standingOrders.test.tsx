@@ -767,6 +767,40 @@ describe("detail", () => {
     expect(await post!.json()).toEqual({ validFrom: "2027-03-01", amount: 88000 });
   });
 
+  it("edits name and amount directly; the amount applies from the next execution", async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      ...base,
+      "PUT /standing-orders/11": () => Response.json({ ...ORDER, name: "Miete Wohnung" }),
+    });
+    renderAt("/dauerauftraege/11");
+    const name = await screen.findByLabelText("Name");
+    expect(name).toHaveValue("Miete");
+    const amount = screen.getByLabelText("Betrag");
+    expect(amount).toHaveValue("820,00");
+    expect(screen.getByText("Gilt ab der nächsten Ausführung (01.12.2026)")).toBeInTheDocument();
+    await user.clear(name);
+    await user.type(name, "Miete Wohnung");
+    await user.clear(amount);
+    await user.type(amount, "850");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
+    const [put] = requestsTo(api, "PUT", "/standing-orders/11");
+    expect(await put!.json()).toEqual({ name: "Miete Wohnung", amount: 85000, note: "Wohnung" });
+  });
+
+  it("sends neither name nor amount when they are unchanged", async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({ ...base, "PUT /standing-orders/11": () => Response.json(ORDER) });
+    renderAt("/dauerauftraege/11");
+    await user.click(await screen.findByRole("button", { name: "Speichern" }));
+
+    expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
+    const [put] = requestsTo(api, "PUT", "/standing-orders/11");
+    expect(await put!.json()).toEqual({ note: "Wohnung" });
+  });
+
   it("ends an order on a chosen date", async () => {
     const user = userEvent.setup();
     const api = fakeApi({

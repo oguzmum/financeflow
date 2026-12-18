@@ -1431,10 +1431,11 @@ paths:
     put:
       tags: [standing-orders]
       operationId: updateStandingOrder
-      summary: Replace the editable fields (end date, note)
+      summary: Change the editable fields (name, end date, note, amount)
       description: |
-        Absent fields are removed (no end date, no note). Kind, accounts, category, interval and day can't be changed:
-        end the order and create a new one (ADR-0009 §1). Bookings already created stay as they are.
+        An absent end date or note is removed; an absent name or amount stays as it is. A new amount applies from the
+        next due date after today on (an amount version on that date). Kind, accounts, category, interval and day can't
+        be changed: end the order and create a new one (ADR-0009 §1). Bookings already created stay as they are.
       requestBody:
         required: true
         content:
@@ -4331,8 +4332,18 @@ components:
     StandingOrderUpdate:
       type: object
       properties:
+        name:
+          description: Absent keeps the name. Bookings already created keep the old one.
+          type: string
+          minLength: 1
+          maxLength: 60
         endDate: { type: string, format: date }
         note: { type: string, maxLength: 200 }
+        amount:
+          description: Cents, > 0. Absent keeps the amount; otherwise it applies from the next due date after today on
+          type: integer
+          format: int64
+          minimum: 1
     StandingOrderEnd:
       type: object
       properties:
