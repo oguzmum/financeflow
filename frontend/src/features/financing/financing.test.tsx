@@ -111,7 +111,7 @@ const HOUSE: Financing = {
     { validFrom: "2026-10-01", interestRate: 3.6, installment: 120000, assumed: false },
     { validFrom: "2031-01-01", interestRate: 4, installment: 120000, assumed: true },
   ],
-  extraPayments: [{ dueDate: "2027-06-15", amount: 500000, status: "planned" }],
+  extraPayments: [{ dueDate: "2027-06-15", fromPlan: false, amount: 500000, status: "planned" }],
   balanceChecks: [],
 };
 

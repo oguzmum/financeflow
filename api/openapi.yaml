@@ -56,6 +56,8 @@ tags:
     description: Month-end balances per account and for total wealth, computed from the bookings (FR-OV-4, WP-43)
   - name: financings
     description: Financings and installment loans with computed schedule and remaining debt (FR-PRJ-2, ADR-0010)
+  - name: repayment-plans
+    description: Ways to pay off a financing compared by total wealth, one saved plan per financing (FR-PRJ-3, ADR-0015)
   - name: savings-plan
     description: ETF list with target shares, savings rate split and compound interest calculator (FR-ETF-1…3)
   - name: portfolio
@@ -1832,36 +1834,6 @@ paths:
         "422":
           $ref: "#/components/responses/RuleViolation"
 
-  /financings/{financingId}/repayment-comparison:
-    parameters:
-      - $ref: "#/components/parameters/FinancingId"
-    post:
-      tags: [financings]
-      operationId: compareFinancingRepayment
-      summary: Keep an investment, move it to savings, or repay the financing early (nothing is saved)
-      description: |
-        ADR-0014: what the amount is worth in cash on the payoff date without the extra payment. `422` if the date is
-        not in the future, the financing is paid off by then, or an extra payment is already planned for that day.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RepaymentComparisonInput"
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/RepaymentComparison"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "422":
-          $ref: "#/components/responses/RuleViolation"
-
   /financings/{financingId}/balance-checks:
     parameters:
       - $ref: "#/components/parameters/FinancingId"
@@ -2046,6 +2018,124 @@ paths:
           $ref: "#/components/responses/BadRequest"
 
   # --- savings plan ----------------------------------------------------------------------------------------------------
+
+  /repayment-settings:
+    get:
+      tags: [repayment-plans]
+      operationId: getRepaymentSettings
+      summary: The saved assumptions and what the standing orders suggest
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepaymentSettingsView"
+    put:
+      tags: [repayment-plans]
+      operationId: saveRepaymentSettings
+      summary: Save the assumptions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RepaymentSettings"
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepaymentSettingsView"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
+  /repayment-plans:
+    get:
+      tags: [repayment-plans]
+      operationId: listRepaymentPlans
+      summary: The saved plans, at most one per financing
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RepaymentPlan"
+
+  /repayment-plans/{financingId}:
+    parameters:
+      - $ref: "#/components/parameters/FinancingId"
+    put:
+      tags: [repayment-plans]
+      operationId: saveRepaymentPlan
+      summary: Save or replace the financing's plan
+      description: |
+        ADR-0015 §3: saves the assumptions too, and replaces the future extra payments of an earlier plan by those of
+        this one. Past ones and those entered by hand stay. Standing orders are never changed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RepaymentPlanInput"
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepaymentPlan"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+    delete:
+      tags: [repayment-plans]
+      operationId: deleteRepaymentPlan
+      summary: Delete the plan and its future extra payments
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /repayment-plans/{financingId}/comparison:
+    parameters:
+      - $ref: "#/components/parameters/FinancingId"
+    post:
+      tags: [repayment-plans]
+      operationId: compareRepaymentScenarios
+      summary: The scenarios for a financing, computed on request (nothing is saved)
+      description: |
+        ADR-0015 §2. `422` for a one-off or paid-off financing, a date in the past, after the payoff or with an extra
+        payment entered by hand, or an account that can't be used.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RepaymentComparisonInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepaymentComparison"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
 
   /savings-plan:
     get:
@@ -4732,116 +4822,401 @@ components:
           minimum: 1
     FinancingExtraPayment:
       type: object
-      required: [dueDate, amount, status]
+      required: [dueDate, amount, status, fromPlan]
       properties:
         dueDate: { type: string, format: date }
+        fromPlan:
+          description: Created by the repayment plan and changed only with it (ADR-0015)
+          type: boolean
         amount:
           description: As planned (the schedule caps it at the remaining debt)
           $ref: "#/components/schemas/Cents"
         status:
           $ref: "#/components/schemas/OccurrenceStatus"
-    RepaymentComparisonInput:
+    RepaymentSettings:
+      description: The general assumptions of every repayment scenario (ADR-0015); accounts must be open and private
       type: object
-      required: [amount, date, saleTax, feePermille, returnPermille, savingsPermille, gainsTaxPermille]
+      required:
+        [mainAccountId, monthlyAmount, reserveAccountId, reserveTarget, savingsAccountId, depotAccountId, savingsShare,
+         livingCosts, returnPermille, gainsTaxPermille, savingsPermille, feePermille, loanPermille, loanMonths]
       properties:
-        amount:
-          description: Value of the investment
+        mainAccountId:
+          description: Pays the transfers and the living costs; not a depot
           type: integer
           format: int64
-          minimum: 1
-        date:
-          description: When it is sold or repaid; after today
+        monthlyAmount:
+          description: Put aside per month; replaces the monthly transfers from the main into the reserve and savings accounts
+          type: integer
+          format: int64
+          minimum: 0
+        firstAccountId:
+          description: Gets the monthly amount in `firstMonth` instead; both or neither
+          type: integer
+          format: int64
+        firstMonth:
+          description: Year and month, e.g. 2027-01
           type: string
-          format: date
-        saleTax:
-          description: Tax on the gains so far; less than `amount`
+          pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
+        reserveAccountId:
+          description: The emergency fund, filled first and never used
+          type: integer
+          format: int64
+        reserveTarget:
+          description: Target of the reserve
           type: integer
           format: int64
           minimum: 0
-        feePermille:
-          description: The bank's fee for the early repayment, ‰ of the repaid amount
+        savingsAccountId:
+          description: Savings account; may be the same as the reserve
           type: integer
-          format: int32
+          format: int64
+        depotAccountId:
+          description: Depot that gets the rest
+          type: integer
+          format: int64
+        savingsShare:
+          description: Part of `monthlyAmount` for savings when nothing has to be saved for
+          type: integer
+          format: int64
           minimum: 0
-          maximum: 100
+        livingCosts:
+          description: Per month, everything no standing order covers
+          type: integer
+          format: int64
+          minimum: 0
+        spendingAccountId:
+          description: Monthly transfers there count as spent, e.g. pocket money; not a depot
+          type: integer
+          format: int64
         returnPermille:
-          description: Expected return of the investment p.a. in ‰
+          description: Expected return of the depots p.a. in ‰
           type: integer
           format: int32
           minimum: -200
           maximum: 200
-        savingsPermille:
-          description: Interest of the savings account p.a. in ‰
-          type: integer
-          format: int32
-          minimum: 0
-          maximum: 200
         gainsTaxPermille:
-          description: Tax on the investment's future gains in ‰
+          description: Tax on the depots' gains in ‰
           type: integer
           format: int32
           minimum: 0
           maximum: 500
-    RepaymentVariantKind:
-      description: "`keep` stay invested, `savings` savings account, `repay` early repayment"
-      type: string
-      enum: [keep, savings, repay]
-    RepaymentVariant:
+        savingsPermille:
+          description: Interest of savings accounts p.a. in ‰
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 200
+        feePermille:
+          description: The bank's fee for an extra payment in ‰ of it
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100
+        loanPermille:
+          description: Interest of a new loan p.a. in ‰
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 300
+        loanMonths:
+          description: Term of a new loan
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 360
+    RepaymentSettingsView:
       type: object
-      required: [kind, endValue, differenceToKeep, available]
+      properties:
+        settings:
+          description: Absent until saved once
+          $ref: "#/components/schemas/RepaymentSettings"
+        suggestion:
+          $ref: "#/components/schemas/RepaymentSuggestion"
+      required: [suggestion]
+    RepaymentSuggestion:
+      description: Defaults from the monthly transfer standing orders; absent where they say nothing
+      type: object
+      properties:
+        mainAccountId:
+          description: Source of the largest monthly transfer into savings, else into a depot
+          type: integer
+          format: int64
+        monthlyAmount:
+          description: Amount of that transfer
+          $ref: "#/components/schemas/Cents"
+        reserveAccountId:
+          description: Its target; never the annual-costs account
+          type: integer
+          format: int64
+        depotAccountId:
+          description: Target of the largest monthly transfer into a depot
+          type: integer
+          format: int64
+        sourceAccountId:
+          description: The most valuable depot
+          type: integer
+          format: int64
+        spendingAccountId:
+          description: Target of the largest monthly transfer into a current account or cash
+          type: integer
+          format: int64
+    RepaymentScenarioKind:
+      description: |
+        `finance` invest and take a new loan for the balloon payment, `save` save for it, `continue` keep paying (no
+        balloon payment), `once` one extra payment, `yearly` the one-off plus one every year
+      type: string
+      enum: [finance, save, continue, once, yearly]
+    RepaymentChoice:
+      type: object
+      required: [onceAmount, yearlyAmount]
+      properties:
+        sourceAccountId:
+          description: Where extra payments come from; required with an amount
+          type: integer
+          format: int64
+        onceAmount:
+          description: One-off extra payment, 0 = none
+          type: integer
+          format: int64
+          minimum: 0
+        onceDate:
+          description: Day of the one-off and of the yearly ones; required with an amount; after today unless already saved
+          type: string
+          format: date
+        yearlyAmount:
+          description: Extra payment per year, 0 = none
+          type: integer
+          format: int64
+          minimum: 0
+        savingsMonthly:
+          description: Overrides what `save` puts into savings; absent = computed
+          type: integer
+          format: int64
+          minimum: 0
+    RepaymentComparisonInput:
+      type: object
+      required: [settings, choice]
+      properties:
+        settings:
+          $ref: "#/components/schemas/RepaymentSettings"
+        choice:
+          $ref: "#/components/schemas/RepaymentChoice"
+    RepaymentPlanInput:
+      type: object
+      required: [scenario, settings, choice]
+      properties:
+        scenario:
+          $ref: "#/components/schemas/RepaymentScenarioKind"
+        settings:
+          $ref: "#/components/schemas/RepaymentSettings"
+        choice:
+          $ref: "#/components/schemas/RepaymentChoice"
+    RepaymentPlan:
+      type: object
+      required: [financingId, scenario, choice]
+      properties:
+        financingId: { type: integer, format: int64 }
+        scenario:
+          $ref: "#/components/schemas/RepaymentScenarioKind"
+        choice:
+          $ref: "#/components/schemas/RepaymentChoice"
+    RepaymentComparison:
+      type: object
+      required: [horizon, best, scenarios, transfersToday, today, accountIds]
+      properties:
+        horizon:
+          description: |
+            End of the month of the last payment without a plan. If a scenario needs a new loan, the end of the month
+            in which that is paid off.
+          type: string
+          format: date
+        best:
+          description: Highest wealth; the first one on a tie
+          $ref: "#/components/schemas/RepaymentScenarioKind"
+        scenarios:
+          type: array
+          items:
+            $ref: "#/components/schemas/RepaymentScenario"
+        transfersToday:
+          description: The monthly transfers out of the main account today
+          type: array
+          items:
+            $ref: "#/components/schemas/RepaymentTransfer"
+        today:
+          $ref: "#/components/schemas/RepaymentToday"
+        accountIds:
+          description: The accounts behind `balances` of every course point, in that order
+          type: array
+          items: { type: integer, format: int64 }
+        mainMonthly:
+          description: |
+            What the main account gains or loses per month without extra payments, on average over the next 12 full
+            months; absent if there is no full month
+          $ref: "#/components/schemas/Cents"
+    RepaymentToday:
+      description: What today's wealth is made of
+      type: object
+      required: [assets, debts, wealth]
+      properties:
+        assets:
+          description: Private accounts and depots after tax
+          $ref: "#/components/schemas/Cents"
+        debts:
+          description: The compared financing first
+          type: array
+          items:
+            $ref: "#/components/schemas/RepaymentDebt"
+        wealth:
+          description: Assets minus debts
+          $ref: "#/components/schemas/Cents"
+    RepaymentDebt:
+      type: object
+      required: [financingId, name, remaining]
+      properties:
+        financingId: { type: integer, format: int64 }
+        name: { type: string }
+        remaining:
+          $ref: "#/components/schemas/Cents"
+    RepaymentScenario:
+      type: object
+      required:
+        [kind, wealth, differenceToBest, closeToBest, finalPayment, newLoan, newLoanInstallment, newLoanInterest, interest, fees,
+         saleTax, savingsMonthly, payoffDate, extraPayments, phases, overdrafts, course]
       properties:
         kind:
-          $ref: "#/components/schemas/RepaymentVariantKind"
-        endValue:
-          description: Cash on the horizon
+          $ref: "#/components/schemas/RepaymentScenarioKind"
+        wealth:
+          description: Private wealth on the horizon after tax and debts
           $ref: "#/components/schemas/Cents"
-        differenceToKeep:
+        differenceToBest:
+          description: 0 for the best one, otherwise negative
           $ref: "#/components/schemas/Cents"
-        available:
-          description: What can still be spent right after the date
+        closeToBest:
+          description: Less than 500 € below the best one, or the best one itself
+          type: boolean
+        finalPayment:
+          description: Balloon payment; 0 if there is none
           $ref: "#/components/schemas/Cents"
-    RepaymentDetails:
+        newLoan:
+          description: What savings don't cover of it
+          $ref: "#/components/schemas/Cents"
+        newLoanInstallment:
+          description: Per month
+          $ref: "#/components/schemas/Cents"
+        newLoanInterest:
+          description: Over the whole term; the wealth on the horizon contains it
+          $ref: "#/components/schemas/Cents"
+        interest:
+          description: Of the financing after today
+          $ref: "#/components/schemas/Cents"
+        fees:
+          description: For the extra payments
+          $ref: "#/components/schemas/Cents"
+        saleTax:
+          description: For depot shares sold before the horizon
+          $ref: "#/components/schemas/Cents"
+        savingsMonthly:
+          description: Into savings per month once the reserve is full
+          $ref: "#/components/schemas/Cents"
+        payoffDate:
+          description: Of the financing, or of the new loan if there is one
+          type: string
+          format: date
+        extraPayments:
+          type: array
+          items:
+            $ref: "#/components/schemas/RepaymentExtraPayment"
+        phases:
+          description: The monthly transfers out of the main account from next month on
+          type: array
+          items:
+            $ref: "#/components/schemas/RepaymentPhase"
+        overdrafts:
+          description: The first month each account falls below zero
+          type: array
+          items:
+            $ref: "#/components/schemas/RepaymentOverdraft"
+        course:
+          description: Today and each month end
+          type: array
+          items:
+            $ref: "#/components/schemas/RepaymentCoursePoint"
+    RepaymentExtraPayment:
       type: object
-      required: [amount, fee, leftover, interestSaved, lastPaymentBefore, lastPaymentAfter, payoffDate]
+      required: [date, amount, fee, fromSavings, fromSource, fromMain]
       properties:
+        date: { type: string, format: date }
         amount:
-          description: The extra payment, without the fee; capped at the remaining debt
           $ref: "#/components/schemas/Cents"
         fee:
           $ref: "#/components/schemas/Cents"
-        leftover:
-          description: What the financing doesn't need
+        fromSavings:
           $ref: "#/components/schemas/Cents"
-        interestSaved:
+        fromSource:
+          description: After tax
           $ref: "#/components/schemas/Cents"
-        lastPaymentBefore:
+        fromMain:
+          description: What savings and source account couldn't cover
           $ref: "#/components/schemas/Cents"
-        lastPaymentAfter:
-          description: 0 if the extra payment pays the financing off
-          $ref: "#/components/schemas/Cents"
-        payoffDate: { type: string, format: date }
-    RepaymentComparison:
+    RepaymentTransfer:
       type: object
-      required: [horizon, variants, best, repayment]
+      required: [accountId, amount]
       properties:
-        horizon:
-          description: Payoff date without the extra payment
+        accountId: { type: integer, format: int64 }
+        amount:
+          $ref: "#/components/schemas/Cents"
+    RepaymentPhase:
+      type: object
+      required: [from, to, transfers]
+      properties:
+        from:
+          description: First month, as its first day
           type: string
           format: date
-        variants:
-          description: keep, savings, repay
+        to:
+          description: Last month, as its last day
+          type: string
+          format: date
+        transfers:
           type: array
           items:
-            $ref: "#/components/schemas/RepaymentVariant"
-        best:
-          description: Highest end value; on a tie the one with more money available
-          $ref: "#/components/schemas/RepaymentVariantKind"
-        repayment:
-          $ref: "#/components/schemas/RepaymentDetails"
-        breakEvenPermille:
-          description: Return p.a. in ‰ at which keeping equals repaying; absent if there is no sensible one
-          type: integer
-          format: int32
+            $ref: "#/components/schemas/RepaymentTransfer"
+    RepaymentOverdraft:
+      type: object
+      required: [accountId, date, balance]
+      properties:
+        accountId: { type: integer, format: int64 }
+        date:
+          description: End of that month
+          type: string
+          format: date
+        balance:
+          $ref: "#/components/schemas/Cents"
+    RepaymentCoursePoint:
+      description: The end of a day; wealth = balances − gainsTax − debt − otherDebts − newLoan
+      type: object
+      required: [date, wealth, balances, gainsTax, debt, otherDebts, newLoan]
+      properties:
+        date: { type: string, format: date }
+        wealth:
+          $ref: "#/components/schemas/Cents"
+        balances:
+          description: One per account in `accountIds`
+          type: array
+          items:
+            $ref: "#/components/schemas/Cents"
+        gainsTax:
+          description: What selling the depots would cost
+          $ref: "#/components/schemas/Cents"
+        debt:
+          description: What is left of the financing
+          $ref: "#/components/schemas/Cents"
+        otherDebts:
+          description: What is left of the other private financings
+          $ref: "#/components/schemas/Cents"
+        newLoan:
+          description: What is left of the new loan
+          $ref: "#/components/schemas/Cents"
     FinancingBalanceCheckInput:
       type: object
       required: [date, remaining]

@@ -6,6 +6,7 @@ import { ROUTES } from "../../app/navigation";
 import {
   Amount,
   Button,
+  ButtonLink,
   EmptyState,
   ErrorState,
   LoadingState,
@@ -15,8 +16,9 @@ import {
 import { cents } from "../../lib/money";
 import { useMediaQuery } from "../../lib/useMediaQuery";
 import { CreateFinancingForm } from "./FinancingForm";
-import { useFinancings } from "./api";
+import { useFinancings, useRepaymentPlans } from "./api";
 import { endText, formatShare, isOneOff, kindText, paidShare, splitFinancings } from "./model";
+import { SCENARIO_LABEL, planText } from "./repaymentPlan";
 import { PlanningOnlyNotice } from "../../app/CaptureNotice";
 
 /** Messages handed over by the detail page after a delete (router state). */
@@ -89,6 +91,7 @@ export function FinancingsPage() {
             <FinancingList financings={paidOff} label="Abbezahlte Finanzierungen" />
           </details>
         )}
+        <RepaymentPlans financings={running} />
       </>
     );
   }
@@ -132,6 +135,48 @@ export function FinancingsPage() {
         </Sheet>
       )}
     </>
+  );
+}
+
+/** Below the table: the saved repayment plans and the way to a new one (WP-57). */
+function RepaymentPlans({ financings }: { financings: readonly FinancingSummary[] }) {
+  const plans = useRepaymentPlans();
+  const plannable = financings.filter((f) => !isOneOff(f));
+  if (plannable.length === 0) return null;
+  const saved = (plans.data ?? []).flatMap((plan) => {
+    const financing = plannable.find((f) => f.id === plan.financingId);
+    return financing ? [{ plan, financing }] : [];
+  });
+  return (
+    <section className="app-rp-plans" aria-label="Tilgungspläne">
+      {saved.length > 0 && (
+        <>
+          <h2 className="ff-card__title">Tilgungspläne</h2>
+          <ul className="ff-rows">
+            {saved.map(({ plan, financing }) => (
+              <li key={financing.id}>
+                <Link
+                  className="ff-row app-row-tap"
+                  to={`${ROUTES.repaymentPlan}?finanzierung=${financing.id}`}
+                >
+                  <span className="ff-row__main">
+                    <span className="text-body-strong">{financing.name}</span>
+                    <span className="text-small ff-muted">
+                      {SCENARIO_LABEL[plan.scenario]}
+                      {planText(plan) && ` · ${planText(plan)}`}
+                    </span>
+                  </span>
+                  <span className="ff-row__meta text-small">Ändern</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <div>
+        <ButtonLink to={ROUTES.repaymentPlan}>Sondertilgung planen</ButtonLink>
+      </div>
+    </section>
   );
 }
 

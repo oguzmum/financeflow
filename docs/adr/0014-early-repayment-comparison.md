@@ -1,6 +1,6 @@
 # ADR-0014: Comparing an early repayment with keeping the money
 
-- **Status:** Proposed
+- **Status:** Superseded by [ADR-0015](0015-repayment-plans.md)
 - **Date:** 2026-12-26
 - **Related:** FR-PRJ-3, ADR-0001, ADR-0010, ADR-0011, WP-56
 

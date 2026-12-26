@@ -80,7 +80,14 @@ export type FinancingSummary = Schemas["FinancingSummary"];
 export type FinancingTerms = Schemas["FinancingTerms"];
 export type RepaymentComparison = Schemas["RepaymentComparison"];
 export type RepaymentComparisonInput = Schemas["RepaymentComparisonInput"];
-export type RepaymentVariantKind = Schemas["RepaymentVariantKind"];
+export type RepaymentChoice = Schemas["RepaymentChoice"];
+export type RepaymentPlan = Schemas["RepaymentPlan"];
+export type RepaymentPlanInput = Schemas["RepaymentPlanInput"];
+export type RepaymentScenario = Schemas["RepaymentScenario"];
+export type RepaymentScenarioKind = Schemas["RepaymentScenarioKind"];
+export type RepaymentSettings = Schemas["RepaymentSettings"];
+export type RepaymentSettingsView = Schemas["RepaymentSettingsView"];
+export type RepaymentTransfer = Schemas["RepaymentTransfer"];
 
 /** The kinds the capture form offers; corrections are created on the account screen only (WP-18). */
 export type CaptureKind = Exclude<BookingKind, "correction">;

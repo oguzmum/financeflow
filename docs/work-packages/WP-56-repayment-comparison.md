@@ -4,7 +4,7 @@
 | -------------- | ------------------------------------------------------------ |
 | **Owner**      | `claude`                                                     |
 | **Phase**      | 7 · Build: frontend, CRUD, deploy                            |
-| **Status**     | in progress                                                  |
+| **Status**     | replaced by [WP-57](WP-57-repayment-plans.md) |
 | **Depends on** | [WP-42](WP-42-financing.md), [WP-46](WP-46-savings-plan.md)  |
 
 ## Goal

@@ -562,12 +562,6 @@ function ExtraPaymentsCard({
         )
       }
     >
-      {!financing.paidOff && (
-        <p className="text-small app-hint">
-          <Link to={`${ROUTES.financings}/${financing.id}/sondertilgung`}>Lohnt sich das?</Link>{" "}
-          <span className="ff-muted">Tilgen, Tagesgeld und angelegt lassen vergleichen.</span>
-        </p>
-      )}
       {financing.extraPayments.length === 0 ? (
         <p className="text-small ff-muted app-hint">
           {isOneOff(financing)
@@ -595,7 +589,15 @@ function ExtraPaymentsCard({
                 </td>
                 <td className="text-small">{PAYMENT_STATUS_LABEL[e.status]}</td>
                 <td className="num">
-                  {e.dueDate > today && e.status === "planned" && (
+                  {e.fromPlan && (
+                    <Link
+                      className="text-small"
+                      to={`${ROUTES.repaymentPlan}?finanzierung=${financing.id}`}
+                    >
+                      aus dem Tilgungsplan
+                    </Link>
+                  )}
+                  {!e.fromPlan && e.dueDate > today && e.status === "planned" && (
                     <Button
                       variant="ghost"
                       className="app-so-action"

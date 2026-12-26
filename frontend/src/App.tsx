@@ -8,7 +8,7 @@ import { MorePage } from "./pages/MorePage";
 import { MigrationPage } from "./features/migration/MigrationPage";
 import { ExportPage } from "./features/export/ExportPage";
 import { FinancingDetailPage } from "./features/financing/FinancingDetailPage";
-import { RepaymentPage } from "./features/financing/RepaymentPage";
+import { RepaymentPlanPage } from "./features/financing/RepaymentPlanPage";
 import { FinancingsPage } from "./features/financing/FinancingsPage";
 import { NotFoundPage } from "./pages/PlaceholderPage";
 import { OverviewPage } from "./features/reports/OverviewPage";
@@ -49,7 +49,7 @@ export function App() {
         <Route path={route(ROUTES.balances)} element={<BalanceHistoryPage />} />
         <Route path={route(ROUTES.financings)} element={<FinancingsPage />} />
         <Route path={`${route(ROUTES.financings)}/:id`} element={<FinancingDetailPage />} />
-        <Route path={`${route(ROUTES.financings)}/:id/sondertilgung`} element={<RepaymentPage />} />
+        <Route path={route(ROUTES.repaymentPlan)} element={<RepaymentPlanPage />} />
         <Route path={route(ROUTES.wishlist)} element={<WishlistPage />} />
         <Route path={route(ROUTES.savingsPlan)} element={<SavingsPlanPage />} />
         <Route path={route(ROUTES.carCosts)} element={<CarCostsPage />} />

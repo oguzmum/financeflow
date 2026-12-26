@@ -226,7 +226,7 @@ public class ProjectionService {
     }
 
     /** What one occurrence does to the balances: income raises, expense lowers, a transfer moves (ADR-0002). */
-    private static List<Projection.Movement> effects(StandingOrder order, Occurrence occurrence) {
+    static List<Projection.Movement> effects(StandingOrder order, Occurrence occurrence) {
         String source = "order:" + order.id() + ":" + occurrence.dueDate();
         LocalDate date = occurrence.dueDate();
         Money amount = occurrence.amount();

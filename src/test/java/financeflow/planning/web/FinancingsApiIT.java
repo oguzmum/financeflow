@@ -287,34 +287,6 @@ class FinancingsApiIT extends ApiTestSupport {
     }
 
     @Test
-    void repaymentComparisonComputesWithoutSaving() throws Exception {
-        long id = id(post("/api/financings", UUID.randomUUID(), car("2026-12-01", "2029-11-01"))
-                .andExpect(status().isCreated()));
-        String path = "/api/financings/" + id + "/repayment-comparison";
-        String body = """
-                {"amount": 303000, "date": "%s", "saleTax": 0, "feePermille": 10, "returnPermille": 0,
-                 "savingsPermille": 0, "gainsTaxPermille": 0}""";
-
-        post(path, body.formatted("2027-01-15"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.horizon").value("2029-11-01"))
-                .andExpect(jsonPath("$.variants[*].kind").value(contains("keep", "savings", "repay")))
-                .andExpect(jsonPath("$.variants[0].endValue").value(303_000))
-                .andExpect(jsonPath("$.best").value("repay"))
-                .andExpect(jsonPath("$.repayment.amount").value(300_000))
-                .andExpect(jsonPath("$.repayment.fee").value(3_000))
-                .andExpect(jsonPath("$.breakEvenPermille").isNumber());
-        get("/api/financings/" + id).andExpect(jsonPath("$.extraPayments", hasSize(0)));
-
-        assertProblem(post(path, body.formatted("2026-11-25")), 422, "FINANCING_INVALID"); // today
-        assertProblem(post(path, body.formatted("2027-01-15").replace("303000", "0")), 400, "VALIDATION");
-        assertProblem(
-                post("/api/financings/999/repayment-comparison", body.formatted("2027-01-15")),
-                404,
-                "FINANCING_NOT_FOUND");
-    }
-
-    @Test
     void termsWithoutARateAreRefused() throws Exception {
         long id = id(post("/api/financings", UUID.randomUUID(), car("2026-12-01", null))
                 .andExpect(status().isCreated()));

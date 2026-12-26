@@ -43,6 +43,9 @@ public interface FinancingRepository {
 
     void deleteExtraPayment(long id, LocalDate dueDate);
 
+    /** Marks every remaining extra payment of the plan as entered by hand (the plan is gone, ADR-0015 §3). */
+    void keepPlannedExtraPayments(long id);
+
     /** Adds the check, or replaces the value of the one on the same date. */
     void upsertBalanceCheck(long id, BalanceCheck check);
 

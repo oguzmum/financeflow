@@ -141,9 +141,19 @@ class JooqFinancingRepository implements FinancingRepository {
                 .set(FINANCING_EXTRA_PAYMENT.FINANCING_ID, id)
                 .set(FINANCING_EXTRA_PAYMENT.DUE_DATE, payment.dueDate())
                 .set(FINANCING_EXTRA_PAYMENT.AMOUNT, payment.amount().cents())
+                .set(FINANCING_EXTRA_PAYMENT.FROM_PLAN, payment.fromPlan())
                 .onConflict(FINANCING_EXTRA_PAYMENT.FINANCING_ID, FINANCING_EXTRA_PAYMENT.DUE_DATE)
                 .doUpdate()
                 .set(FINANCING_EXTRA_PAYMENT.AMOUNT, payment.amount().cents())
+                .set(FINANCING_EXTRA_PAYMENT.FROM_PLAN, payment.fromPlan())
+                .execute();
+    }
+
+    @Override
+    public void keepPlannedExtraPayments(long id) {
+        dsl.update(FINANCING_EXTRA_PAYMENT)
+                .set(FINANCING_EXTRA_PAYMENT.FROM_PLAN, false)
+                .where(FINANCING_EXTRA_PAYMENT.FINANCING_ID.eq(id))
                 .execute();
     }
 
@@ -258,7 +268,7 @@ class JooqFinancingRepository implements FinancingRepository {
         dsl.selectFrom(FINANCING_EXTRA_PAYMENT)
                 .where(FINANCING_EXTRA_PAYMENT.FINANCING_ID.in(ids))
                 .forEach(r -> extras.computeIfAbsent(r.getFinancingId(), k -> new ArrayList<>())
-                        .add(new FinancingExtraPayment(r.getDueDate(), Money.ofCents(r.getAmount()))));
+                        .add(new FinancingExtraPayment(r.getDueDate(), Money.ofCents(r.getAmount()), r.getFromPlan())));
         Map<Long, List<BalanceCheck>> checks = new HashMap<>();
         dsl.selectFrom(FINANCING_BALANCE_CHECK)
                 .where(FINANCING_BALANCE_CHECK.FINANCING_ID.in(ids))

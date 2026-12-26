@@ -5,7 +5,6 @@ import financeflow.shared.Money;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -129,10 +128,8 @@ public record Financing(
                 balanceChecks);
     }
 
-    /** The financing with one more extra payment, for a what-if calculation (ADR-0014); nothing is stored. */
-    public Financing withExtraPayment(FinancingExtraPayment extra) {
-        List<FinancingExtraPayment> extras = new ArrayList<>(extraPayments);
-        extras.add(extra);
+    /** The financing with these extra payments instead of its own, for a what-if calculation; nothing is stored. */
+    public Financing withExtraPayments(List<FinancingExtraPayment> extras) {
         return new Financing(
                 id,
                 name,
@@ -147,6 +144,13 @@ public record Financing(
                 terms,
                 extras,
                 balanceChecks);
+    }
+
+    /** Without the future extra payments of its repayment plan (ADR-0015): what it would be without the plan. */
+    public Financing withoutPlanAfter(LocalDate today) {
+        return withExtraPayments(extraPayments.stream()
+                .filter(e -> !e.fromPlan() || !e.dueDate().isAfter(today))
+                .toList());
     }
 
     /** The schedule, computed from the contract figures and the stored payments (ADR-0010 §2). */

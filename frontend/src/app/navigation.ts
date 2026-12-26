@@ -19,6 +19,7 @@ export const ROUTES = {
   projection: "/prognose",
   balances: "/kontostaende",
   financings: "/finanzierungen",
+  repaymentPlan: "/finanzierungen/tilgungsplan",
   savingsPlan: "/sparplan",
   carCosts: "/autokosten",
   depot: "/depot",

@@ -18,7 +18,6 @@ import financeflow.planning.domain.FinancingTerms;
 import financeflow.planning.domain.NewFinancing;
 import financeflow.planning.domain.OccurrenceStatus;
 import financeflow.planning.domain.PaymentKind;
-import financeflow.planning.domain.RepaymentComparison;
 import financeflow.planning.domain.StoredPayment;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -187,7 +186,7 @@ public class FinancingService {
     /** Adds or replaces a future extra payment; it must fall before the financing is paid off. */
     @Transactional
     public void addExtraPayment(long id, FinancingExtraPayment payment) {
-        lock(id);
+        requireNotFromPlan(lock(id), payment.dueDate());
         requireFuture(payment.dueDate(), "Eine Sondertilgung lässt sich nur für die Zukunft planen.");
         repository.upsertExtraPayment(id, payment);
         FinancingSchedule schedule = recompute(id);
@@ -198,12 +197,34 @@ public class FinancingService {
         }
     }
 
-    /** Keep an investment, move it to savings, or repay early (ADR-0014); computed only, nothing is saved. */
+    /**
+     * Replaces the future extra payments of the financing's repayment plan (ADR-0015 §3); past ones and those entered
+     * by hand stay.
+     *
+     * @param extras all marked {@code fromPlan} and dated after today
+     */
+    @Transactional
+    public void replacePlannedExtraPayments(long id, List<FinancingExtraPayment> extras) {
+        Financing financing = lock(id);
+        LocalDate today = clock.today();
+        financing.extraPayments().stream()
+                .filter(e -> e.fromPlan() && e.dueDate().isAfter(today))
+                .forEach(e -> repository.deleteExtraPayment(id, e.dueDate()));
+        extras.forEach(e -> repository.upsertExtraPayment(id, e));
+        recompute(id);
+    }
+
+    /** Removes the plan's future extra payments; the past ones stay as if entered by hand. */
+    @Transactional
+    public void releasePlannedExtraPayments(long id) {
+        replacePlannedExtraPayments(id, List.of());
+        repository.keepPlannedExtraPayments(id);
+    }
+
+    /** The stored payments (booked, skipped) of a financing, for a what-if schedule. */
     @Transactional(readOnly = true)
-    public RepaymentComparison compareRepayment(long id, RepaymentComparison.Input input) {
-        Financing financing = load(id);
-        requireFuture(input.date(), "Eine Sondertilgung lässt sich nur für die Zukunft planen.");
-        return RepaymentComparison.compute(financing, stored(id), input);
+    public Map<StoredPayment.Key, StoredPayment> storedPayments(long id) {
+        return stored(id);
     }
 
     @Transactional
@@ -213,6 +234,7 @@ public class FinancingService {
         if (financing.extraPayments().stream().noneMatch(e -> e.dueDate().equals(dueDate))) {
             throw invalid("Am " + GERMAN_DATE.format(dueDate) + " ist keine Sondertilgung geplant.");
         }
+        requireNotFromPlan(financing, dueDate);
         repository.deleteExtraPayment(id, dueDate);
         recompute(id);
     }
@@ -315,6 +337,14 @@ public class FinancingService {
                 .findFirst()
                 .orElseThrow(() -> new FinancingRuleViolation(
                         PAYMENT_INVALID, "Am " + GERMAN_DATE.format(dueDate) + " ist keine Zahlung fällig."));
+    }
+
+    private static void requireNotFromPlan(Financing financing, LocalDate date) {
+        if (financing.extraPayments().stream()
+                .anyMatch(e -> e.fromPlan() && e.dueDate().equals(date))) {
+            throw invalid("Die Sondertilgung am " + GERMAN_DATE.format(date)
+                    + " gehört zum Tilgungsplan. Bitte dort ändern.");
+        }
     }
 
     private void requireFuture(LocalDate date, String message) {

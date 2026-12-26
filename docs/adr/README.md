@@ -24,7 +24,8 @@ Written by me, reviewed by Claude.
 | [0011](0011-brokerage-valuation.md) | Brokerage holdings & market value | Accepted | WP-49 |
 | [0012](0012-backup-on-the-mac-mini.md) | Backup on the Mac mini | Accepted | WP-51 |
 | [0013](0013-recurring-import.md) | Recurring Money Manager import | Accepted | WP-52 |
-| [0014](0014-early-repayment-comparison.md) | Comparing an early repayment with keeping the money | Proposed | WP-56 |
+| [0014](0014-early-repayment-comparison.md) | Comparing an early repayment with keeping the money | Superseded by 0015 | WP-56 |
+| [0015](0015-repayment-plans.md) | Repayment plans, scenarios compared by total wealth | Accepted | WP-57 |
 
 ## Planned ADRs
 

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import { call, errorMessage } from "../../api/errors";
 import { KEYS, invalidateAfterBookingChange } from "../../api/queries";
@@ -11,6 +11,10 @@ import type {
   FinancingSummary,
   RepaymentComparison,
   RepaymentComparisonInput,
+  RepaymentPlan,
+  RepaymentPlanInput,
+  RepaymentSettings,
+  RepaymentSettingsView,
 } from "../../api/types";
 import { formatDate } from "../../lib/format";
 
@@ -59,21 +63,68 @@ export function usePreview(input: FinancingCreate | undefined) {
   });
 }
 
-/** Keep, save or repay (ADR-0014); `input` is undefined while the form is incomplete. Nothing is saved. */
+/** The saved repayment plans, at most one per financing (ADR-0015). */
+export function useRepaymentPlans() {
+  return useQuery({
+    queryKey: [...KEYS.financings, "plans"],
+    queryFn: () => call<RepaymentPlan[]>(() => api.GET("/repayment-plans")),
+  });
+}
+
+const SETTINGS_KEY = ["repayment-settings"] as const;
+
+/** The assumptions of every scenario, or what the standing orders suggest. */
+export function useRepaymentSettings() {
+  return useQuery({
+    queryKey: SETTINGS_KEY,
+    queryFn: () => call<RepaymentSettingsView>(() => api.GET("/repayment-settings")),
+  });
+}
+
+export function useSaveRepaymentSettings() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: RepaymentSettings) =>
+      call<RepaymentSettingsView>(() => api.PUT("/repayment-settings", { body })),
+    onSuccess: (view) => client.setQueryData(SETTINGS_KEY, view),
+  });
+}
+
+/** The scenarios; `input` is undefined while the form is incomplete. */
 export function useRepaymentComparison(id: number, input: RepaymentComparisonInput | undefined) {
   return useQuery({
-    // Not below KEYS.financings: planning the extra payment must not ask again for the day it just took
-    queryKey: ["repayment-comparison", id, input],
-    enabled: Number.isSafeInteger(id) && input !== undefined,
+    queryKey: [...KEYS.financings, "comparison", id, input],
+    enabled: input !== undefined,
     retry: false,
+    placeholderData: keepPreviousData,
     queryFn: () =>
       call<RepaymentComparison>(() =>
-        api.POST("/financings/{financingId}/repayment-comparison", {
+        api.POST("/repayment-plans/{financingId}/comparison", {
           params: { path: { financingId: id } },
           body: input!,
         }),
       ),
   });
+}
+
+export function useSaveRepaymentPlan(id: number, report: Report) {
+  return useFinancingMutation(
+    (body: RepaymentPlanInput) =>
+      call<RepaymentPlan>(() =>
+        api.PUT("/repayment-plans/{financingId}", { params: { path: { financingId: id } }, body }),
+      ),
+    { onDone: () => report.onDone?.("Plan gespeichert."), onError: report.onError },
+  );
+}
+
+export function useDeleteRepaymentPlan(id: number, report: Report) {
+  return useFinancingMutation(
+    () =>
+      call<void>(() =>
+        api.DELETE("/repayment-plans/{financingId}", { params: { path: { financingId: id } } }),
+      ),
+    { onDone: () => report.onDone?.("Plan gelöscht."), onError: report.onError },
+  );
 }
 
 /**
