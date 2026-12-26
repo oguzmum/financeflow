@@ -11,8 +11,10 @@ import type {
   RepaymentPlan,
   RepaymentScenario,
   RepaymentSettings,
+  StandingOrderSummary,
 } from "../../api/types";
 import { ACCOUNTS, TREES, fakeApi, problem, requestsTo, systemInfo } from "../../test/fakeApi";
+import { budgets } from "./budget";
 import {
   financingEnd,
   parseChoice,
@@ -181,11 +183,39 @@ const PLAN: RepaymentPlan = {
   choice: { sourceAccountId: 7, onceAmount: 200000, onceDate: "2097-02-10", yearlyAmount: 0 },
 };
 
+const order = (partial: Partial<StandingOrderSummary>): StandingOrderSummary => ({
+  id: 1,
+  name: "Gehalt",
+  kind: "income",
+  account: { id: 1, name: "Girokonto" },
+  interval: "monthly",
+  anchorDate: "2090-01-01",
+  ended: false,
+  currentAmount: 200000,
+  ...partial,
+});
+/** From June 2097 on the insurance takes 100 € more per month than before. */
+const ORDERS = [
+  order({}),
+  order({ id: 2, name: "Miete", kind: "expense", currentAmount: 60000 }),
+  order({
+    id: 3,
+    name: "Versicherung",
+    kind: "expense",
+    interval: "yearly",
+    anchorDate: "2097-06-15",
+    currentAmount: 120000,
+  }),
+  order({ id: 5, name: "Beendet", kind: "expense", ended: true, currentAmount: 999 }),
+  order({ id: 4, name: "Kino", kind: "expense", account: { id: 3, name: "Bar" } }),
+];
+
 const base = {
   "GET /system/info": () => systemInfo(),
   "GET /accounts": () => Response.json([...ACCOUNTS, DEPOT]),
   "GET /categories": () => Response.json(TREES),
   "GET /financings": () => Response.json([LOAN, ONE_OFF]),
+  "GET /standing-orders": () => Response.json(ORDERS),
   "GET /repayment-plans": () => Response.json([]),
   "GET /repayment-settings": () =>
     Response.json({ settings: SETTINGS, suggestion: { sourceAccountId: 7 } }),
@@ -233,7 +263,6 @@ describe("repayment plan", () => {
     expect(screen.getByText("Dein Vermögen heute").closest(".ff-card")).toHaveTextContent(
       /14\.000,00/,
     );
-    expect(screen.getByText(/Pro Monat fehlen auf Girokonto/)).toHaveTextContent("25,00");
 
     const once = screen.getByRole("article", { name: "Einmal tilgen" });
     await waitFor(() =>
@@ -262,15 +291,29 @@ describe("repayment plan", () => {
         .closest("tr"),
     ).toHaveTextContent("458,00");
     const amounts = screen.getByRole("table", { name: "Sparbeträge pro Monat" });
+    await within(amounts).findByText("Bleibt übrig");
     expect(
       within(amounts)
         .getAllByRole("columnheader")
         .map((h) => h.textContent),
-    ).toEqual(["Zeitraum", "Musterdepot", "Einmal", "Notgroschen", "Kredit", "Zusammen"]);
+    ).toEqual([
+      "Zeitraum",
+      "Musterdepot",
+      "Einmal",
+      "Notgroschen",
+      "Kredit",
+      "Zusammen",
+      "Ausgaben",
+      "Raten",
+      "Pauschale",
+      "Bleibt übrig",
+    ]);
     const [, now, , later] = within(amounts).getAllByRole("row");
-    expect(now).toHaveTextContent(/^Heute150,00.€–500,00.€–650,00.€$/);
+    expect(now).toHaveTextContent(
+      /^Heute150,00.€–500,00.€–650,00.€600,00.€250,00.€470,00.€30,00.€$/,
+    );
     expect(later).toHaveTextContent(
-      /^April 2097 bis Januar 2098350,00.€200,00.€–100,00.€650,00.€$/,
+      /^April 2097 bis Januar 2098350,00.€200,00.€–100,00.€650,00.€700,00.€250,00.€470,00.€−70,00.€$/,
     );
     expect(within(amounts).getAllByRole("row")).toHaveLength(4); // not the months of the new loan
     await userEvent.selectOptions(screen.getByLabelText("Szenario"), "Finanzieren");
@@ -282,6 +325,25 @@ describe("repayment plan", () => {
     expect(screen.getByText(/Kredit endet im Januar 2098/)).toBeInTheDocument();
     const finance = screen.getByRole("article", { name: "Finanzieren" });
     expect(within(finance).queryByRole("list", { name: "Hinweise" })).not.toBeInTheDocument();
+  });
+
+  it("checks the amounts against income and costs of the tightest month", async () => {
+    const user = userEvent.setup();
+    fakeApi(base);
+    renderAt("/finanzierungen/tilgungsplan");
+    const table = await screen.findByRole("table", { name: "Rechnung pro Monat" });
+    // 2.000 − 600 − 100 − 250 − 470 − 650
+    expect(screen.getByText("Nein, das ist zu viel.").closest("p")).toHaveTextContent(
+      /Juni 2097\) fehlen auf Girokonto 70,00/,
+    );
+    const left = within(table).getByText("= Bleibt übrig").closest("tr");
+    expect(left).toHaveTextContent(/30,00.€180,00.€−70,00.€$/);
+    expect(within(table).getByText("Versicherung (anteilig)").closest("tr")).toHaveTextContent(
+      /––100,00.€$/,
+    );
+    expect(within(table).queryByText("Kino")).not.toBeInTheDocument(); // paid from another account
+    await user.click(screen.getByRole("button", { name: "Einzelne Posten ausblenden" }));
+    expect(within(table).queryByText("Miete")).not.toBeInTheDocument();
   });
 
   it("calls no winner when scenarios are practically equal", async () => {
@@ -385,6 +447,24 @@ describe("repayment plan", () => {
 });
 
 describe("repayment plan model", () => {
+  it("takes what the annual-costs account pays off the costs", () => {
+    const row = {
+      title: "x",
+      from: "2097-07-01",
+      to: "2097-07-31",
+      amounts: {},
+      transfers: [
+        { purpose: "other" as const, accountId: 4, amount: 5000 },
+        { purpose: "first" as const, accountId: 4, amount: 300 },
+        { purpose: "other" as const, accountId: 7, amount: 20 },
+      ],
+    };
+    const [budget] = budgets([row], ORDERS, [LOAN, ONE_OFF], SETTINGS, new Set([4]));
+    expect(budget!.savings).toBe(5320);
+    expect(budget!.costs.at(-1)!.amount).toBe(-5000); // of the 10.000 for the insurance
+    expect(budget!.installments.map((i) => i.name)).toEqual(["Kredit"]);
+  });
+
   it("parses what it shows", () => {
     const form = settingsForm({ settings: SETTINGS, suggestion: {} });
     expect(parseSettings(form).value).toEqual(SETTINGS);

@@ -52,7 +52,7 @@
 - Wealth on the page is **the money on accounts and in depots**, without debts, so it starts at what the rest of the app shows. Only the final figure, which decides, is after tax and debts. A line says what is left to refinance when the financing ends.
 - Chart and month table show that money: all scenarios, or one with its accounts.
 - A savings table shows per period what to set aside for the depot, each one-off payment, the reserve and the financing, although some share an account. Below it: the goal of each amount and until when.
-- The average monthly change of the main account over the next 12 months shows whether the living costs are realistic.
+- Below it the budget of the main account per period, for its **tightest month**: income − costs − installments − living costs − savings, from the standing orders and financings with today's amounts. Rarer costs count as a monthly share, and what the regular transfer to the annual-costs account pays comes off them. The sums also stand next to the savings table's total.
 
 ### 3. Plan and extra payments
 

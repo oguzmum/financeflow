@@ -243,6 +243,7 @@ function Planner({
           result={comparison.data}
           name={name}
           settings={input.settings}
+          accounts={accounts}
           financing={financing}
           saved={plan?.scenario}
           disabled={!settled || comparison.isPlaceholderData || save.isPending}
@@ -488,6 +489,7 @@ function Scenarios({
   result,
   name,
   settings,
+  accounts,
   financing,
   saved,
   disabled,
@@ -496,6 +498,7 @@ function Scenarios({
   result: RepaymentComparison;
   name: (id: number) => string;
   settings: RepaymentSettings;
+  accounts: readonly Account[];
   financing: FinancingSummary;
   saved?: RepaymentScenarioKind;
   disabled: boolean;
@@ -509,7 +512,7 @@ function Scenarios({
   const ordered = [...result.scenarios].sort((a, b) => b.wealth - a.wealth);
   return (
     <>
-      <Today result={result} main={name(main)} />
+      <Today result={result} />
       {end !== undefined && (
         <p className="app-hint">
           {financing.name} endet im {month(financing.balloon!.dueDate)}. Verglichen wird bis{" "}
@@ -522,6 +525,7 @@ function Scenarios({
         result={result}
         financing={financing}
         settings={settings}
+        accounts={accounts}
         name={name}
         end={end}
         initial={saved ?? result.best}
@@ -622,25 +626,14 @@ function Scenarios({
   );
 }
 
-/** Where every scenario starts, and what is left on the main account per month. */
-function Today({ result, main }: { result: RepaymentComparison; main: string }) {
+/** Where every scenario starts. */
+function Today({ result }: { result: RepaymentComparison }) {
   return (
     <Card title="Dein Vermögen heute">
       <p className="ff-stat app-rp-today">{signed(moneyAt(result.scenarios[0]!.course[0]!))}</p>
       <p className="text-small ff-muted app-hint">
         Alle privaten Konten und Depots. Schulden und Autowert zählen nicht mit.
       </p>
-      {result.mainMonthly !== undefined && (
-        <p className="app-hint">
-          {result.mainMonthly < 0 ? "Pro Monat fehlen auf " : "Pro Monat bleiben auf "}
-          {main} im Schnitt <strong>{money(Math.abs(result.mainMonthly))}</strong>
-          {result.mainMonthly < 0 ? "." : " übrig."}{" "}
-          <span className="text-small ff-muted">
-            Nach allen Daueraufträgen, Raten, Überträgen und der Pauschale, in den nächsten 12
-            Monaten.
-          </span>
-        </p>
-      )}
     </Card>
   );
 }

@@ -20,6 +20,7 @@ From the financings page: pick a financing, compare the scenarios of [ADR-0015](
 - [x] Compared until a new loan is paid off; no winner within 500 €; spending account (`V20__repayment_spending_account.sql`)
 - [x] Table with every month until the financing ends
 - [x] Wealth without debts in chart and tables; what to set aside per month and purpose, one-off payments included
+- [x] Budget per period from standing orders and financings: do the amounts fit?
 - [x] WP-56 page and endpoint removed
 - [x] Tests with fictional figures
 - [ ] Checked by me in the browser

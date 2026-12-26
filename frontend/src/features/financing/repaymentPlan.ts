@@ -240,8 +240,17 @@ export const moneyAt = (p: RepaymentScenario["course"][number]) =>
 
 export type SavingsPlan = {
   columns: { key: string; label: string }[];
-  /** Today first, then every period with the same amounts; `amounts` by column key. */
-  rows: { title: string; amounts: Record<string, number> }[];
+  /** Today first, then every period with the same amounts. */
+  rows: SavingsRow[];
+};
+
+export type SavingsRow = {
+  title: string;
+  from: string;
+  to: string;
+  /** By column key. */
+  amounts: Record<string, number>;
+  transfers: readonly (RepaymentTransfer & { purpose?: RepaymentAllocation["purpose"] })[];
 };
 
 /** The monthly transfers by what they are for; up to `until`, after that only a new loan would run on. */
@@ -269,9 +278,13 @@ export function savingsPlan(
     for (const { key, amount } of list) amounts[key] = (amounts[key] ?? 0) + amount;
     return amounts;
   };
-  const rows = [
+  const now = s.course[0]!.date;
+  const rows: SavingsRow[] = [
     {
       title: "Heute",
+      from: now,
+      to: now,
+      transfers: today,
       amounts: add(
         today.map((t) => ({
           key: t.accountId === settings.reserveAccountId ? reserve.key : account(t.accountId).key,
@@ -281,8 +294,12 @@ export function savingsPlan(
     },
     ...s.phases
       .filter((p) => !until || p.from <= until)
+      .map((p) => ({ ...p, to: until && p.to > until ? until : p.to }))
       .map((p) => ({
-        title: phaseTitle({ from: p.from, to: until && p.to > until ? until : p.to }),
+        title: phaseTitle(p),
+        from: p.from,
+        to: p.to,
+        transfers: p.transfers,
         amounts: add(p.transfers.map((t) => ({ key: column(t).key, amount: t.amount }))),
       })),
   ];

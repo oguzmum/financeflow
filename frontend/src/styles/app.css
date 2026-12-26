@@ -2849,11 +2849,40 @@
   line-height: 1.4;
   font-weight: 600;
 }
-@media (max-width: 899px) {
-  .app-rp-savings th:first-child {
-    min-width: 110px;
-    white-space: normal;
-  }
+.app-rp-savings .app-rp-total {
+  border-right: 2px solid var(--line-strong);
+}
+.app-rp-savings th,
+.app-rp-savings td {
+  padding-inline: var(--space-2);
+}
+.app-rp-savings thead th {
+  white-space: normal;
+  vertical-align: bottom;
+}
+.app-rp-savings tbody th:first-child {
+  min-width: 110px;
+  white-space: normal;
+}
+.app-rp-months .app-rp-result > * {
+  border-top: 2px solid var(--line-strong);
+}
+.app-rp-tightest {
+  display: block;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.app-rp-budget {
+  max-height: none;
+}
+.app-rp-months .app-rp-item th {
+  padding-left: var(--space-6);
+  color: inherit;
+}
+.app-rp-short,
+.app-rp-short .ff-amount {
+  color: var(--expense);
 }
 .app-rp-goals {
   margin: 4px 0 0;
