@@ -9,9 +9,12 @@ import financeflow.ledger.domain.AccountKind;
 import financeflow.planning.domain.RepaymentPlan.Choice;
 import financeflow.planning.domain.RepaymentPlan.Scenario;
 import financeflow.planning.domain.RepaymentScenarios.Account;
+import financeflow.planning.domain.RepaymentScenarios.OneOff;
 import financeflow.planning.domain.RepaymentScenarios.Overdraft;
+import financeflow.planning.domain.RepaymentScenarios.Purpose;
 import financeflow.planning.domain.RepaymentScenarios.Result;
 import financeflow.planning.domain.RepaymentScenarios.Situation;
+import financeflow.planning.domain.RepaymentScenarios.Target;
 import financeflow.shared.Money;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -19,6 +22,7 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
 /** The scenarios of ADR-0015 with fictional figures; pure domain code, no database. */
@@ -31,6 +35,12 @@ class RepaymentScenariosTest {
     private static final long BROKER = 5;
     private static final long YEARLY_COSTS = 6;
     private static final long SPENDING = 7;
+
+    private static final Target FIRST = new Target(Purpose.FIRST, YEARLY_COSTS, null);
+    private static final Target TO_RESERVE = new Target(Purpose.RESERVE, RESERVE, null);
+    private static final Target FOR_CAR = new Target(Purpose.FINANCING, SAVINGS, 1L);
+    private static final Target FOR_LOAN = new Target(Purpose.ONE_OFF, SAVINGS, 9L);
+    private static final Target TO_DEPOT = Target.other(DEPOT);
 
     private static final LocalDate TODAY = parse("2026-12-31");
     private static final Choice NOTHING = choice(0, null, 0, null);
@@ -65,10 +75,14 @@ class RepaymentScenariosTest {
 
         assertThat(finance.phases())
                 .containsExactly(
-                        phase("2027-01", "2027-01", Map.of(YEARLY_COSTS, eur(500))),
-                        phase("2027-02", "2027-03", Map.of(RESERVE, eur(500))),
-                        phase("2027-04", "2027-04", Map.of(RESERVE, eur(200), SAVINGS, eur(150), DEPOT, eur(150))),
-                        phase("2027-05", "2028-12", Map.of(SAVINGS, eur(150), DEPOT, eur(350))));
+                        phase("2027-01", "2027-01", Map.of(FIRST, eur(500))),
+                        phase("2027-02", "2027-03", Map.of(TO_RESERVE, eur(500))),
+                        phase(
+                                "2027-04",
+                                "2027-04",
+                                Map.of(TO_RESERVE, eur(200), FOR_CAR, eur(150), TO_DEPOT, eur(150))),
+                        phase("2027-05", "2027-12", Map.of(FOR_CAR, eur(150), TO_DEPOT, eur(350))),
+                        phase("2028-01", "2028-12", Map.of(Target.other(SAVINGS), eur(150), TO_DEPOT, eur(350))));
         assertThat(finance.finalPayment()).isEqualTo(eur(4_900));
         assertThat(finance.newLoan().amount()).isEqualTo(eur(4_900 - 9 * 150));
     }
@@ -199,9 +213,9 @@ class RepaymentScenariosTest {
                         "2029-01",
                         "2029-12",
                         Map.of(
-                                SAVINGS,
+                                Target.other(SAVINGS),
                                 eur(150),
-                                DEPOT,
+                                TO_DEPOT,
                                 eur(350).plus(finance.newLoan().installment()))));
     }
 
@@ -244,8 +258,8 @@ class RepaymentScenariosTest {
         Situation s = situation(CAR, movements);
         List<Account> accounts = new ArrayList<>(s.accounts());
         accounts.add(new Account(SPENDING, AccountKind.CHECKING, eur(20), eur(20)));
-        Situation pocketMoney =
-                new Situation(s.today(), accounts, movements, transfers, s.otherDebts(), s.financing(), s.stored());
+        Situation pocketMoney = new Situation(
+                s.today(), accounts, movements, transfers, List.of(), s.otherDebts(), s.financing(), s.stored());
 
         RepaymentScenarios saved = RepaymentScenarios.compute(pocketMoney, settings(0, 0, 0, 0), NOTHING);
         RepaymentScenarios spent = RepaymentScenarios.compute(pocketMoney, settings(0, 0, 0, 0, SPENDING), NOTHING);
@@ -256,8 +270,71 @@ class RepaymentScenariosTest {
                 .extracting(Overdraft::accountId)
                 .isEmpty();
         assertThat(spent.mainMonthly()).isEqualTo(eur(50)); // the transfer leaves the main account either way
-        assertThat(spent.results().getFirst().phases().getFirst().amounts()).containsEntry(SPENDING, eur(50));
+        assertThat(spent.results().getFirst().phases().getFirst().amounts())
+                .containsEntry(Target.other(SPENDING), eur(50));
         assertThatThrownBy(() -> settings(0, 0, 0, 0, SAVINGS)).hasMessageContaining("Konto zum Ausgeben");
+    }
+
+    @Test
+    void moneyIsSetAsideEvenlyForAOneOffPayment() {
+        // Reserve full in April; 1.990 € due in December: 200 € in April … 249 € would be exact for 8 months
+        Result save = result(withOneOff(1_990, settings(0, 0, 0, 0), NOTHING), Scenario.SAVE);
+
+        assertThat(save.phases().subList(2, 5))
+                .containsExactly(
+                        phase("2027-04", "2027-04", Map.of(TO_RESERVE, eur(200), FOR_LOAN, eur(249), FOR_CAR, eur(51))),
+                        phase("2027-05", "2027-11", Map.of(FOR_LOAN, eur(249), FOR_CAR, eur(251))),
+                        phase("2027-12", "2027-12", Map.of(FOR_CAR, eur(500))));
+        assertThat(save.saved())
+                .singleElement()
+                .satisfies(s -> assertThat(s.saved()).isEqualTo(eur(1_990)));
+        assertThat(save.overdrafts()).isEmpty();
+        // the money set aside doesn't pay for the car: 51 + 7 × 251 + 500, and 2 € more than needed
+        assertThat(save.newLoan().amount()).isEqualTo(eur(4_900 - 51 - 7 * 251 - 500));
+    }
+
+    @Test
+    void whatIsMissingForAOneOffPaymentIsReported() {
+        Result save = result(withOneOff(5_000, settings(0, 0, 0, 0), NOTHING), Scenario.SAVE);
+        assertThat(save.saved())
+                .singleElement()
+                .satisfies(s -> assertThat(s.saved()).isEqualTo(eur(300 + 7 * 500)));
+        assertThat(save.savingsMonthly()).isEqualTo(eur(500)); // only in December
+    }
+
+    @Test
+    void savingForYearlyPaymentsStartsHighAndDropsOnceTheTightestOneIsPaid() {
+        // Source is empty after the one-off, so 1.200 € per year have to be saved from April on
+        Financing longer = financing("0", 1_300_000, 10_000, "2027-01-15", "2030-12-15");
+        Result yearly = result(
+                compute(longer, settings(0, 0, 0, 0), choice(400_000, "2027-01-20", 120_000, null)), Scenario.YEARLY);
+
+        assertThat(yearly.extraPayments()).hasSize(4);
+        assertThat(yearly.extraPayments())
+                .allSatisfy(e -> assertThat(e.fromMain()).isEqualTo(eur(0)));
+        // 10 months until January 2028, then 12 months each, then 11 months for a balloon payment of 700 €
+        assertThat(yearly.phases().stream().map(p -> p.amounts().get(FOR_CAR)).filter(Objects::nonNull))
+                .containsExactly(eur(120), eur(120), eur(100), eur(64));
+        assertThat(yearly.newLoan().amount()).isEqualTo(eur(0));
+    }
+
+    private static RepaymentScenarios withOneOff(long euros, RepaymentSettings settings, Choice choice) {
+        List<Projection.Movement> movements = new ArrayList<>(income());
+        movements.add(new Projection.Movement("one-off", parse("2027-12-10"), GIRO, eur(-euros)));
+        Situation s = situation(CAR, movements);
+        List<OneOff> oneOffs = List.of(new OneOff(9, "Darlehen", parse("2027-12-10"), eur(euros), GIRO));
+        return RepaymentScenarios.compute(
+                new Situation(
+                        s.today(),
+                        s.accounts(),
+                        movements,
+                        List.of(),
+                        oneOffs,
+                        s.otherDebts(),
+                        s.financing(),
+                        s.stored()),
+                settings,
+                choice);
     }
 
     @Test
@@ -290,6 +367,7 @@ class RepaymentScenariosTest {
                         new Account(DEPOT, AccountKind.BROKERAGE, eur(6_000), eur(6_000)),
                         new Account(BROKER, AccountKind.BROKERAGE, eur(4_000), eur(2_000))),
                 movements,
+                List.of(),
                 List.of(),
                 date -> Money.ZERO,
                 financing,
@@ -335,7 +413,7 @@ class RepaymentScenariosTest {
                 BROKER, ct(once), date == null ? null : parse(date), ct(yearly), savings == null ? null : ct(savings));
     }
 
-    private static RepaymentScenarios.Phase phase(String from, String to, Map<Long, Money> amounts) {
+    private static RepaymentScenarios.Phase phase(String from, String to, Map<Target, Money> amounts) {
         return new RepaymentScenarios.Phase(YearMonth.parse(from), YearMonth.parse(to), amounts);
     }
 

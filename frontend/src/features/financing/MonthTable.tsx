@@ -2,13 +2,13 @@ import { useState } from "react";
 import type { FinancingSummary, RepaymentComparison, RepaymentScenarioKind } from "../../api/types";
 import { Amount, Card, Field, Select } from "../../components";
 import { cents } from "../../lib/money";
-import { SCENARIO_LABEL, month } from "./repaymentPlan";
+import { SCENARIO_LABEL, moneyAt, month } from "./repaymentPlan";
 
 type Column = { label: string; values: number[]; strong?: boolean };
 
 /**
  * Every month until the financing ends (WP-57), like the spreadsheet it replaces: the wealth of all scenarios side by
- * side, or one scenario with its accounts and debts. `end` is the index of the last month shown.
+ * side, or one scenario with its accounts. Debts are left out: it starts at what is there today. `end` is the index of the last month shown.
  */
 export function MonthTable({
   result,
@@ -34,19 +34,15 @@ export function MonthTable({
         label: name(id),
         values: course.map((p) => p.balances[n]!),
       })),
-      { label: "Steuer auf Gewinne", values: course.map((p) => -p.gainsTax) },
-      { label: `Schulden ${financing.name}`, values: course.map((p) => -p.debt) },
-      { label: "Andere Schulden", values: course.map((p) => -p.otherDebts) },
-      { label: "Neuer Kredit", values: course.map((p) => -p.newLoan) },
     ];
     columns = [
-      { label: "Vermögen", values: course.map((p) => p.wealth), strong: true },
+      { label: "Vermögen", values: course.map(moneyAt), strong: true },
       ...parts.filter((c) => c.values.some((v) => v !== 0)),
     ];
   } else {
     columns = result.scenarios.map((s) => ({
       label: SCENARIO_LABEL[s.kind],
-      values: s.course.slice(0, until).map((p) => p.wealth),
+      values: s.course.slice(0, until).map(moneyAt),
     }));
   }
 
@@ -107,8 +103,20 @@ export function MonthTable({
       </div>
       <p className="text-small ff-muted app-hint">
         Stand jeweils am Monatsende
-        {end !== undefined && `, bis ${financing.name} im ${month(dates.at(-1)!)} endet`}.
+        {end !== undefined && `, bis ${financing.name} im ${month(dates.at(-1)!)} endet`}. Nur dein
+        Geld auf Konten und in Depots, ohne Schulden. Zahlst du eine Sondertilgung oder die
+        Schlussrate, sinkt es in dem Monat.
       </p>
+      {end !== undefined &&
+        result.scenarios
+          .filter((s) => s.newLoan > 0)
+          .map((s) => (
+            <p key={s.kind} className="text-small ff-muted app-hint">
+              Bei „{SCENARIO_LABEL[s.kind]}“ musst du danach noch{" "}
+              <Amount value={cents(s.newLoan)} kind="transfer" /> weiterfinanzieren. Das ist hier
+              nicht abgezogen.
+            </p>
+          ))}
     </Card>
   );
 }

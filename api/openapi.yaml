@@ -5022,7 +5022,7 @@ components:
           $ref: "#/components/schemas/RepaymentChoice"
     RepaymentComparison:
       type: object
-      required: [horizon, best, scenarios, transfersToday, today, accountIds]
+      required: [horizon, best, scenarios, transfersToday, accountIds]
       properties:
         horizon:
           description: |
@@ -5042,8 +5042,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RepaymentTransfer"
-        today:
-          $ref: "#/components/schemas/RepaymentToday"
         accountIds:
           description: The accounts behind `balances` of every course point, in that order
           type: array
@@ -5053,35 +5051,11 @@ components:
             What the main account gains or loses per month without extra payments, on average over the next 12 full
             months; absent if there is no full month
           $ref: "#/components/schemas/Cents"
-    RepaymentToday:
-      description: What today's wealth is made of
-      type: object
-      required: [assets, debts, wealth]
-      properties:
-        assets:
-          description: Private accounts and depots after tax
-          $ref: "#/components/schemas/Cents"
-        debts:
-          description: The compared financing first
-          type: array
-          items:
-            $ref: "#/components/schemas/RepaymentDebt"
-        wealth:
-          description: Assets minus debts
-          $ref: "#/components/schemas/Cents"
-    RepaymentDebt:
-      type: object
-      required: [financingId, name, remaining]
-      properties:
-        financingId: { type: integer, format: int64 }
-        name: { type: string }
-        remaining:
-          $ref: "#/components/schemas/Cents"
     RepaymentScenario:
       type: object
       required:
         [kind, wealth, differenceToBest, closeToBest, finalPayment, newLoan, newLoanInstallment, newLoanInterest, interest, fees,
-         saleTax, savingsMonthly, payoffDate, extraPayments, phases, overdrafts, course]
+         saleTax, savingsMonthly, payoffDate, extraPayments, phases, oneOffs, overdrafts, course]
       properties:
         kind:
           $ref: "#/components/schemas/RepaymentScenarioKind"
@@ -5116,7 +5090,7 @@ components:
           description: For depot shares sold before the horizon
           $ref: "#/components/schemas/Cents"
         savingsMonthly:
-          description: Into savings per month once the reserve is full
+          description: The most that is set aside for the financing in a month
           $ref: "#/components/schemas/Cents"
         payoffDate:
           description: Of the financing, or of the new loan if there is one
@@ -5131,6 +5105,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RepaymentPhase"
+        oneOffs:
+          description: Other financings due in one payment; money is set aside for them
+          type: array
+          items:
+            $ref: "#/components/schemas/RepaymentOneOff"
         overdrafts:
           description: The first month each account falls below zero
           type: array
@@ -5180,7 +5159,39 @@ components:
         transfers:
           type: array
           items:
-            $ref: "#/components/schemas/RepaymentTransfer"
+            $ref: "#/components/schemas/RepaymentAllocation"
+    RepaymentTransferPurpose:
+      description: |
+        `reserve`, `one_off` (another financing due in one payment), `financing` (the compared one: yearly extra
+        payments and balloon payment), `first` (the account that comes first once), `other` (standing transfers and
+        what is left for the depot)
+      type: string
+      enum: [reserve, one_off, financing, first, other]
+    RepaymentAllocation:
+      type: object
+      required: [purpose, accountId, amount]
+      properties:
+        purpose:
+          $ref: "#/components/schemas/RepaymentTransferPurpose"
+        accountId: { type: integer, format: int64 }
+        financingId:
+          description: Only for `one_off` and `financing`
+          type: integer
+          format: int64
+        amount:
+          $ref: "#/components/schemas/Cents"
+    RepaymentOneOff:
+      type: object
+      required: [financingId, name, dueDate, amount, saved]
+      properties:
+        financingId: { type: integer, format: int64 }
+        name: { type: string }
+        dueDate: { type: string, format: date }
+        amount:
+          $ref: "#/components/schemas/Cents"
+        saved:
+          description: Set aside by then or by the horizon; the rest comes from the financing's account
+          $ref: "#/components/schemas/Cents"
     RepaymentOverdraft:
       type: object
       required: [accountId, date, balance]

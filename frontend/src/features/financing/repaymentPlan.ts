@@ -2,6 +2,7 @@
  * Repayment plans (WP-57, ADR-0015): form parsing and texts. The scenarios are computed only by the server.
  */
 import type {
+  RepaymentAllocation,
   RepaymentChoice,
   RepaymentPlan,
   RepaymentScenario,
@@ -233,15 +234,115 @@ export function phaseTitle({ from, to }: { from: string; to: string }): string {
   return from.slice(0, 7) === to.slice(0, 7) ? month(from) : `${month(from)} bis ${month(to)}`;
 }
 
-/** Every account that gets a transfer in this phase or today, so a stopped one shows up with 0. */
-export function phaseRows(
-  transfers: readonly RepaymentTransfer[],
+/** All accounts and depots at that point, without debts and before tax: the wealth the rest of the app shows. */
+export const moneyAt = (p: RepaymentScenario["course"][number]) =>
+  p.balances.reduce((sum, balance) => sum + balance, 0);
+
+export type SavingsPlan = {
+  columns: { key: string; label: string }[];
+  /** Today first, then every period with the same amounts; `amounts` by column key. */
+  rows: { title: string; amounts: Record<string, number> }[];
+};
+
+/** The monthly transfers by what they are for; up to `until`, after that only a new loan would run on. */
+export function savingsPlan(
+  s: RepaymentScenario,
   today: readonly RepaymentTransfer[],
-): { accountId: number; amount: number; today: number }[] {
-  const of = (list: readonly RepaymentTransfer[], id: number) =>
-    list.find((t) => t.accountId === id)?.amount ?? 0;
-  const ids = [...new Set([...transfers, ...today].map((t) => t.accountId))].sort((a, b) => a - b);
-  return ids.map((id) => ({ accountId: id, amount: of(transfers, id), today: of(today, id) }));
+  settings: RepaymentSettings,
+  financing: string,
+  name: (id: number) => string,
+  until?: string,
+): SavingsPlan {
+  const account = (id: number) => ({ key: `account-${id}`, label: name(id) });
+  const reserve = { key: "reserve", label: "Notgroschen" };
+  const loan = { key: "financing", label: financing };
+  const oneOffs = s.oneOffs.map((o) => ({ key: `one-off-${o.financingId}`, label: o.name }));
+  const column = (t: RepaymentAllocation) => {
+    if (t.purpose === "reserve") return reserve;
+    if (t.purpose === "financing") return loan;
+    if (t.purpose === "one_off")
+      return oneOffs.find((o) => o.key === `one-off-${t.financingId}`) ?? account(t.accountId);
+    return account(t.accountId);
+  };
+  const add = (list: readonly { key: string; amount: number }[]) => {
+    const amounts: Record<string, number> = {};
+    for (const { key, amount } of list) amounts[key] = (amounts[key] ?? 0) + amount;
+    return amounts;
+  };
+  const rows = [
+    {
+      title: "Heute",
+      amounts: add(
+        today.map((t) => ({
+          key: t.accountId === settings.reserveAccountId ? reserve.key : account(t.accountId).key,
+          amount: t.amount,
+        })),
+      ),
+    },
+    ...s.phases
+      .filter((p) => !until || p.from <= until)
+      .map((p) => ({
+        title: phaseTitle({ from: p.from, to: until && p.to > until ? until : p.to }),
+        amounts: add(p.transfers.map((t) => ({ key: column(t).key, amount: t.amount }))),
+      })),
+  ];
+  const others = [...today, ...s.phases.flatMap((p) => p.transfers)].map((t) => t.accountId);
+  const columns = [
+    account(settings.depotAccountId),
+    ...oneOffs,
+    reserve,
+    loan,
+    ...[...new Set(others)].sort((a, b) => a - b).map(account),
+  ].filter(
+    (c, n, all) =>
+      all.findIndex((other) => other.key === c.key) === n && rows.some((r) => r.amounts[c.key]),
+  );
+  return { columns, rows };
+}
+
+/** What each amount is for and until when, in words. */
+export function savingsGoals(
+  s: RepaymentScenario,
+  settings: RepaymentSettings,
+  financing: string,
+  name: (id: number) => string,
+): { label: string; text: string }[] {
+  const last = (purpose: RepaymentAllocation["purpose"]) =>
+    s.phases.filter((p) => p.transfers.some((t) => t.purpose === purpose)).at(-1);
+  const goals = s.oneOffs.map((o) => ({
+    label: o.name,
+    text:
+      o.saved >= o.amount
+        ? `${euro(o.amount)}, fällig im ${month(o.dueDate)}. Bis dahin ist alles zusammen.`
+        : `${euro(o.amount)}, fällig im ${month(o.dueDate)}. Zurückgelegt sind bis dahin nur ${euro(o.saved)}.`,
+  }));
+  const reserve = last("reserve");
+  if (!reserve && settings.reserveTarget > 0 && s.phases.length > 0)
+    goals.push({
+      label: "Notgroschen",
+      text: `${euro(settings.reserveTarget)} sind ab ${month(s.phases[0]!.from)} schon da, dafür legst du nichts mehr zurück.`,
+    });
+  if (reserve)
+    goals.push({
+      label: "Notgroschen",
+      text: `bis ${euro(settings.reserveTarget)} auf ${name(settings.reserveAccountId)} liegen, das ist im ${month(reserve.to)} so weit.`,
+    });
+  if (last("financing")) {
+    const yearly = s.kind === "yearly" ? s.extraPayments.at(-1) : undefined;
+    const balloon = s.finalPayment > 0 ? `die Schlussrate von ${euro(s.finalPayment)}` : "";
+    const text =
+      s.kind === "finance"
+        ? `für ${balloon}. Was am Ende fehlt, finanzierst du weiter: ${euro(s.newLoan)}.`
+        : yearly
+          ? `für jedes Jahr ${euro(yearly.amount + yearly.fee)} Sondertilgung mit Gebühr${balloon && ` und ${balloon}`}.`
+          : `für ${balloon}.`;
+    goals.push({ label: financing, text });
+  }
+  goals.push({
+    label: name(settings.depotAccountId),
+    text: "dein Sparplan. Er bekommt alles, was übrig bleibt.",
+  });
+  return goals;
 }
 
 /**
@@ -295,6 +396,10 @@ export function warnings(
       result.push(
         `Für die Sondertilgung am ${formatDate(e.date)} fehlen ${euro(e.fromMain)}, sie kommen von ${name(main)}.`,
       );
+  }
+  for (const o of s.oneOffs) {
+    if (o.saved < o.amount)
+      result.push(`Für ${o.name} fehlen im ${month(o.dueDate)} ${euro(o.amount - o.saved)}.`);
   }
   if (s.kind !== "finance" && s.newLoan > 0)
     result.push(`Für die Schlussrate fehlen am Ende ${euro(s.newLoan)}.`);

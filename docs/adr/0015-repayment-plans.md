@@ -37,11 +37,11 @@
 
 1. **Start:** today's balances; depots at market value (ADR-0011). Rest of the current month: what is due after today, without growth.
 2. **Every following month, in order:** growth (depots: return, `savings` accounts: interest, both as an effective monthly rate), future bookings, standing orders, payments of all financings, living costs.
-3. **The monthly amount** replaces the monthly transfers from the main account into the reserve and savings accounts. It goes to the chosen account in the chosen first month, then to the reserve until its target is reached, then it is split between savings and depot.
-4. **Split:** `finance`/`continue`: the entered share goes to savings. Others: the smallest whole-euro amount that covers the balloon payment, at most the monthly amount; for `save` it can be overridden.
-5. **Extra payments:** the one-off comes from the source account, the yearly ones from savings above the reserve, then from the source. What is missing comes from the main account and is reported. The fee is added; selling from a depot costs the tax on the share of gains sold.
+3. **The monthly amount** replaces the monthly transfers from the main account into the reserve and savings accounts. It goes to the chosen account in the chosen first month, then to the reserve until its target is reached, then to **other financings due in one payment** (the earliest first, the same whole-euro amount every month until the one before it is due), then it is split between savings and depot.
+4. **Split:** `finance`/`continue`: the entered share goes to savings. Others: from one goal to the next (yearly extra payment, balloon payment) the smallest whole-euro amount that leaves none of them shorter of money than saving everything would; a drop below 10 € is ignored. For `save` it can be overridden.
+5. **Extra payments:** the one-off comes from the source account, the yearly ones from savings above the reserve and what is set aside for one-off payments, then from the source. What is missing comes from the main account and is reported. The fee is added; selling from a depot costs the tax on the share of gains sold.
 6. **Installments no longer due** after an early payoff go to savings.
-7. **Balloon payment:** from savings above the reserve; the rest is a new loan.
+7. **Balloon payment:** from savings above the reserve and what is set aside; the rest is a new loan.
 8. **After the balloon payment**, only if a scenario needs a new loan: all scenarios run on until it is paid off, so its interest counts. Everyone has the same money: who pays less than the highest new installment invests the difference. The monthly amount is split as in `finance`.
 9. **Wealth** = balances − tax on the depots' gains − remaining debts of all private financings − what is left of the new loan.
 10. **Spending account:** its monthly transfers are gone in the same month, except what the account's own planned payments need.
@@ -49,9 +49,10 @@
 ### 2a. Reading the result
 
 - Scenarios less than **500 €** below the best one count as practically equal; then no winner is named.
-- The chart shows the **difference to the first scenario**, because the wealth curves lie on top of each other.
-- A table shows every month until the financing ends: the wealth of all scenarios, or one scenario with its accounts and debts, which add up to the wealth.
-- Today's wealth is broken down into assets and debts; the average monthly change of the main account over the next 12 months shows whether the living costs are realistic.
+- Wealth on the page is **the money on accounts and in depots**, without debts, so it starts at what the rest of the app shows. Only the final figure, which decides, is after tax and debts. A line says what is left to refinance when the financing ends.
+- Chart and month table show that money: all scenarios, or one with its accounts.
+- A savings table shows per period what to set aside for the depot, each one-off payment, the reserve and the financing, although some share an account. Below it: the goal of each amount and until when.
+- The average monthly change of the main account over the next 12 months shows whether the living costs are realistic.
 
 ### 3. Plan and extra payments
 

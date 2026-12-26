@@ -12,13 +12,14 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.TreeMap;
 import java.util.function.Function;
-import java.util.stream.IntStream;
 
 /**
  * Ways to pay off a financing, compared by the wealth at its end (ADR-0015, WP-57). Every scenario runs through the
@@ -38,6 +39,9 @@ public record RepaymentScenarios(LocalDate horizon, List<Result> results, Scenar
 
     private static final int MAIN_MONTHS = 12;
 
+    /** Cents; a smaller drop of the savings rate is ignored. */
+    private static final long MIN_CHANGE = 1_000;
+
     /**
      * An account at the end of today.
      *
@@ -49,6 +53,12 @@ public record RepaymentScenarios(LocalDate horizon, List<Result> results, Scenar
     /** A monthly standing transfer out of the main account that stays as it is. */
     public record Transfer(long toAccountId, YearMonth month, Money amount) {}
 
+    /** Another private financing that is due in one payment; money is set aside for it. */
+    public record OneOff(long financingId, String name, LocalDate dueDate, Money amount, long accountId) {}
+
+    /** @param saved at most the amount; the rest comes from its account */
+    public record Saved(OneOff oneOff, Money saved) {}
+
     /**
      * What the app knows.
      *
@@ -56,6 +66,7 @@ public record RepaymentScenarios(LocalDate horizon, List<Result> results, Scenar
      * @param movements everything dated after today up to the horizon, except the financing itself and, from next
      *     month on, the transfers that the monthly amount replaces
      * @param transfers the monthly transfers among them, for {@link Phase}
+     * @param oneOffs due after today, by due date; their payments are among the movements up to the horizon
      * @param otherDebts remaining debts of the other private financings at the end of a day
      * @param financing without the plan's own future extra payments
      */
@@ -64,6 +75,7 @@ public record RepaymentScenarios(LocalDate horizon, List<Result> results, Scenar
             List<Account> accounts,
             List<Projection.Movement> movements,
             List<Transfer> transfers,
+            List<OneOff> oneOffs,
             Function<LocalDate, Money> otherDebts,
             Financing financing,
             Map<StoredPayment.Key, StoredPayment> stored) {}
@@ -76,8 +88,9 @@ public record RepaymentScenarios(LocalDate horizon, List<Result> results, Scenar
      * @param payoffDate of the financing, or of the new loan if there is one
      * @param mainMonthly see {@link RepaymentScenarios}
      * @param saleTax for selling depot shares until the horizon
-     * @param savingsMonthly what goes to savings per month once the reserve is full
+     * @param savingsMonthly the most that is set aside for the financing in a month
      * @param phases the monthly transfers, one entry per stretch of months with the same ones
+     * @param saved for each one-off payment what was set aside when it was due, or until the horizon
      * @param overdrafts the first month each account falls below zero
      * @param course today and each month end
      */
@@ -94,6 +107,7 @@ public record RepaymentScenarios(LocalDate horizon, List<Result> results, Scenar
             LocalDate payoffDate,
             List<Extra> extraPayments,
             List<Phase> phases,
+            List<Saved> saved,
             List<Overdraft> overdrafts,
             List<Point> course,
             Money mainMonthly) {
@@ -117,6 +131,7 @@ public record RepaymentScenarios(LocalDate horizon, List<Result> results, Scenar
                     payoffDate,
                     extraPayments,
                     phases,
+                    saved,
                     overdrafts,
                     course,
                     mainMonthly);
@@ -133,8 +148,32 @@ public record RepaymentScenarios(LocalDate horizon, List<Result> results, Scenar
      */
     public record Extra(LocalDate date, Money amount, Money fee, Money fromSavings, Money fromSource, Money fromMain) {}
 
-    /** @param amounts per target account */
-    public record Phase(YearMonth from, YearMonth to, Map<Long, Money> amounts) {}
+    /** What a monthly transfer is for. */
+    public enum Purpose {
+        RESERVE,
+        /** A {@link OneOff}. */
+        ONE_OFF,
+        /** The compared financing: its yearly extra payments and the balloon payment. */
+        FINANCING,
+        /** The account that comes first once. */
+        FIRST,
+        /** Everything else: standing transfers and what is left for the depot. */
+        OTHER
+    }
+
+    /** @param financingId only for {@link Purpose#ONE_OFF} and {@link Purpose#FINANCING} */
+    public record Target(Purpose purpose, long accountId, Long financingId) {
+
+        static final Comparator<Target> ORDER = Comparator.comparing(Target::purpose)
+                .thenComparing(Target::accountId)
+                .thenComparing(Target::financingId, Comparator.nullsFirst(Comparator.naturalOrder()));
+
+        static Target other(long accountId) {
+            return new Target(Purpose.OTHER, accountId, null);
+        }
+    }
+
+    public record Phase(YearMonth from, YearMonth to, Map<Target, Money> amounts) {}
 
     public record Overdraft(long accountId, YearMonth month, Money balance) {}
 
@@ -206,11 +245,7 @@ public record RepaymentScenarios(LocalDate horizon, List<Result> results, Scenar
                 .orElse(0);
         if (installment > 0) { // a new loan's interest only shows once it is paid off
             YearMonth paidOff = horizon.plusMonths(settings.loanMonths());
-            List<Result> split = results;
-            results = IntStream.range(0, runs.size())
-                    .mapToObj(n ->
-                            runs.get(n).simulate(split.get(n).savingsMonthly().cents(), paidOff, installment))
-                    .toList();
+            results = runs.stream().map(r -> r.simulate(paidOff, installment)).toList();
             horizon = paidOff;
         }
 
@@ -224,7 +259,7 @@ public record RepaymentScenarios(LocalDate horizon, List<Result> results, Scenar
                 results.getFirst().mainMonthly());
     }
 
-    /** One scenario; {@link #simulate} runs it once for a given split of the monthly amount. */
+    /** One scenario; {@link #simulate} runs it once with the current {@link #rates}. */
     private static final class Run {
 
         private final Situation situation;
@@ -235,6 +270,8 @@ public record RepaymentScenarios(LocalDate horizon, List<Result> results, Scenar
         private final FinancingSchedule schedule;
         private final List<LocalDate> planned;
         private final Map<YearMonth, List<Projection.Movement>> movements = new HashMap<>();
+        /** What goes to savings for the financing per month, from that month on; less if less is left. */
+        private final NavigableMap<YearMonth, Long> rates = new TreeMap<>();
 
         Run(
                 Situation situation,
@@ -260,37 +297,79 @@ public record RepaymentScenarios(LocalDate horizon, List<Result> results, Scenar
             }
         }
 
-        /** Rule 4 of ADR-0015 §2: how much of the monthly amount goes to savings. */
+        /**
+         * Rule 4 of ADR-0015 §2: how much goes to savings for the financing. Without a goal it is the entered share.
+         * Otherwise, from one goal to the next, the smallest whole-euro amount that leaves no goal shorter of money
+         * than saving everything would.
+         */
         Result bestSplit(boolean balloon) {
             long all = settings.monthlyAmount().cents();
-            if (!balloon || scenario == Scenario.FINANCE) {
-                return simulate(settings.savingsShare().cents());
-            }
-            if (scenario == Scenario.SAVE && choice.savingsMonthly() != null) {
-                return simulate(Math.min(all, choice.savingsMonthly().cents()));
-            }
-            Result most = simulate(all);
-            if (most.newLoan().amount().isPositive()) {
-                return most; // not enough even with all of it
-            }
-            long low = 0;
-            long high = (all + 99) / 100; // whole euros; high always works
-            Result found = most;
-            while (low < high) {
-                long middle = (low + high) / 2;
-                Result result = simulate(Math.min(all, middle * 100));
-                if (result.newLoan().amount().isPositive()) {
-                    low = middle + 1;
-                } else {
-                    high = middle;
-                    found = result;
+            YearMonth from = YearMonth.from(situation.today());
+            List<YearMonth> goals = goals(balloon);
+            if (goals.isEmpty()) {
+                rates.put(from, settings.savingsShare().cents());
+            } else if (scenario == Scenario.SAVE && choice.savingsMonthly() != null) {
+                rates.put(from, Math.min(all, choice.savingsMonthly().cents()));
+            } else {
+                for (YearMonth goal : goals) {
+                    long smallest = smallestRate(from, all);
+                    Map.Entry<YearMonth, Long> before = rates.lowerEntry(from);
+                    if (before != null && before.getValue() - smallest < MIN_CHANGE) {
+                        rates.remove(from); // not worth changing a standing order
+                    } else {
+                        rates.put(from, smallest);
+                    }
+                    from = goal.plusMonths(1);
                 }
             }
-            return found;
+            return simulate();
         }
 
-        private Result simulate(long toSavings) {
-            return simulate(toSavings, YearMonth.from(base.payoffDate()), 0);
+        /** The months in which savings are needed for the financing. */
+        private List<YearMonth> goals(boolean balloon) {
+            List<YearMonth> goals = new ArrayList<>();
+            if (scenario == Scenario.YEARLY) {
+                planned.stream().filter(d -> !isOnce(d)).map(YearMonth::from).forEach(goals::add);
+            }
+            if (balloon && scenario != Scenario.FINANCE) {
+                goals.add(YearMonth.from(base.payoffDate()));
+            }
+            return goals.stream().distinct().sorted().toList();
+        }
+
+        private long smallestRate(YearMonth from, long all) {
+            rates.put(from, all);
+            List<Money> least = shortfalls(simulate());
+            long low = 0;
+            long high = (all + 99) / 100; // whole euros; high always works
+            while (low < high) {
+                long middle = (low + high) / 2;
+                rates.put(from, Math.min(all, middle * 100));
+                if (shortfalls(simulate()).equals(least)) {
+                    high = middle;
+                } else {
+                    low = middle + 1;
+                }
+            }
+            return Math.min(all, high * 100);
+        }
+
+        private List<Money> shortfalls(Result result) {
+            List<Money> missing = new ArrayList<>();
+            missing.add(result.newLoan().amount());
+            result.extraPayments().stream()
+                    .filter(e -> !isOnce(e.date()))
+                    .map(Extra::fromMain)
+                    .forEach(missing::add);
+            return missing;
+        }
+
+        private boolean isOnce(LocalDate date) {
+            return choice.onceAmount().isPositive() && date.equals(choice.onceDate());
+        }
+
+        private Result simulate() {
+            return simulate(YearMonth.from(base.payoffDate()), 0);
         }
 
         /**
@@ -298,20 +377,18 @@ public record RepaymentScenarios(LocalDate horizon, List<Result> results, Scenar
          * @param installment the highest new loan installment of all scenarios. After the last payment everyone has the
          *     same money: who pays less than this invests the difference
          */
-        private Result simulate(long toSavings, YearMonth until, long installment) {
+        private Result simulate(YearMonth until, long installment) {
             Balances balances = new Balances(situation.accounts(), settings);
             long main = settings.mainAccountId();
             long payer = situation.financing().accountId();
             YearMonth current = YearMonth.from(situation.today());
             YearMonth last = YearMonth.from(base.payoffDate());
-            long floor = settings.reserveAccountId() == settings.savingsAccountId()
-                    ? settings.reserveTarget().cents()
-                    : 0;
+            SetAside setAside = new SetAside(situation.oneOffs());
 
             List<Extra> extras = new ArrayList<>();
             List<Point> course = new ArrayList<>();
             Map<Long, Overdraft> overdrafts = new LinkedHashMap<>();
-            Map<YearMonth, Map<Long, Money>> routed = new TreeMap<>();
+            Map<YearMonth, Map<Target, Money>> routed = new TreeMap<>();
             long newLoan = 0;
             long openLoan = 0;
             long finalPayment = 0;
@@ -327,6 +404,7 @@ public record RepaymentScenarios(LocalDate horizon, List<Result> results, Scenar
                     mainBefore = mainBefore == null ? (Long) balances.of(main) : mainBefore;
                     balances.grow();
                 }
+                setAside.release(month, balances, settings.savingsAccountId());
                 for (Projection.Movement movement : movements.getOrDefault(month, List.of())) {
                     balances.move(movement.accountId(), movement.amount().cents());
                 }
@@ -356,8 +434,12 @@ public record RepaymentScenarios(LocalDate horizon, List<Result> results, Scenar
                             month,
                             route(
                                     balances,
+                                    setAside,
                                     month,
-                                    after ? settings.savingsShare().cents() : toSavings));
+                                    after
+                                            ? settings.savingsShare().cents()
+                                            : rates.floorEntry(month).getValue(),
+                                    after));
                 }
                 if (after) {
                     long owed = openLoan + Math.round(openLoan * loanRate());
@@ -368,6 +450,7 @@ public record RepaymentScenarios(LocalDate horizon, List<Result> results, Scenar
                     invest(balances, routed.get(month), installment - own);
                 }
 
+                long floor = floor(setAside);
                 for (FinancingSchedule.Row row : due(schedule, month)) {
                     if (row.kind() == PaymentKind.EXTRA && planned.contains(row.dueDate())) {
                         extras.add(pay(balances, row, floor));
@@ -404,10 +487,16 @@ public record RepaymentScenarios(LocalDate horizon, List<Result> results, Scenar
                             .toList()),
                     Money.sum(extras.stream().map(Extra::fee).toList()),
                     Money.ofCents(balances.taxPaid),
-                    Money.ofCents(toSavings),
+                    routed.values().stream()
+                            .flatMap(m -> m.entrySet().stream())
+                            .filter(e -> e.getKey().purpose() == Purpose.FINANCING)
+                            .map(Map.Entry::getValue)
+                            .max(Comparator.naturalOrder())
+                            .orElse(Money.ZERO),
                     newLoan > 0 ? schedule.payoffDate().plusMonths(settings.loanMonths()) : schedule.payoffDate(),
                     List.copyOf(extras),
                     phases(routed),
+                    setAside.saved(),
                     List.copyOf(overdrafts.values()),
                     List.copyOf(course),
                     mainMonthly);
@@ -429,11 +518,19 @@ public record RepaymentScenarios(LocalDate horizon, List<Result> results, Scenar
             balances.move(account, -Math.clamp(balances.of(account) - before, 0L, arrived));
         }
 
-        private void invest(Balances balances, Map<Long, Money> transfers, long amount) {
+        /** What must stay on the savings account: the reserve, if it is there too, and what is set aside. */
+        private long floor(SetAside setAside) {
+            return setAside.total()
+                    + (settings.reserveAccountId() == settings.savingsAccountId()
+                            ? settings.reserveTarget().cents()
+                            : 0);
+        }
+
+        private void invest(Balances balances, Map<Target, Money> transfers, long amount) {
             if (amount > 0) {
                 balances.move(settings.mainAccountId(), -amount);
                 balances.move(settings.depotAccountId(), amount);
-                transfers.merge(settings.depotAccountId(), Money.ofCents(amount), Money::plus);
+                transfers.merge(Target.other(settings.depotAccountId()), Money.ofCents(amount), Money::plus);
             }
         }
 
@@ -457,26 +554,46 @@ public record RepaymentScenarios(LocalDate horizon, List<Result> results, Scenar
             return full ? costs : costs * (days - situation.today().getDayOfMonth()) / days;
         }
 
-        /** Rule 3: first month, then the reserve up to its target, then savings and depot. */
-        private Map<Long, Money> route(Balances balances, YearMonth month, long toSavings) {
-            Map<Long, Long> amounts = new LinkedHashMap<>();
+        /** Rule 3: first month, then the reserve up to its target, one-off payments, the financing, the depot. */
+        private Map<Target, Money> route(
+                Balances balances, SetAside setAside, YearMonth month, long toSavings, boolean after) {
+            Map<Target, Long> amounts = new LinkedHashMap<>();
             long rest = settings.monthlyAmount().cents();
             if (month.equals(settings.firstMonth())) {
-                amounts.merge(settings.firstAccountId(), rest, Long::sum);
+                amounts.put(new Target(Purpose.FIRST, settings.firstAccountId(), null), rest);
             } else {
-                long missing = settings.reserveTarget().cents() - balances.of(settings.reserveAccountId());
-                long reserve = Math.clamp(missing, 0, rest);
-                long savings = Math.min(rest - reserve, toSavings);
-                amounts.merge(settings.reserveAccountId(), reserve, Long::sum);
-                amounts.merge(settings.savingsAccountId(), savings, Long::sum);
-                amounts.merge(settings.depotAccountId(), rest - reserve - savings, Long::sum);
+                long there = balances.of(settings.reserveAccountId())
+                        - (settings.reserveAccountId() == settings.savingsAccountId() ? setAside.total() : 0);
+                long reserve = Math.clamp(settings.reserveTarget().cents() - there, 0, rest);
+                amounts.put(new Target(Purpose.RESERVE, settings.reserveAccountId(), null), reserve);
+                rest -= reserve;
+                for (Map.Entry<OneOff, Long> entry : setAside.add(month, rest).entrySet()) {
+                    amounts.put(
+                            new Target(
+                                    Purpose.ONE_OFF,
+                                    settings.savingsAccountId(),
+                                    entry.getKey().financingId()),
+                            entry.getValue());
+                    rest -= entry.getValue();
+                }
+                long savings = Math.min(rest, toSavings);
+                boolean forFinancing = !after && (base.balloon().isPresent() || scenario == Scenario.YEARLY);
+                amounts.put(
+                        forFinancing
+                                ? new Target(
+                                        Purpose.FINANCING,
+                                        settings.savingsAccountId(),
+                                        situation.financing().id())
+                                : Target.other(settings.savingsAccountId()),
+                        savings);
+                amounts.put(Target.other(settings.depotAccountId()), rest - savings);
             }
-            Map<Long, Money> result = new TreeMap<>();
-            amounts.forEach((account, amount) -> {
+            Map<Target, Money> result = new TreeMap<>(Target.ORDER);
+            amounts.forEach((target, amount) -> {
                 balances.move(settings.mainAccountId(), -amount);
-                balances.move(account, amount);
+                balances.move(target.accountId(), amount);
                 if (amount > 0) {
-                    result.put(account, Money.ofCents(amount));
+                    result.put(target, Money.ofCents(amount));
                 }
             });
             return result;
@@ -486,8 +603,7 @@ public record RepaymentScenarios(LocalDate horizon, List<Result> results, Scenar
         private Extra pay(Balances balances, FinancingSchedule.Row row, long floor) {
             long fee = permille(row.payment().cents(), settings.feePermille());
             long open = row.payment().cents() + fee;
-            boolean once = choice.onceAmount().isPositive() && row.dueDate().equals(choice.onceDate());
-            long fromSavings = once ? 0 : balances.take(settings.savingsAccountId(), open, floor);
+            long fromSavings = isOnce(row.dueDate()) ? 0 : balances.take(settings.savingsAccountId(), open, floor);
             open -= fromSavings;
             long source = choice.sourceAccountId();
             long fromSource = balances.take(source, open, source == settings.savingsAccountId() ? floor : 0);
@@ -531,13 +647,14 @@ public record RepaymentScenarios(LocalDate horizon, List<Result> results, Scenar
         }
 
         /** Months with the same transfers in a row, the standing ones included. */
-        private List<Phase> phases(Map<YearMonth, Map<Long, Money>> routed) {
+        private List<Phase> phases(Map<YearMonth, Map<Target, Money>> routed) {
             List<Phase> result = new ArrayList<>();
             routed.forEach((month, amounts) -> {
-                Map<Long, Money> all = new TreeMap<>(amounts);
+                Map<Target, Money> all = new TreeMap<>(Target.ORDER);
+                all.putAll(amounts);
                 situation.transfers().stream()
                         .filter(t -> t.month().equals(month))
-                        .forEach(t -> all.merge(t.toAccountId(), t.amount(), Money::plus));
+                        .forEach(t -> all.merge(Target.other(t.toAccountId()), t.amount(), Money::plus));
                 Phase previous = result.isEmpty() ? null : result.getLast();
                 if (previous != null && previous.amounts().equals(all)) {
                     result.set(result.size() - 1, new Phase(previous.from(), month, all));
@@ -554,6 +671,68 @@ public record RepaymentScenarios(LocalDate horizon, List<Result> results, Scenar
                 .multiply(BigDecimal.valueOf(permille))
                 .divide(BigDecimal.valueOf(1000), 0, RoundingMode.HALF_UP)
                 .longValueExact();
+    }
+
+    /** What lies on the savings account for one-off payments while a scenario runs. */
+    private static final class SetAside {
+
+        private final Map<OneOff, Long> amounts = new LinkedHashMap<>();
+        private final Map<OneOff, Long> monthly = new HashMap<>();
+        private final List<Saved> done = new ArrayList<>();
+
+        SetAside(List<OneOff> oneOffs) {
+            oneOffs.forEach(o -> amounts.put(o, 0L));
+        }
+
+        long total() {
+            return amounts.values().stream().mapToLong(Long::longValue).sum();
+        }
+
+        List<Saved> saved() {
+            List<Saved> result = new ArrayList<>(done);
+            amounts.forEach((oneOff, amount) -> result.add(new Saved(oneOff, Money.ofCents(amount))));
+            return List.copyOf(result);
+        }
+
+        /** Moves the money for what is due this month to the account that pays it. */
+        void release(YearMonth month, Balances balances, long savingsAccount) {
+            amounts.entrySet().removeIf(entry -> {
+                OneOff oneOff = entry.getKey();
+                if (YearMonth.from(oneOff.dueDate()).isAfter(month)) {
+                    return false;
+                }
+                balances.move(savingsAccount, -entry.getValue());
+                balances.move(oneOff.accountId(), entry.getValue());
+                done.add(new Saved(
+                        oneOff,
+                        Money.ofCents(Math.min(entry.getValue(), oneOff.amount().cents()))));
+                return true;
+            });
+        }
+
+        /**
+         * Splits {@code rest}: the earliest due first, each the same whole-euro amount every month before the one it is
+         * due in. The amount only changes if there was not enough for it.
+         */
+        Map<OneOff, Long> add(YearMonth month, long rest) {
+            Map<OneOff, Long> result = new LinkedHashMap<>();
+            for (Map.Entry<OneOff, Long> entry : amounts.entrySet()) {
+                OneOff oneOff = entry.getKey();
+                long months = ChronoUnit.MONTHS.between(month, YearMonth.from(oneOff.dueDate()));
+                long missing = oneOff.amount().cents() - entry.getValue();
+                long rate = missing <= 0
+                        ? 0
+                        : monthly.computeIfAbsent(oneOff, o -> Math.ceilDiv(missing, months * 100) * 100);
+                long amount = Math.min(rest, rate);
+                if (amount < rate) {
+                    monthly.remove(oneOff);
+                }
+                rest -= amount;
+                entry.setValue(entry.getValue() + amount);
+                result.put(oneOff, amount);
+            }
+            return result;
+        }
     }
 
     /** Balances in cents while a scenario runs. A depot also remembers what was paid in, for the tax on its gains. */

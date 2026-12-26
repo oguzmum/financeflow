@@ -78,6 +78,7 @@ export type FinancingPaymentKind = Schemas["FinancingPaymentKind"];
 export type FinancingPreview = Schemas["FinancingPreview"];
 export type FinancingSummary = Schemas["FinancingSummary"];
 export type FinancingTerms = Schemas["FinancingTerms"];
+export type RepaymentAllocation = Schemas["RepaymentAllocation"];
 export type RepaymentComparison = Schemas["RepaymentComparison"];
 export type RepaymentComparisonInput = Schemas["RepaymentComparisonInput"];
 export type RepaymentChoice = Schemas["RepaymentChoice"];

@@ -91,18 +91,11 @@ public class RepaymentPlanService {
             Long spendingAccountId) {}
 
     /**
-     * The scenarios with today's monthly transfers and debts, to compare against.
+     * The scenarios with today's monthly transfers, to compare against.
      *
      * @param accountIds the accounts behind {@link RepaymentScenarios.Point#balances()}, in that order
      */
-    public record Comparison(
-            RepaymentScenarios scenarios,
-            Map<Long, Money> transfersToday,
-            List<Debt> debtsToday,
-            List<Long> accountIds) {}
-
-    /** What is left to pay of a financing today; the compared one comes first. */
-    public record Debt(long financingId, String name, Money remaining) {}
+    public record Comparison(RepaymentScenarios scenarios, Map<Long, Money> transfersToday, List<Long> accountIds) {}
 
     @Transactional(readOnly = true)
     public Optional<RepaymentSettings> settings() {
@@ -217,6 +210,7 @@ public class RepaymentPlanService {
                         balances,
                         movements,
                         transfers,
+                        oneOffs(others, today),
                         date -> Money.sum(others.stream()
                                 .map(p -> p.schedule().remainingOn(date))
                                 .toList()),
@@ -224,17 +218,9 @@ public class RepaymentPlanService {
                         financings.storedPayments(financingId)),
                 settings,
                 choice);
-        List<Debt> debts = new ArrayList<>();
-        debts.add(new Debt(financingId, financing.name(), base.remainingOn(today)));
-        others.stream()
-                .map(p -> new Debt(
-                        p.financing().id(), p.financing().name(), p.schedule().remainingOn(today)))
-                .filter(d -> d.remaining().isPositive())
-                .forEach(debts::add);
         return new Comparison(
                 scenarios,
                 transfersToday(settings, orders.values(), today),
-                debts,
                 balances.stream().map(RepaymentScenarios.Account::id).toList());
     }
 
@@ -349,6 +335,21 @@ public class RepaymentPlanService {
                 .filter(o -> !o.isEndedOn(today))
                 .filter(o -> open.containsKey(o.accountId()) && open.containsKey(o.toAccountId()))
                 .filter(o -> open.get(o.accountId()).kind() != AccountKind.BROKERAGE)
+                .toList();
+    }
+
+    private static List<RepaymentScenarios.OneOff> oneOffs(List<FinancingService.Planned> others, LocalDate today) {
+        return others.stream()
+                .filter(p -> p.financing().isOneOff())
+                .flatMap(p -> p.schedule().rows().stream()
+                        .filter(r -> r.balloon() && r.counts() && r.dueDate().isAfter(today))
+                        .map(r -> new RepaymentScenarios.OneOff(
+                                p.financing().id(),
+                                p.financing().name(),
+                                r.dueDate(),
+                                r.payment(),
+                                p.financing().accountId())))
+                .sorted(Comparator.comparing(RepaymentScenarios.OneOff::dueDate))
                 .toList();
     }
 

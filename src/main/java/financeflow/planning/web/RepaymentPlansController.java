@@ -6,12 +6,13 @@ import financeflow.planning.domain.RepaymentScenarios;
 import financeflow.planning.domain.RepaymentSettings;
 import financeflow.shared.Money;
 import generated.financeflow.api.RepaymentPlansApi;
+import generated.financeflow.api.model.RepaymentAllocation;
 import generated.financeflow.api.model.RepaymentChoice;
 import generated.financeflow.api.model.RepaymentComparison;
 import generated.financeflow.api.model.RepaymentComparisonInput;
 import generated.financeflow.api.model.RepaymentCoursePoint;
-import generated.financeflow.api.model.RepaymentDebt;
 import generated.financeflow.api.model.RepaymentExtraPayment;
+import generated.financeflow.api.model.RepaymentOneOff;
 import generated.financeflow.api.model.RepaymentOverdraft;
 import generated.financeflow.api.model.RepaymentPhase;
 import generated.financeflow.api.model.RepaymentPlanInput;
@@ -19,8 +20,8 @@ import generated.financeflow.api.model.RepaymentScenario;
 import generated.financeflow.api.model.RepaymentScenarioKind;
 import generated.financeflow.api.model.RepaymentSettingsView;
 import generated.financeflow.api.model.RepaymentSuggestion;
-import generated.financeflow.api.model.RepaymentToday;
 import generated.financeflow.api.model.RepaymentTransfer;
+import generated.financeflow.api.model.RepaymentTransferPurpose;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Locale;
@@ -87,11 +88,6 @@ class RepaymentPlansController implements RepaymentPlansApi {
         RepaymentPlanService.Comparison comparison =
                 plans.compare(financingId, toDomain(body.getSettings()), toDomain(body.getChoice()));
         RepaymentScenarios result = comparison.scenarios();
-        List<RepaymentDebt> debts = comparison.debtsToday().stream()
-                .map(d -> new RepaymentDebt(
-                        d.financingId(), d.name(), d.remaining().cents()))
-                .toList();
-        long wealth = result.results().getFirst().course().getFirst().wealth().cents();
         return new RepaymentComparison(
                         result.horizon(),
                         kind(result.best()),
@@ -99,13 +95,6 @@ class RepaymentPlansController implements RepaymentPlansApi {
                                 .map(RepaymentPlansController::toApi)
                                 .toList(),
                         transfers(comparison.transfersToday()),
-                        new RepaymentToday(
-                                wealth
-                                        + debts.stream()
-                                                .mapToLong(RepaymentDebt::getRemaining)
-                                                .sum(),
-                                debts,
-                                wealth),
                         comparison.accountIds())
                 .mainMonthly(cents(result.mainMonthly()));
     }
@@ -137,7 +126,15 @@ class RepaymentPlansController implements RepaymentPlansApi {
                                 e.fromMain().cents()))
                         .toList(),
                 r.phases().stream()
-                        .map(p -> new RepaymentPhase(p.from().atDay(1), p.to().atEndOfMonth(), transfers(p.amounts())))
+                        .map(p -> new RepaymentPhase(p.from().atDay(1), p.to().atEndOfMonth(), allocations(p)))
+                        .toList(),
+                r.saved().stream()
+                        .map(o -> new RepaymentOneOff(
+                                o.oneOff().financingId(),
+                                o.oneOff().name(),
+                                o.oneOff().dueDate(),
+                                o.oneOff().amount().cents(),
+                                o.saved().cents()))
                         .toList(),
                 r.overdrafts().stream()
                         .map(o -> new RepaymentOverdraft(
@@ -155,6 +152,17 @@ class RepaymentPlansController implements RepaymentPlansApi {
                                 p.otherDebts().cents(),
                                 p.newLoan().cents()))
                         .toList());
+    }
+
+    private static List<RepaymentAllocation> allocations(RepaymentScenarios.Phase phase) {
+        return phase.amounts().entrySet().stream()
+                .map(e -> new RepaymentAllocation(
+                                RepaymentTransferPurpose.fromValue(
+                                        e.getKey().purpose().name().toLowerCase(Locale.ROOT)),
+                                e.getKey().accountId(),
+                                e.getValue().cents())
+                        .financingId(e.getKey().financingId()))
+                .toList();
     }
 
     private static List<RepaymentTransfer> transfers(Map<Long, Money> amounts) {

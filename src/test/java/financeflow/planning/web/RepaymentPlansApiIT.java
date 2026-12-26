@@ -100,8 +100,10 @@ class RepaymentPlansApiIT extends ApiTestSupport {
                 .andExpect(
                         jsonPath("$.scenarios[0].phases[0].transfers[1].amount").value(10_000))
                 .andExpect(jsonPath("$.transfersToday", hasSize(2)))
-                .andExpect(jsonPath("$.today.debts", hasSize(2)))
-                .andExpect(jsonPath("$.today.debts[0].name").value("Auto"))
+                .andExpect(jsonPath("$.scenarios[0].phases[0].transfers[0].purpose")
+                        .value("reserve"))
+                .andExpect(jsonPath("$.scenarios[0].oneOffs", hasSize(1)))
+                .andExpect(jsonPath("$.scenarios[0].oneOffs[0].name").value("Einmal"))
                 .andExpect(jsonPath("$.accountIds", hasSize(3)))
                 .andExpect(jsonPath("$.scenarios[0].course[0].balances", hasSize(3)))
                 .andExpect(jsonPath("$.mainMonthly").isNumber());

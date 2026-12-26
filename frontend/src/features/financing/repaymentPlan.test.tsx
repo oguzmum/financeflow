@@ -17,8 +17,9 @@ import {
   financingEnd,
   parseChoice,
   parseSettings,
-  phaseRows,
   planText,
+  savingsGoals,
+  savingsPlan,
   settingsForm,
 } from "./repaymentPlan";
 
@@ -106,8 +107,28 @@ const scenario = (partial: Partial<RepaymentScenario>): RepaymentScenario => ({
   payoffDate: "2098-01-15",
   extraPayments: [],
   phases: [
-    { from: "2097-01-01", to: "2097-03-31", transfers: [{ accountId: 2, amount: 50000 }] },
-    { from: "2097-04-01", to: "2098-01-31", transfers: [{ accountId: 7, amount: 50000 }] },
+    {
+      from: "2097-01-01",
+      to: "2097-03-31",
+      transfers: [{ purpose: "reserve", accountId: 2, amount: 50000 }],
+    },
+    {
+      from: "2097-04-01",
+      to: "2098-01-31",
+      transfers: [
+        { purpose: "one_off", financingId: 6, accountId: 2, amount: 20000 },
+        { purpose: "financing", financingId: 5, accountId: 2, amount: 10000 },
+        { purpose: "other", accountId: 7, amount: 35000 },
+      ],
+    },
+    {
+      from: "2098-02-01",
+      to: "2098-06-30",
+      transfers: [{ purpose: "other", accountId: 7, amount: 1 }],
+    },
+  ],
+  oneOffs: [
+    { financingId: 6, name: "Einmal", dueDate: "2098-01-15", amount: 200000, saved: 200000 },
   ],
   overdrafts: [],
   course: [
@@ -121,12 +142,10 @@ const scenario = (partial: Partial<RepaymentScenario>): RepaymentScenario => ({
 const RESULT: RepaymentComparison = {
   horizon: "2098-06-30",
   best: "once",
-  transfersToday: [{ accountId: 2, amount: 50000 }],
-  today: {
-    assets: 1400000,
-    debts: [{ financingId: 5, name: "Kredit", remaining: 900000 }],
-    wealth: 500000,
-  },
+  transfersToday: [
+    { accountId: 2, amount: 50000 },
+    { accountId: 7, amount: 15000 },
+  ],
   mainMonthly: -2500,
   accountIds: [1, 2, 7],
   scenarios: [
@@ -203,15 +222,17 @@ describe("repayment plan", () => {
     const table = await screen.findByRole("table", { name: "Szenarien" });
     const best = within(table).getByRole("columnheader", { name: /Höchstes Vermögen/ });
     expect(best).toHaveTextContent("Einmal tilgen");
-    const wealth = within(table).getByText("Vermögen Juni 2098").closest("tr")!;
+    const wealth = within(table).getByText("Vermögen Juni 2098, nach Steuern").closest("tr")!;
     expect(wealth).toHaveTextContent("9.000,00");
     expect(wealth).toHaveTextContent("10.000,00");
 
     expect(
       screen.getByText(/„Einmal tilgen“ liegt vorn, 600,00.€ vor „Ansparen“/),
     ).toBeInTheDocument();
-    const now = screen.getByLabelText("Stand heute");
-    expect(now).toHaveTextContent(/Schulden Kredit−9\.000,00/);
+    // what is there today, not reduced by the debt of 9.000 €
+    expect(screen.getByText("Dein Vermögen heute").closest(".ff-card")).toHaveTextContent(
+      /14\.000,00/,
+    );
     expect(screen.getByText(/Pro Monat fehlen auf Girokonto/)).toHaveTextContent("25,00");
 
     const once = screen.getByRole("article", { name: "Einmal tilgen" });
@@ -229,16 +250,33 @@ describe("repayment plan", () => {
     expect(requestsTo(api, "PUT", "/repayment-settings")).toHaveLength(0);
   });
 
-  it("shows the transfers per period and what doesn't work out", async () => {
+  it("shows what to set aside per period and what doesn't work out", async () => {
     fakeApi(base);
     renderAt("/finanzierungen/tilgungsplan?finanzierung=5");
     const save = await screen.findByRole("article", { name: "Ansparen" });
-    expect(screen.getByText(/automatisch: 458,00.€ für „Ansparen“/)).toBeInTheDocument();
+    expect(screen.getByText(/automatisch: höchstens 458,00.€ für „Ansparen“/)).toBeInTheDocument();
     const table = screen.getByRole("table", { name: "Szenarien" });
-    expect(within(table).getByText("Ansparen pro Monat").closest("tr")).toHaveTextContent("458,00");
-    const later = within(save).getByLabelText("April 2097 bis Januar 2098");
-    expect(later).toHaveTextContent(/Tagesgeld0,00.€ \(heute 500,00.€\)/);
-    expect(later).toHaveTextContent(/Musterdepot500,00.€ \(heute 0,00.€\)/);
+    expect(
+      within(table)
+        .getByText(/^Für die Finanzierung zurücklegen/)
+        .closest("tr"),
+    ).toHaveTextContent("458,00");
+    const amounts = screen.getByRole("table", { name: "Sparbeträge pro Monat" });
+    expect(
+      within(amounts)
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent),
+    ).toEqual(["Zeitraum", "Musterdepot", "Einmal", "Notgroschen", "Kredit", "Zusammen"]);
+    const [, now, , later] = within(amounts).getAllByRole("row");
+    expect(now).toHaveTextContent(/^Heute150,00.€–500,00.€–650,00.€$/);
+    expect(later).toHaveTextContent(
+      /^April 2097 bis Januar 2098350,00.€200,00.€–100,00.€650,00.€$/,
+    );
+    expect(within(amounts).getAllByRole("row")).toHaveLength(4); // not the months of the new loan
+    await userEvent.selectOptions(screen.getByLabelText("Szenario"), "Finanzieren");
+    expect(screen.getByRole("list", { name: "Sparziele" })).toHaveTextContent(
+      /finanzierst du weiter: 4\.000,00/,
+    );
     expect(within(save).getByText("Girokonto rutscht im März 2097 ins Minus.")).toBeInTheDocument();
     expect(within(save).getByText(/Für die Schlussrate fehlen am Ende 123,00/)).toBeInTheDocument();
     expect(screen.getByText(/Kredit endet im Januar 2098/)).toBeInTheDocument();
@@ -279,18 +317,18 @@ describe("repayment plan", () => {
     expect(within(all).getAllByRole("columnheader")).toHaveLength(4);
     const rows = within(all).getAllByRole("row");
     expect(rows).toHaveLength(3); // head, today, January; not the months of the new loan
-    expect(rows[1]).toHaveTextContent(/^Heute5\.000,00/);
+    expect(rows[1]).toHaveTextContent(/^Heute14\.000,00/);
     expect(rows[2]).toHaveTextContent(/^Januar 20989\.900,00/);
 
     await user.selectOptions(screen.getByLabelText("Anzeigen"), "Ansparen");
     const one = screen.getByRole("table", { name: "Monat für Monat" });
-    // the empty depot and debts that never existed are left out
+    // the empty depot is left out, debts are not part of it
     expect(
       within(one)
         .getAllByRole("columnheader")
         .map((h) => h.textContent),
-    ).toEqual(["Monat", "Vermögen", "Girokonto", "Tagesgeld", "Schulden Kredit"]);
-    expect(within(one).getAllByRole("row")[1]).toHaveTextContent(/−9\.000,00/);
+    ).toEqual(["Monat", "Vermögen", "Girokonto", "Tagesgeld"]);
+    expect(within(one).getAllByRole("row")[1]).toHaveTextContent(/^Heute14\.000,00/);
   });
 
   it("lists a saved plan, opens it with its figures and deletes it", async () => {
@@ -383,14 +421,51 @@ describe("repayment plan model", () => {
     expect(financingEnd(long, undefined)).toBeUndefined();
   });
 
-  it("describes a plan and keeps stopped transfers visible", () => {
+  it("describes a plan", () => {
     expect(planText({ ...PLAN, scenario: "save" })).toBe("");
     expect(
       planText({ ...PLAN, scenario: "yearly", choice: { ...PLAN.choice, yearlyAmount: 50000 } }),
     ).toMatch(/^2\.000,00.€ am 10\.02\.2097 · danach 500,00.€ pro Jahr$/);
-    expect(phaseRows([{ accountId: 7, amount: 5 }], [{ accountId: 2, amount: 9 }])).toEqual([
-      { accountId: 2, amount: 0, today: 9 },
-      { accountId: 7, amount: 5, today: 0 },
+  });
+
+  it("adds up transfers per purpose and says what is missing", () => {
+    const s = scenario({
+      kind: "yearly",
+      extraPayments: [
+        {
+          date: "2097-06-01",
+          amount: 100000,
+          fee: 1000,
+          fromSavings: 101000,
+          fromSource: 0,
+          fromMain: 0,
+        },
+      ],
+      oneOffs: [
+        { financingId: 6, name: "Einmal", dueDate: "2098-01-15", amount: 200000, saved: 150000 },
+      ],
+      phases: [
+        {
+          from: "2097-01-01",
+          to: "2097-12-31",
+          transfers: [
+            { purpose: "first", accountId: 4, amount: 100 },
+            { purpose: "other", accountId: 4, amount: 50 },
+            { purpose: "financing", financingId: 5, accountId: 2, amount: 7 },
+          ],
+        },
+      ],
+    });
+    const name = (id: number) => `Konto ${id}`;
+    const plan = savingsPlan(s, [{ accountId: 2, amount: 9 }], SETTINGS, "Kredit", name);
+    expect(plan.columns.map((c) => c.label)).toEqual(["Notgroschen", "Kredit", "Konto 4"]);
+    expect(plan.rows.map((r) => r.amounts)).toEqual([
+      { reserve: 9 },
+      { "account-4": 150, financing: 7 },
     ]);
+    const goals = savingsGoals(s, SETTINGS, "Kredit", name).map((g) => `${g.label}: ${g.text}`);
+    expect(goals[0]).toMatch(/nur 1\.500,00/);
+    expect(goals[1]).toMatch(/^Notgroschen: 3\.000,00.€ sind ab Januar 2097 schon da/);
+    expect(goals[2]).toMatch(/jedes Jahr 1\.010,00.€ Sondertilgung mit Gebühr und die Schlussrate/);
   });
 });

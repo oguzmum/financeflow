@@ -5,7 +5,7 @@ import { cents } from "../../lib/money";
 import { balanceTicks } from "../projection/model";
 import { formatAxis } from "../reports/model";
 import { rateColor } from "../savings-plan/model";
-import { SCENARIO_LABEL } from "./repaymentPlan";
+import { SCENARIO_LABEL, moneyAt } from "./repaymentPlan";
 
 const WIDTH = 760;
 const HEIGHT = 240;
@@ -14,10 +14,7 @@ const RIGHT = 12;
 const TOP = 12;
 const BOTTOM = 214;
 
-/**
- * How far ahead of the first scenario each one is per month end (WP-57). The wealth itself would hide that: the lines
- * would lie on top of each other. The table carries the end values.
- */
+/** The money on accounts and in depots per month end, one line per scenario (WP-57). The table carries the values. */
 export function WealthChart({
   scenarios,
   end,
@@ -28,9 +25,8 @@ export function WealthChart({
 }) {
   const base = scenarios[0]!;
   const dates = base.course.map((p) => p.date);
-  const ahead = (s: RepaymentScenario, index: number) =>
-    s.course[index]!.wealth - base.course[index]!.wealth;
-  const ticks = balanceTicks(scenarios.flatMap((s) => dates.map((_, index) => ahead(s, index))));
+  const at = (s: RepaymentScenario, index: number) => moneyAt(s.course[index]!);
+  const ticks = balanceTicks(scenarios.flatMap((s) => dates.map((_, index) => at(s, index))));
   const lo = ticks[0]!;
   const hi = ticks.at(-1)!;
   const x = (index: number) =>
@@ -47,10 +43,10 @@ export function WealthChart({
     title: index === 0 ? "Heute" : formatDate(date),
     rows: scenarios.map((s, n) => ({
       label: SCENARIO_LABEL[s.kind],
-      value: `${ahead(s, index) > 0 ? "+" : ""}${formatAmount(cents(ahead(s, index)))}`,
+      value: formatAmount(cents(at(s, index))),
       color: rateColor(n),
     })),
-    dots: scenarios.map((s, n) => ({ y: y(ahead(s, index)), color: rateColor(n) })),
+    dots: scenarios.map((s, n) => ({ y: y(at(s, index)), color: rateColor(n) })),
   }));
 
   return (
@@ -60,7 +56,7 @@ export function WealthChart({
         height={HEIGHT}
         top={TOP}
         bottom={BOTTOM}
-        label={`Unterschied zu „${SCENARIO_LABEL[base.kind]}“ bis ${formatDate(dates.at(-1)!)}`}
+        label={`Vermögen je Szenario bis ${formatDate(dates.at(-1)!)}`}
         points={points}
       >
         {ticks.map((tick) => (
@@ -95,7 +91,7 @@ export function WealthChart({
             stroke={rateColor(n)}
             strokeWidth={2}
             points={s.course
-              .map((_, index) => `${x(index).toFixed(1)},${y(ahead(s, index)).toFixed(1)}`)
+              .map((_, index) => `${x(index).toFixed(1)},${y(at(s, index)).toFixed(1)}`)
               .join(" ")}
           />
         ))}

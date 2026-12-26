@@ -9,6 +9,7 @@ import type {
   RepaymentPlan,
   RepaymentScenario,
   RepaymentScenarioKind,
+  RepaymentSettings,
   RepaymentSettingsView,
 } from "../../api/types";
 import { ROUTES } from "../../app/navigation";
@@ -29,6 +30,7 @@ import { formatAmount, formatDate, todayIso } from "../../lib/format";
 import { cents } from "../../lib/money";
 import { useDebounced } from "../../lib/useDebounced";
 import { MonthTable } from "./MonthTable";
+import { SavingsTable } from "./SavingsTable";
 import { WealthChart } from "./WealthChart";
 import {
   useDeleteRepaymentPlan,
@@ -49,11 +51,10 @@ import {
   choiceForm,
   financingEnd,
   mark,
+  moneyAt,
   month,
   parseChoice,
   parseSettings,
-  phaseRows,
-  phaseTitle,
   settingsForm,
   verdict,
   warnings,
@@ -241,7 +242,7 @@ function Planner({
         <Scenarios
           result={comparison.data}
           name={name}
-          main={input.settings.mainAccountId}
+          settings={input.settings}
           financing={financing}
           saved={plan?.scenario}
           disabled={!settled || comparison.isPlaceholderData || save.isPending}
@@ -375,7 +376,7 @@ function ChoiceFields({
           "Ansparen pro Monat",
           computedSavings === undefined || props.form.savingsMonthly.trim()
             ? "leer = automatisch berechnet"
-            : `automatisch: ${formatAmount(cents(computedSavings))} für „Ansparen“`,
+            : `automatisch: höchstens ${formatAmount(cents(computedSavings))} für „Ansparen“`,
         )}
     </div>
   );
@@ -441,7 +442,7 @@ function SettingsFields({
   );
 }
 
-/** Wealth and debts, which can be negative: `money` leaves the sign out. */
+/** Wealth, which can be negative: `money` leaves the sign out. */
 const signed = (value: number) => <Amount value={cents(value)} />;
 const money = (value: number) => <Amount value={cents(value)} kind="transfer" />;
 
@@ -458,11 +459,11 @@ function figures(scenarios: readonly RepaymentScenario[], end: number | undefine
       : [
           {
             label: `Vermögen ${month(scenarios[0]!.course[end]!.date)}`,
-            value: (s: RepaymentScenario) => signed(s.course[end]!.wealth),
+            value: (s: RepaymentScenario) => signed(moneyAt(s.course[end]!)),
           },
         ]),
     {
-      label: `Vermögen ${month(scenarios[0]!.course.at(-1)!.date)}`,
+      label: `Vermögen ${month(scenarios[0]!.course.at(-1)!.date)}, nach Steuern`,
       value: (s) => signed(s.wealth),
       strong: true,
     },
@@ -471,7 +472,7 @@ function figures(scenarios: readonly RepaymentScenario[], end: number | undefine
       value: (s) =>
         s.differenceToBest === 0 ? "–" : <Amount value={cents(s.differenceToBest)} plus />,
     },
-    ...row("Ansparen pro Monat", (s) => s.savingsMonthly),
+    ...row("Für die Finanzierung zurücklegen, höchstens pro Monat", (s) => s.savingsMonthly),
     ...row("Schlussrate", (s) => s.finalPayment),
     ...row("Neuer Kredit", (s) => s.newLoan),
     ...row("Rate des neuen Kredits", (s) => s.newLoanInstallment),
@@ -486,7 +487,7 @@ function figures(scenarios: readonly RepaymentScenario[], end: number | undefine
 function Scenarios({
   result,
   name,
-  main,
+  settings,
   financing,
   saved,
   disabled,
@@ -494,12 +495,13 @@ function Scenarios({
 }: {
   result: RepaymentComparison;
   name: (id: number) => string;
-  main: number;
+  settings: RepaymentSettings;
   financing: FinancingSummary;
   saved?: RepaymentScenarioKind;
   disabled: boolean;
   onSave: (scenario: RepaymentScenarioKind) => void;
 }) {
+  const main = settings.mainAccountId;
   const end = financingEnd(result.scenarios, financing.balloon?.dueDate);
   const rows = figures(result.scenarios, end);
   const best = (s: RepaymentScenario) => mark(s, result.scenarios) !== undefined;
@@ -516,6 +518,14 @@ function Scenarios({
         </p>
       )}
       {summary && <p className="text-body-strong app-rp-verdict">{summary}</p>}
+      <SavingsTable
+        result={result}
+        financing={financing}
+        settings={settings}
+        name={name}
+        end={end}
+        initial={saved ?? result.best}
+      />
       <Card
         title="Szenarien"
         meta={`Stand ${formatDate(result.horizon)}`}
@@ -552,7 +562,7 @@ function Scenarios({
         </div>
       </Card>
       {result.scenarios.length > 1 && (
-        <Card title={`Unterschied zu „${SCENARIO_LABEL[result.scenarios[0]!.kind]}“`}>
+        <Card title="So entwickelt sich dein Vermögen">
           <WealthChart scenarios={result.scenarios} end={end} />
           {end !== undefined && (
             <p className="text-small ff-muted app-hint">
@@ -582,7 +592,6 @@ function Scenarios({
               ))}
             </dl>
             <Warnings items={warnings(s, name, main)} />
-            <Transfers scenario={s} today={result.transfersToday} name={name} main={main} />
             <ExtraPayments scenario={s} payer={financing.account.name} />
             <div className="app-rp-card__action">
               {s.kind === saved && <p className="text-small text-body-strong">Dein Plan</p>}
@@ -598,7 +607,8 @@ function Scenarios({
         ))}
       </div>
       <p className="text-small ff-muted app-hint">
-        Vermögen = alle privaten Konten und Depots nach Steuern, minus Restschulden.{" "}
+        Vermögen = alle privaten Konten und Depots. Am Ende sind Steuern auf Gewinne und Kredite,
+        die dann noch laufen, abgezogen.{" "}
         {end !== undefined &&
           "Wer keinen neuen Kredit braucht oder weniger zahlt, legt die gesparte Rate so lange ins Depot. "}
         Gerechnet mit gleichbleibender Rendite und deinen Daueraufträgen. Eine Rechnung, keine
@@ -612,25 +622,13 @@ function Scenarios({
   );
 }
 
-/** What today's wealth is made of, and what is left on the main account per month. */
+/** Where every scenario starts, and what is left on the main account per month. */
 function Today({ result, main }: { result: RepaymentComparison; main: string }) {
-  const { assets, debts, wealth } = result.today;
   return (
-    <Card title="Stand heute">
-      <dl className="app-rp-list app-rp-today" aria-label="Stand heute">
-        <Row label="Konten und Depots">{signed(assets)}</Row>
-        {debts.map((debt) => (
-          <Row key={debt.financingId} label={`Schulden ${debt.name}`}>
-            {signed(-debt.remaining)}
-          </Row>
-        ))}
-        <Row label="Vermögen heute" strong>
-          {signed(wealth)}
-        </Row>
-      </dl>
+    <Card title="Dein Vermögen heute">
+      <p className="ff-stat app-rp-today">{signed(moneyAt(result.scenarios[0]!.course[0]!))}</p>
       <p className="text-small ff-muted app-hint">
-        Was du mit den Krediten gekauft hast, zählt nicht mit, zum Beispiel ein Auto. Deshalb kann
-        hier ein Minus stehen.
+        Alle privaten Konten und Depots. Schulden und Autowert zählen nicht mit.
       </p>
       {result.mainMonthly !== undefined && (
         <p className="app-hint">
@@ -672,40 +670,6 @@ function Warnings({ items }: { items: readonly string[] }) {
         <li key={text}>{text}</li>
       ))}
     </ul>
-  );
-}
-
-function Transfers({
-  scenario,
-  today,
-  name,
-  main,
-}: {
-  scenario: RepaymentScenario;
-  today: RepaymentComparison["transfersToday"];
-  name: (id: number) => string;
-  main: number;
-}) {
-  if (scenario.phases.length === 0) return null;
-  return (
-    <section>
-      <h3 className="text-body-strong">Überträge pro Monat von {name(main)}</h3>
-      {scenario.phases.map((phase) => (
-        <dl key={phase.from} className="app-rp-list text-small" aria-label={phaseTitle(phase)}>
-          <Row label={phaseTitle(phase)} strong>
-            {money(phase.transfers.reduce((sum, t) => sum + t.amount, 0))}
-          </Row>
-          {phaseRows(phase.transfers, today).map((row) => (
-            <Row key={row.accountId} label={name(row.accountId)}>
-              {money(row.amount)}
-              {row.amount !== row.today && (
-                <span className="ff-muted"> (heute {money(row.today)})</span>
-              )}
-            </Row>
-          ))}
-        </dl>
-      ))}
-    </section>
   );
 }
 

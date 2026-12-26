@@ -2844,7 +2844,20 @@
   }
 }
 .app-rp-today {
-  max-width: 420px;
+  margin: 0;
+  font-size: 1.75rem;
+  line-height: 1.4;
+  font-weight: 600;
+}
+@media (max-width: 899px) {
+  .app-rp-savings th:first-child {
+    min-width: 110px;
+    white-space: normal;
+  }
+}
+.app-rp-goals {
+  margin: 4px 0 0;
+  padding-left: 18px;
 }
 .app-rp-verdict {
   margin: 0;
