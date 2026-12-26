@@ -2717,6 +2717,28 @@
   gap: var(--space-1);
   min-width: 0;
 }
+.app-rp-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-3) var(--space-4);
+  align-items: start;
+}
+.app-rp-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--space-3);
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.app-rp-row > :nth-child(even) {
+  text-align: right;
+}
+.app-rp-hint {
+  margin: var(--space-3) 0 0;
+}
+.ff-tag.app-rp-best {
+  margin-left: 6px;
+}
 .app-fin-facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));

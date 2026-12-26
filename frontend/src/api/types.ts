@@ -78,6 +78,9 @@ export type FinancingPaymentKind = Schemas["FinancingPaymentKind"];
 export type FinancingPreview = Schemas["FinancingPreview"];
 export type FinancingSummary = Schemas["FinancingSummary"];
 export type FinancingTerms = Schemas["FinancingTerms"];
+export type RepaymentComparison = Schemas["RepaymentComparison"];
+export type RepaymentComparisonInput = Schemas["RepaymentComparisonInput"];
+export type RepaymentVariantKind = Schemas["RepaymentVariantKind"];
 
 /** The kinds the capture form offers; corrections are created on the account screen only (WP-18). */
 export type CaptureKind = Exclude<BookingKind, "correction">;

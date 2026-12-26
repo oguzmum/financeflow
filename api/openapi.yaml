@@ -1832,6 +1832,36 @@ paths:
         "422":
           $ref: "#/components/responses/RuleViolation"
 
+  /financings/{financingId}/repayment-comparison:
+    parameters:
+      - $ref: "#/components/parameters/FinancingId"
+    post:
+      tags: [financings]
+      operationId: compareFinancingRepayment
+      summary: Keep an investment, move it to savings, or repay the financing early (nothing is saved)
+      description: |
+        ADR-0014: what the amount is worth in cash on the payoff date without the extra payment. `422` if the date is
+        not in the future, the financing is paid off by then, or an extra payment is already planned for that day.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RepaymentComparisonInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepaymentComparison"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/RuleViolation"
+
   /financings/{financingId}/balance-checks:
     parameters:
       - $ref: "#/components/parameters/FinancingId"
@@ -4710,6 +4740,108 @@ components:
           $ref: "#/components/schemas/Cents"
         status:
           $ref: "#/components/schemas/OccurrenceStatus"
+    RepaymentComparisonInput:
+      type: object
+      required: [amount, date, saleTax, feePermille, returnPermille, savingsPermille, gainsTaxPermille]
+      properties:
+        amount:
+          description: Value of the investment
+          type: integer
+          format: int64
+          minimum: 1
+        date:
+          description: When it is sold or repaid; after today
+          type: string
+          format: date
+        saleTax:
+          description: Tax on the gains so far; less than `amount`
+          type: integer
+          format: int64
+          minimum: 0
+        feePermille:
+          description: The bank's fee for the early repayment, ‰ of the repaid amount
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100
+        returnPermille:
+          description: Expected return of the investment p.a. in ‰
+          type: integer
+          format: int32
+          minimum: -200
+          maximum: 200
+        savingsPermille:
+          description: Interest of the savings account p.a. in ‰
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 200
+        gainsTaxPermille:
+          description: Tax on the investment's future gains in ‰
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 500
+    RepaymentVariantKind:
+      description: "`keep` stay invested, `savings` savings account, `repay` early repayment"
+      type: string
+      enum: [keep, savings, repay]
+    RepaymentVariant:
+      type: object
+      required: [kind, endValue, differenceToKeep, available]
+      properties:
+        kind:
+          $ref: "#/components/schemas/RepaymentVariantKind"
+        endValue:
+          description: Cash on the horizon
+          $ref: "#/components/schemas/Cents"
+        differenceToKeep:
+          $ref: "#/components/schemas/Cents"
+        available:
+          description: What can still be spent right after the date
+          $ref: "#/components/schemas/Cents"
+    RepaymentDetails:
+      type: object
+      required: [amount, fee, leftover, interestSaved, lastPaymentBefore, lastPaymentAfter, payoffDate]
+      properties:
+        amount:
+          description: The extra payment, without the fee; capped at the remaining debt
+          $ref: "#/components/schemas/Cents"
+        fee:
+          $ref: "#/components/schemas/Cents"
+        leftover:
+          description: What the financing doesn't need
+          $ref: "#/components/schemas/Cents"
+        interestSaved:
+          $ref: "#/components/schemas/Cents"
+        lastPaymentBefore:
+          $ref: "#/components/schemas/Cents"
+        lastPaymentAfter:
+          description: 0 if the extra payment pays the financing off
+          $ref: "#/components/schemas/Cents"
+        payoffDate: { type: string, format: date }
+    RepaymentComparison:
+      type: object
+      required: [horizon, variants, best, repayment]
+      properties:
+        horizon:
+          description: Payoff date without the extra payment
+          type: string
+          format: date
+        variants:
+          description: keep, savings, repay
+          type: array
+          items:
+            $ref: "#/components/schemas/RepaymentVariant"
+        best:
+          description: Highest end value; on a tie the one with more money available
+          $ref: "#/components/schemas/RepaymentVariantKind"
+        repayment:
+          $ref: "#/components/schemas/RepaymentDetails"
+        breakEvenPermille:
+          description: Return p.a. in ‰ at which keeping equals repaying; absent if there is no sensible one
+          type: integer
+          format: int32
     FinancingBalanceCheckInput:
       type: object
       required: [date, remaining]

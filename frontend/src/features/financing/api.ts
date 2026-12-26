@@ -9,6 +9,8 @@ import type {
   FinancingPaymentKind,
   FinancingPreview,
   FinancingSummary,
+  RepaymentComparison,
+  RepaymentComparisonInput,
 } from "../../api/types";
 import { formatDate } from "../../lib/format";
 
@@ -54,6 +56,23 @@ export function usePreview(input: FinancingCreate | undefined) {
     retry: false,
     staleTime: 60_000,
     queryFn: () => call<FinancingPreview>(() => api.POST("/financings/preview", { body: input! })),
+  });
+}
+
+/** Keep, save or repay (ADR-0014); `input` is undefined while the form is incomplete. Nothing is saved. */
+export function useRepaymentComparison(id: number, input: RepaymentComparisonInput | undefined) {
+  return useQuery({
+    // Not below KEYS.financings: planning the extra payment must not ask again for the day it just took
+    queryKey: ["repayment-comparison", id, input],
+    enabled: Number.isSafeInteger(id) && input !== undefined,
+    retry: false,
+    queryFn: () =>
+      call<RepaymentComparison>(() =>
+        api.POST("/financings/{financingId}/repayment-comparison", {
+          params: { path: { financingId: id } },
+          body: input!,
+        }),
+      ),
   });
 }
 

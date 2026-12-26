@@ -18,6 +18,7 @@ import financeflow.planning.domain.FinancingTerms;
 import financeflow.planning.domain.NewFinancing;
 import financeflow.planning.domain.OccurrenceStatus;
 import financeflow.planning.domain.PaymentKind;
+import financeflow.planning.domain.RepaymentComparison;
 import financeflow.planning.domain.StoredPayment;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -195,6 +196,14 @@ public class FinancingService {
         if (!applies) {
             throw invalid("Am " + GERMAN_DATE.format(payment.dueDate()) + " ist die Finanzierung schon abbezahlt.");
         }
+    }
+
+    /** Keep an investment, move it to savings, or repay early (ADR-0014); computed only, nothing is saved. */
+    @Transactional(readOnly = true)
+    public RepaymentComparison compareRepayment(long id, RepaymentComparison.Input input) {
+        Financing financing = load(id);
+        requireFuture(input.date(), "Eine Sondertilgung lässt sich nur für die Zukunft planen.");
+        return RepaymentComparison.compute(financing, stored(id), input);
     }
 
     @Transactional

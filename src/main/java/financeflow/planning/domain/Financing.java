@@ -5,6 +5,7 @@ import financeflow.shared.Money;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -125,6 +126,26 @@ public record Financing(
                 bookingError,
                 terms,
                 extraPayments,
+                balanceChecks);
+    }
+
+    /** The financing with one more extra payment, for a what-if calculation (ADR-0014); nothing is stored. */
+    public Financing withExtraPayment(FinancingExtraPayment extra) {
+        List<FinancingExtraPayment> extras = new ArrayList<>(extraPayments);
+        extras.add(extra);
+        return new Financing(
+                id,
+                name,
+                accountId,
+                categoryId,
+                principal,
+                firstDueDate,
+                lastDueDate,
+                bookFrom,
+                note,
+                bookingError,
+                terms,
+                extras,
                 balanceChecks);
     }
 

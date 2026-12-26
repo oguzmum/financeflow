@@ -12,6 +12,7 @@ import financeflow.planning.domain.FinancingSchedule;
 import financeflow.planning.domain.NewFinancing;
 import financeflow.planning.domain.OccurrenceStatus;
 import financeflow.planning.domain.PaymentKind;
+import financeflow.planning.domain.RepaymentComparison;
 import financeflow.shared.Money;
 import generated.financeflow.api.FinancingsApi;
 import generated.financeflow.api.model.AccountRef;
@@ -24,6 +25,10 @@ import generated.financeflow.api.model.FinancingPaymentKind;
 import generated.financeflow.api.model.FinancingPreview;
 import generated.financeflow.api.model.FinancingSummary;
 import generated.financeflow.api.model.FinancingUpdate;
+import generated.financeflow.api.model.RepaymentComparisonInput;
+import generated.financeflow.api.model.RepaymentDetails;
+import generated.financeflow.api.model.RepaymentVariant;
+import generated.financeflow.api.model.RepaymentVariantKind;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -137,6 +142,45 @@ class FinancingsController implements FinancingsApi {
                 new financeflow.planning.domain.FinancingExtraPayment(
                         body.getDueDate(), Money.ofCents(body.getAmount())));
         return detail(financingId);
+    }
+
+    @Override
+    public generated.financeflow.api.model.RepaymentComparison compareFinancingRepayment(
+            Long financingId, RepaymentComparisonInput body) {
+        RepaymentComparison result = financings.compareRepayment(
+                financingId,
+                new RepaymentComparison.Input(
+                        Money.ofCents(body.getAmount()),
+                        body.getDate(),
+                        Money.ofCents(body.getSaleTax()),
+                        body.getFeePermille(),
+                        body.getReturnPermille(),
+                        body.getSavingsPermille(),
+                        body.getGainsTaxPermille()));
+        RepaymentComparison.Repayment r = result.repayment();
+        return new generated.financeflow.api.model.RepaymentComparison(
+                        result.horizon(),
+                        result.variants().stream()
+                                .map(v -> new RepaymentVariant(
+                                        apiKind(v.kind()),
+                                        v.endValue().cents(),
+                                        v.differenceToKeep().cents(),
+                                        v.available().cents()))
+                                .toList(),
+                        apiKind(result.best()),
+                        new RepaymentDetails(
+                                r.amount().cents(),
+                                r.fee().cents(),
+                                r.leftover().cents(),
+                                r.interestSaved().cents(),
+                                r.lastPaymentBefore().cents(),
+                                r.lastPaymentAfter().cents(),
+                                r.payoffDate()))
+                .breakEvenPermille(result.breakEvenPermille());
+    }
+
+    private static RepaymentVariantKind apiKind(RepaymentComparison.Kind kind) {
+        return RepaymentVariantKind.fromValue(kind.name().toLowerCase(Locale.ROOT));
     }
 
     @Override

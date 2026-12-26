@@ -10,6 +10,7 @@ backups/
 *.csv
 *.xlsx
 *.xls
+*.numbers
 # Anonymized test fixtures are the exception (see WP-02)
 !**/fixtures/**/*.csv
 

@@ -123,6 +123,7 @@ FinanceFlow replaces Money Manager for day-to-day capture.
 | -------- | ----------- | ---- |
 | FR-PRJ-1 | Project each account's balance over the coming months and years, based on the current balance and the standing orders. | P2 |
 | FR-PRJ-2 | Installments and financing: a loan or financing with a known schedule shows up in the projection. | P3 |
+| FR-PRJ-3 | Compare an early repayment of a financing with a savings account and with keeping the money invested. | P3 |
 
 ### 2.8 Savings plan & ETFs — P3
 
