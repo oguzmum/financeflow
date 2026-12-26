@@ -576,6 +576,21 @@ describe("all orders", () => {
             installmentsLeft: 0,
             assumed: false,
           },
+          {
+            id: 7,
+            name: "BAföG",
+            account: { id: 1, name: "Girokonto" },
+            principal: 790000,
+            interestRate: 0,
+            installment: 0,
+            remainingToday: 790000,
+            paidOff: false,
+            firstDueDate: "2027-09-30",
+            payoffDate: "2027-09-30",
+            totalInterest: 0,
+            installmentsLeft: 1,
+            assumed: false,
+          },
         ]),
     });
     renderAt("/dauerauftraege?konto=1&ansicht=alle");
@@ -603,6 +618,8 @@ describe("all orders", () => {
     expect(within(auto).getByText("15.01.2029")).toBeInTheDocument();
     expect(within(table).queryByText("Fernseher")).not.toBeInTheDocument();
     expect(screen.getByText("Beendet (2)")).toBeInTheDocument();
+    // A one-off payment isn't a monthly cost
+    expect(screen.queryByText("BAföG")).not.toBeInTheDocument();
 
     // Totals of the running orders and financings: Autoclub (yearly 54,00) counts as 4,50 a month, the car loan with
     // 250,00; the transfer to the brokerage comes off what's left; Spaßgeld to cash and the transfer to the

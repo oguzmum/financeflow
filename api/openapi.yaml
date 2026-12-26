@@ -4624,10 +4624,12 @@ components:
         interestRate:
           $ref: "#/components/schemas/InterestRate"
         installment:
-          description: Monthly installment
+          description: |
+            Monthly installment. 0 = one-off payment (Einmalzahlung): the whole principal is due once, so
+            `firstDueDate` = `lastDueDate`, today or later, and `interestRate` = 0.
           type: integer
           format: int64
-          minimum: 1
+          minimum: 0
         firstDueDate: { type: string, format: date }
         lastDueDate:
           description: Optional last regular payment (Schlussrate am); must be a due date. Absent = until paid off
@@ -4682,9 +4684,10 @@ components:
         interestRate:
           $ref: "#/components/schemas/InterestRate"
         installment:
+          description: 0 only for a one-off payment, never when adding terms
           type: integer
           format: int64
-          minimum: 1
+          minimum: 0
         assumed:
           description: An assumed follow-up rate after the fixed-rate period, not a contract figure
           type: boolean

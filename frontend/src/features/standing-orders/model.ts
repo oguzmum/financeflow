@@ -262,13 +262,16 @@ export function financingRow(financing: FinancingSummary): ListRow {
   };
 }
 
-/** Standing orders and financings together, by name like the server's list. */
+/**
+ * Standing orders and financings together, by name like the server's list. One-off payments (installment 0) aren't a
+ * monthly cost and are left out.
+ */
 export function listRows(
   orders: readonly StandingOrderSummary[],
   financings: readonly FinancingSummary[],
 ): ListRow[] {
-  return [...orders, ...financings.map(financingRow)].sort((a, b) =>
-    a.name.localeCompare(b.name, "de", { sensitivity: "base" }),
+  return [...orders, ...financings.filter((f) => f.installment > 0).map(financingRow)].sort(
+    (a, b) => a.name.localeCompare(b.name, "de", { sensitivity: "base" }),
   );
 }
 

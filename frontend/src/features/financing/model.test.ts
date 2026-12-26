@@ -88,6 +88,45 @@ describe("form", () => {
   });
 });
 
+describe("one-off payment", () => {
+  const once = {
+    ...emptyFinancingForm("1"),
+    mode: "once" as const,
+    name: "BAföG",
+    categoryId: "20",
+    principal: "7.900",
+    firstDueDate: "2999-09-30",
+  };
+
+  it("sends no rate and no interest, due once; leftovers of the rate fields don't count", () => {
+    expect(validateFinancingForm({ ...once, installment: "250", followUpRate: "4" }).input).toEqual(
+      {
+        name: "BAföG",
+        accountId: 1,
+        categoryId: 20,
+        principal: 790000,
+        interestRate: 0,
+        installment: 0,
+        firstDueDate: "2999-09-30",
+        lastDueDate: "2999-09-30",
+      },
+    );
+  });
+
+  it("needs a date from today on; monthly rates still can't be 0", () => {
+    expect(validateFinancingForm({ ...once, firstDueDate: "" }).errors).toHaveProperty(
+      "firstDueDate",
+    );
+    expect(validateFinancingForm({ ...once, firstDueDate: "2020-01-01" }).errors).toHaveProperty(
+      "firstDueDate",
+    );
+    expect(
+      validateFinancingForm({ ...once, mode: "installments", interestRate: "0", installment: "0" })
+        .errors,
+    ).toHaveProperty("installment");
+  });
+});
+
 describe("schedule views", () => {
   it("groups by year with counts, end balance and flags", () => {
     const groups = groupByYear([

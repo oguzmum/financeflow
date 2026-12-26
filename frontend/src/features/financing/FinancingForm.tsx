@@ -9,6 +9,7 @@ import {
   Field,
   Input,
   LoadingState,
+  Segmented,
   Select,
 } from "../../components";
 import { formatAmount, formatDate } from "../../lib/format";
@@ -62,7 +63,8 @@ function Loaded({
 
   // Live preview: only once every required field parses; debounced so typing doesn't fire a request per key
   // (debounced as JSON: the parsed object is new on every render)
-  const draft = validateFinancingForm(form).input;
+  const once = form.mode === "once";
+  const draft = once ? undefined : validateFinancingForm(form).input;
   const settled = useDebounced(draft && JSON.stringify(draft), 300);
   const preview = usePreview(settled === undefined ? undefined : JSON.parse(settled));
 
@@ -106,6 +108,15 @@ function Loaded({
   const accountChoices = accountOptions(accounts);
   return (
     <form className="app-form" noValidate onSubmit={submit}>
+      <Segmented
+        label="Art der Rückzahlung"
+        options={[
+          { value: "installments", label: "Monatliche Raten" },
+          { value: "once", label: "Einmalzahlung" },
+        ]}
+        value={form.mode}
+        onChange={(mode) => set({ mode })}
+      />
       <Field label="Name" error={errors.name}>
         {(control) => (
           <Input
@@ -113,7 +124,7 @@ function Loaded({
             required
             maxLength={NAME_MAX}
             autoComplete="off"
-            placeholder="z. B. Auto, Baufinanzierung"
+            placeholder={once ? "z. B. BAföG" : "z. B. Auto, Baufinanzierung"}
             value={form.name}
             onChange={(event) => set({ name: event.target.value })}
           />
@@ -157,120 +168,156 @@ function Loaded({
           )}
         </Field>
       </div>
-      <div className="ff-capture__row">
-        <Field label="Darlehensbetrag" error={errors.principal}>
-          {(control) => (
-            <AmountInput
-              {...control}
-              placeholder="0,00"
-              value={form.principal}
-              onChange={(event) => set({ principal: event.target.value })}
-            />
-          )}
-        </Field>
-        <Field label="Sollzins p. a." error={errors.interestRate} help="0 für 0-%-Finanzierung">
-          {(control) => (
-            <div className="ff-input-wrap">
-              <Input
+      {once ? (
+        <div className="ff-capture__row">
+          <Field label="Betrag" error={errors.principal}>
+            {(control) => (
+              <AmountInput
                 {...control}
-                inputMode="decimal"
-                autoComplete="off"
-                className="ff-input--amount"
                 placeholder="0,00"
-                value={form.interestRate}
-                onChange={(event) => set({ interestRate: event.target.value })}
+                value={form.principal}
+                onChange={(event) => set({ principal: event.target.value })}
               />
-              <span className="ff-input-wrap__suffix" aria-hidden="true">
-                %
-              </span>
-            </div>
-          )}
-        </Field>
-        <Field label="Monatliche Rate" error={errors.installment}>
-          {(control) => (
-            <AmountInput
-              {...control}
-              placeholder="0,00"
-              value={form.installment}
-              onChange={(event) => set({ installment: event.target.value })}
-            />
-          )}
-        </Field>
-      </div>
-      <div className="ff-capture__row">
-        <Field label="Erste Rate" error={errors.firstDueDate} help="Legt den Tag im Monat fest.">
-          {(control) => (
-            <Input
-              {...control}
-              type="date"
-              required
-              value={form.firstDueDate}
-              onChange={(event) => set({ firstDueDate: event.target.value })}
-            />
-          )}
-        </Field>
-        <Field label="Schlussrate am" error={errors.lastDueDate} help="Leer: bis abbezahlt">
-          {(control) => (
-            <Input
-              {...control}
-              type="date"
-              value={form.lastDueDate}
-              onChange={(event) => set({ lastDueDate: event.target.value })}
-            />
-          )}
-        </Field>
-      </div>
-      <div className="ff-capture__row">
-        <Field label="Ende Zinsbindung" error={errors.fixedRateEnd} help="optional">
-          {(control) => (
-            <Input
-              {...control}
-              type="date"
-              value={form.fixedRateEnd}
-              onChange={(event) => set({ fixedRateEnd: event.target.value })}
-            />
-          )}
-        </Field>
-        <Field
-          label="Anschlusszins (Annahme)"
-          error={errors.followUpRate}
-          help="Wird als Annahme markiert."
-        >
-          {(control) => (
-            <div className="ff-input-wrap">
+            )}
+          </Field>
+          <Field
+            label="Fällig am"
+            error={errors.firstDueDate}
+            help="Zählt in der Prognose im Monat der Fälligkeit."
+          >
+            {(control) => (
               <Input
                 {...control}
-                inputMode="decimal"
-                autoComplete="off"
-                className="ff-input--amount"
-                placeholder="z. B. 4,00"
-                value={form.followUpRate}
-                onChange={(event) => set({ followUpRate: event.target.value })}
+                type="date"
+                required
+                value={form.firstDueDate}
+                onChange={(event) => set({ firstDueDate: event.target.value })}
               />
-              <span className="ff-input-wrap__suffix" aria-hidden="true">
-                %
-              </span>
-            </div>
-          )}
-        </Field>
-      </div>
-      <Field
-        label="Restschuld heute laut Bank"
-        error={errors.remainingToday}
-        help="Nur bei einem laufenden Kredit: korrigiert den berechneten Stand."
-      >
-        {(control) => (
-          <AmountInput
-            {...control}
-            placeholder="optional"
-            value={form.remainingToday}
-            onChange={(event) => set({ remainingToday: event.target.value })}
-          />
-        )}
-      </Field>
-      <p className="text-small app-so-info" role="note">
-        Läuft die Rate schon als Dauerauftrag? Den bitte beenden.
-      </p>
+            )}
+          </Field>
+        </div>
+      ) : (
+        <>
+          <div className="ff-capture__row">
+            <Field label="Darlehensbetrag" error={errors.principal}>
+              {(control) => (
+                <AmountInput
+                  {...control}
+                  placeholder="0,00"
+                  value={form.principal}
+                  onChange={(event) => set({ principal: event.target.value })}
+                />
+              )}
+            </Field>
+            <Field label="Sollzins p. a." error={errors.interestRate} help="0 für 0-%-Finanzierung">
+              {(control) => (
+                <div className="ff-input-wrap">
+                  <Input
+                    {...control}
+                    inputMode="decimal"
+                    autoComplete="off"
+                    className="ff-input--amount"
+                    placeholder="0,00"
+                    value={form.interestRate}
+                    onChange={(event) => set({ interestRate: event.target.value })}
+                  />
+                  <span className="ff-input-wrap__suffix" aria-hidden="true">
+                    %
+                  </span>
+                </div>
+              )}
+            </Field>
+            <Field label="Monatliche Rate" error={errors.installment}>
+              {(control) => (
+                <AmountInput
+                  {...control}
+                  placeholder="0,00"
+                  value={form.installment}
+                  onChange={(event) => set({ installment: event.target.value })}
+                />
+              )}
+            </Field>
+          </div>
+          <div className="ff-capture__row">
+            <Field
+              label="Erste Rate"
+              error={errors.firstDueDate}
+              help="Legt den Tag im Monat fest."
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  type="date"
+                  required
+                  value={form.firstDueDate}
+                  onChange={(event) => set({ firstDueDate: event.target.value })}
+                />
+              )}
+            </Field>
+            <Field label="Schlussrate am" error={errors.lastDueDate} help="Leer: bis abbezahlt">
+              {(control) => (
+                <Input
+                  {...control}
+                  type="date"
+                  value={form.lastDueDate}
+                  onChange={(event) => set({ lastDueDate: event.target.value })}
+                />
+              )}
+            </Field>
+          </div>
+          <div className="ff-capture__row">
+            <Field label="Ende Zinsbindung" error={errors.fixedRateEnd} help="optional">
+              {(control) => (
+                <Input
+                  {...control}
+                  type="date"
+                  value={form.fixedRateEnd}
+                  onChange={(event) => set({ fixedRateEnd: event.target.value })}
+                />
+              )}
+            </Field>
+            <Field
+              label="Anschlusszins (Annahme)"
+              error={errors.followUpRate}
+              help="Wird als Annahme markiert."
+            >
+              {(control) => (
+                <div className="ff-input-wrap">
+                  <Input
+                    {...control}
+                    inputMode="decimal"
+                    autoComplete="off"
+                    className="ff-input--amount"
+                    placeholder="z. B. 4,00"
+                    value={form.followUpRate}
+                    onChange={(event) => set({ followUpRate: event.target.value })}
+                  />
+                  <span className="ff-input-wrap__suffix" aria-hidden="true">
+                    %
+                  </span>
+                </div>
+              )}
+            </Field>
+          </div>
+          <Field
+            label="Restschuld heute laut Bank"
+            error={errors.remainingToday}
+            help="Nur bei einem laufenden Kredit: korrigiert den berechneten Stand."
+          >
+            {(control) => (
+              <AmountInput
+                {...control}
+                placeholder="optional"
+                value={form.remainingToday}
+                onChange={(event) => set({ remainingToday: event.target.value })}
+              />
+            )}
+          </Field>
+          <p className="text-small app-so-info" role="note">
+            Läuft die Rate schon als Dauerauftrag? Den bitte beenden.
+          </p>
+        </>
+      )}
       <Field label="Notiz" error={errors.note}>
         {(control) => (
           <Input
@@ -282,12 +329,14 @@ function Loaded({
           />
         )}
       </Field>
-      <PreviewBox
-        ready={draft !== undefined}
-        data={preview.data}
-        error={preview.isError ? preview.error : undefined}
-        loading={preview.isFetching}
-      />
+      {!once && (
+        <PreviewBox
+          ready={draft !== undefined}
+          data={preview.data}
+          error={preview.isError ? preview.error : undefined}
+          loading={preview.isFetching}
+        />
+      )}
       {message && (
         <div className="app-alert" role="alert">
           {message}

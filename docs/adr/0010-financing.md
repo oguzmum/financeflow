@@ -83,4 +83,5 @@ Exactly as ADR-0009 §3/§4: the generator also books every financing payment an
 
 ## Amendments
 
+- 2026-12-26: **one-off payment** (*Einmalzahlung*, e.g. paying back BAföG in one go). A debt with no monthly rate is a financing with `installment` 0: interest 0, `first_due_date` = `last_due_date`, today or later. The schedule rules of §2 then give exactly one payment, so booking, overview and projection need nothing new. Extra payments and balance checks lower that payment; terms can't be added. A skipped one is due again a month later (§2 rule 6). Not chosen: rows with 0 € until the balloon payment, and a separate table for one-off expenses. The "Alle" list of the standing orders leaves it out, it isn't a monthly cost.
 - 2026-12-06 (WP-53, PLAN-2026-12 Q19): **capture toggle**, as in ADR-0009 (amendment of the same day): while capture is off, financings book no payment, skip and undo are refused and hidden, and payments up to today are `not_booked`. The schedule, the remaining debt and the debt chart don't depend on it. Switching on books from that day on.

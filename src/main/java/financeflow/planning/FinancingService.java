@@ -157,6 +157,12 @@ public class FinancingService {
     public void addTerms(long id, FinancingTerms terms) {
         Financing financing = lock(id);
         requireFuture(terms.validFrom(), "Neue Konditionen können erst ab morgen gelten.");
+        if (financing.isOneOff()) {
+            throw invalid("Eine Einmalzahlung hat keine Konditionen.");
+        }
+        if (!terms.installment().isPositive()) {
+            throw invalid("Die Rate muss größer als 0 sein.");
+        }
         if (!terms.validFrom().isAfter(financing.firstDueDate())) {
             throw invalid("Neue Konditionen gelten frühestens nach der ersten Rate ("
                     + GERMAN_DATE.format(financing.firstDueDate()) + ").");

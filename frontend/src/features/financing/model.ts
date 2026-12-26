@@ -8,7 +8,7 @@ import type {
   FinancingSummary,
   OccurrenceStatus,
 } from "../../api/types";
-import { formatDate } from "../../lib/format";
+import { formatDate, todayIso } from "../../lib/format";
 import { parseAmountInput, parseBalanceInput } from "../../lib/money";
 
 export const NAME_MAX = 60;
@@ -49,6 +49,11 @@ export function monthYearSlash(iso: string): string {
   return `${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 }
 
+/** A one-off payment (Einmalzahlung): no monthly rate, the whole amount is due once. */
+export function isOneOff(f: Pick<FinancingSummary, "installment">): boolean {
+  return f.installment === 0;
+}
+
 /** Share of the principal paid off, 0–1 (a check above the principal counts as 0). */
 export function paidShare(f: Pick<FinancingSummary, "principal" | "remainingToday">): number {
   if (f.principal <= 0) return 0;
@@ -73,6 +78,9 @@ export function splitFinancings(list: readonly FinancingSummary[]): {
 
 /** The "Ende" column: Zinsbindung, Schlussrate or the payoff date. */
 export function endText(f: FinancingSummary): { main: string; sub?: string } {
+  if (isOneOff(f)) {
+    return { main: formatDate(f.payoffDate), sub: f.paidOff ? "abbezahlt" : "fällig" };
+  }
   if (f.fixedRateEnd && f.assumedRate !== undefined) {
     return {
       main: `Zinsbindung bis ${formatDate(f.fixedRateEnd)}`,
@@ -95,8 +103,8 @@ export function endText(f: FinancingSummary): { main: string; sub?: string } {
 /** The sub line under the name: rate and what's special. */
 export function kindText(f: FinancingSummary): string {
   return [
-    formatRate(f.interestRate),
-    f.balloon && "mit Schlussrate",
+    isOneOff(f) ? "Einmalzahlung" : formatRate(f.interestRate),
+    f.balloon && !isOneOff(f) && "mit Schlussrate",
     f.hasExtraPayments && "Sondertilgung geplant",
   ]
     .filter(Boolean)
@@ -150,9 +158,10 @@ export function initiallyOpenYears(groups: readonly YearGroup[], today: string):
   return new Set(next ? [next.year] : []);
 }
 
-/** Label of a row's kind: "Schlussrate", "Letzte Rate", "Sondertilgung" or nothing for a regular one. */
-export function rowLabel(row: FinancingPayment): string | undefined {
+/** Label of a row's kind: "Einmalzahlung", "Schlussrate", "Letzte Rate", "Sondertilgung" or nothing for a regular one. */
+export function rowLabel(row: FinancingPayment, oneOff = false): string | undefined {
   if (row.kind === "extra") return "Sondertilgung";
+  if (oneOff) return "Einmalzahlung";
   if (row.balloon) return "Schlussrate";
   if (row.last) return "Letzte Rate";
   return undefined;
@@ -177,7 +186,11 @@ export function debtPoints(
 
 // --- create form ------------------------------------------------------------------------------------------------------
 
+/** Monthly rates, or the whole amount once on `firstDueDate` (the other rate fields are ignored then). */
+export type FinancingMode = "installments" | "once";
+
 export type FinancingForm = {
+  mode: FinancingMode;
   name: string;
   accountId: string;
   categoryId: string;
@@ -197,6 +210,7 @@ export type FinancingErrors = Partial<Record<FinancingField, string>>;
 
 export function emptyFinancingForm(accountId = ""): FinancingForm {
   return {
+    mode: "installments",
     name: "",
     accountId,
     categoryId: "",
@@ -212,10 +226,26 @@ export function emptyFinancingForm(accountId = ""): FinancingForm {
   };
 }
 
+/** The form as it counts: a one-off payment is a financing without rate and interest, due once. */
+function effective(form: FinancingForm): FinancingForm {
+  if (form.mode === "installments") return form;
+  return {
+    ...form,
+    interestRate: "0",
+    installment: "0",
+    lastDueDate: form.firstDueDate,
+    fixedRateEnd: "",
+    followUpRate: "",
+    remainingToday: "",
+  };
+}
+
 /** Checks the form; returns the request body or the field errors (German). */
 export function validateFinancingForm(
-  form: FinancingForm,
+  entered: FinancingForm,
 ): { input: FinancingCreate; errors?: undefined } | { input?: undefined; errors: FinancingErrors } {
+  const form = effective(entered);
+  const once = form.mode === "once";
   const errors: FinancingErrors = {};
   const name = form.name.trim();
   if (!name) errors.name = "Bitte einen Namen eingeben.";
@@ -227,9 +257,14 @@ export function validateFinancingForm(
     errors.principal = "Bitte einen Betrag größer 0 eingeben, z. B. 24.000,00.";
   const rate = parseRate(form.interestRate);
   if (rate === null) errors.interestRate = "Bitte den Zins in % eingeben, z. B. 4,99 (0 für 0 %).";
-  const installment = parseAmountInput(form.installment);
+  const installment = once ? 0 : parseAmountInput(form.installment);
   if (installment === null) errors.installment = "Bitte die monatliche Rate eingeben.";
-  if (!form.firstDueDate) errors.firstDueDate = "Bitte das Datum der ersten Rate eingeben.";
+  if (!form.firstDueDate)
+    errors.firstDueDate = once
+      ? "Bitte das Datum der Zahlung eingeben."
+      : "Bitte das Datum der ersten Rate eingeben.";
+  else if (once && form.firstDueDate < todayIso())
+    errors.firstDueDate = "Bitte heute oder ein späteres Datum wählen.";
   if (form.lastDueDate && form.firstDueDate && form.lastDueDate < form.firstDueDate)
     errors.lastDueDate = "Die Schlussrate liegt vor der ersten Rate.";
   const followUp = form.followUpRate.trim() ? parseRate(form.followUpRate) : undefined;
@@ -264,10 +299,11 @@ export function validateFinancingForm(
 
 /** A server message on create → the field it belongs to, if it's recognizable. */
 export function serverFinancingField(message: string): FinancingField | undefined {
+  if (/Datum der Einmalzahlung/.test(message)) return "firstDueDate";
   if (/Schlussrate|Ratentermin/.test(message)) return "lastDueDate";
   if (/Zinsbindung/.test(message)) return "fixedRateEnd";
   if (/Anschlusszins/.test(message)) return "followUpRate";
-  if (/Rate deckt|Rate muss|100 Jahren/.test(message)) return "installment";
+  if (/Rate deckt|Rate darf|100 Jahren/.test(message)) return "installment";
   if (/Sollzins/.test(message)) return "interestRate";
   if (/Darlehensbetrag/.test(message)) return "principal";
   if (/Restschuld/.test(message)) return "remainingToday";

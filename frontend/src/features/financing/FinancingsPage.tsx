@@ -16,7 +16,7 @@ import { cents } from "../../lib/money";
 import { useMediaQuery } from "../../lib/useMediaQuery";
 import { CreateFinancingForm } from "./FinancingForm";
 import { useFinancings } from "./api";
-import { endText, formatShare, kindText, paidShare, splitFinancings } from "./model";
+import { endText, formatShare, isOneOff, kindText, paidShare, splitFinancings } from "./model";
 import { PlanningOnlyNotice } from "../../app/CaptureNotice";
 
 /** Messages handed over by the detail page after a delete (router state). */
@@ -66,8 +66,9 @@ export function FinancingsPage() {
           </Button>
         }
       >
-        Kredite, 0-%-Finanzierungen, Autos mit Schlussrate oder Baufinanzierungen: die App berechnet
-        den Tilgungsplan, bucht jede Rate und zeigt die Restschuld.
+        Kredite, 0-%-Finanzierungen, Autos mit Schlussrate, Baufinanzierungen oder eine einmalige
+        Rückzahlung wie BAföG: die App berechnet den Tilgungsplan, bucht jede Rate und zeigt die
+        Restschuld.
       </EmptyState>
     );
   } else {
@@ -209,7 +210,11 @@ function FinancingList({
                   </td>
                   <td>{f.account.name}</td>
                   <td className="num">
-                    <Amount value={cents(f.installment)} kind="transfer" />
+                    {isOneOff(f) ? (
+                      "einmalig"
+                    ) : (
+                      <Amount value={cents(f.installment)} kind="transfer" />
+                    )}
                   </td>
                   <td className="num">
                     <Amount value={cents(f.remainingToday)} kind="transfer" />
@@ -243,7 +248,13 @@ function FinancingList({
                 <span className="ff-row__meta">
                   <Amount value={cents(f.remainingToday)} kind="transfer" />
                   <span className="text-small ff-muted">
-                    Rate <Amount value={cents(f.installment)} kind="transfer" />
+                    {isOneOff(f) ? (
+                      "einmalig"
+                    ) : (
+                      <>
+                        Rate <Amount value={cents(f.installment)} kind="transfer" />
+                      </>
+                    )}
                   </span>
                 </span>
               </Link>

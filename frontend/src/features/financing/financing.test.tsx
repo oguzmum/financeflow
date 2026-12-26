@@ -255,6 +255,34 @@ describe("create", () => {
     });
   });
 
+  it("creates a one-off payment with just amount and date", async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      ...base,
+      "POST /financings": () => Response.json({ ...HOUSE, id: 9, name: "BAföG" }, { status: 201 }),
+    });
+    renderAt("/finanzierungen");
+    await user.click(await screen.findByRole("button", { name: "Finanzierung anlegen" }));
+    const sheet = await screen.findByRole("dialog", { name: "Finanzierung anlegen" });
+    await user.click(within(sheet).getByRole("button", { name: "Einmalzahlung" }));
+    expect(within(sheet).queryByLabelText("Monatliche Rate")).not.toBeInTheDocument();
+
+    await user.type(within(sheet).getByLabelText("Name"), "BAföG");
+    await user.selectOptions(within(sheet).getByLabelText("Kategorie"), "20");
+    await user.type(within(sheet).getByLabelText("Betrag"), "7.900");
+    await user.type(within(sheet).getByLabelText("Fällig am"), "2027-09-30");
+    await user.click(within(sheet).getByRole("button", { name: "Anlegen" }));
+
+    expect(await screen.findByText("Finanzierung „BAföG“ angelegt.")).toBeInTheDocument();
+    expect(await requestsTo(api, "POST", "/financings")[0]!.json()).toMatchObject({
+      principal: 790000,
+      installment: 0,
+      interestRate: 0,
+      firstDueDate: "2027-09-30",
+      lastDueDate: "2027-09-30",
+    });
+  });
+
   it("puts a server rule violation on its field", async () => {
     const user = userEvent.setup();
     fakeApi({
@@ -283,6 +311,62 @@ describe("create", () => {
         "true",
       ),
     );
+  });
+});
+
+describe("one-off payment", () => {
+  const due = payment({
+    dueDate: "2027-09-30",
+    payment: 790000,
+    interest: 0,
+    principal: 790000,
+    remaining: 0,
+    last: true,
+    balloon: true,
+  });
+  const BAFOEG: Financing = {
+    ...OLD_SUMMARY,
+    id: 7,
+    name: "BAföG",
+    principal: 790000,
+    installment: 0,
+    remainingToday: 790000,
+    paidOff: false,
+    firstDueDate: "2027-09-30",
+    lastDueDate: "2027-09-30",
+    payoffDate: "2027-09-30",
+    installmentsLeft: 1,
+    bookFrom: "2026-11-25",
+    balloon: due,
+    nextPayment: due,
+    terms: [{ validFrom: "2027-09-30", interestRate: 0, installment: 0, assumed: false }],
+    extraPayments: [],
+    balanceChecks: [],
+  };
+
+  it("is shown as such in list and detail, without rate, terms and chart", async () => {
+    const user = userEvent.setup();
+    fakeApi({
+      ...base,
+      "GET /financings": () => Response.json([BAFOEG]),
+      "GET /financings/7": () => Response.json(BAFOEG),
+      "GET /financings/7/schedule": () => Response.json([due]),
+    });
+    renderAt("/finanzierungen");
+    const table = await screen.findByRole("table", { name: "Laufende Finanzierungen" });
+    const link = within(table).getByRole("link", { name: "BAföG" });
+    expect(link.closest("tr")).toHaveTextContent("Einmalzahlung");
+    expect(link.closest("tr")).toHaveTextContent("einmalig");
+    expect(link.closest("tr")).toHaveTextContent("30.09.2027fällig");
+
+    await user.click(link);
+    const plan = await screen.findByRole("table", { name: "Tilgungsplan 2027" });
+    expect(within(plan).getByText("Einmalzahlung")).toBeInTheDocument();
+    expect(screen.getByText("Nächste Zahlung").closest(".app-fin-figure")).toHaveTextContent(
+      "7.900,00",
+    );
+    expect(screen.queryByRole("table", { name: "Konditionen" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Schlussrate")).not.toBeInTheDocument();
   });
 });
 

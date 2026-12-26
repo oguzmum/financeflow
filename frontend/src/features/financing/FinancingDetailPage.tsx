@@ -39,6 +39,7 @@ import {
   formatShare,
   groupByYear,
   initiallyOpenYears,
+  isOneOff,
   monthYearSlash,
   paidShare,
   parseRate,
@@ -91,6 +92,7 @@ export function FinancingDetailPage() {
   }
   const data = financing.data;
   const today = todayIso();
+  const oneOff = isOneOff(data);
   return (
     <>
       <BackLink />
@@ -100,8 +102,12 @@ export function FinancingDetailPage() {
           data.account.name,
           data.category &&
             [data.category.main, data.category.subcategory].filter(Boolean).join(" › "),
-          `${formatRate(data.interestRate)} Sollzins`,
-          `seit ${formatDate(data.firstDueDate)}`,
+          ...(oneOff
+            ? ["Einmalzahlung"]
+            : [
+                `${formatRate(data.interestRate)} Sollzins`,
+                `seit ${formatDate(data.firstDueDate)}`,
+              ]),
         ]
           .filter(Boolean)
           .join(" · ")}
@@ -135,32 +141,34 @@ export function FinancingDetailPage() {
         </div>
       )}
       <Summary financing={data} />
-      <Card title="Restschuld" meta={data.assumed ? "gestrichelt: Annahme" : undefined}>
-        {schedule.data ? (
-          <DebtChart
-            principal={data.principal}
-            firstDueDate={data.firstDueDate}
-            rows={schedule.data}
-            today={today}
-          />
-        ) : schedule.isError ? (
-          <p className="text-small ff-muted">{errorMessage(schedule.error)}</p>
-        ) : (
-          <LoadingState />
-        )}
-        {data.assumed && data.fixedRateEnd && (
-          <p className="text-small app-fin-assumed-hint">
-            Ab {monthYearSlash(firstAssumedDate(data) ?? data.fixedRateEnd)} mit angenommenem
-            Anschlusszins
-            {data.assumedRate !== undefined && ` von ${formatRate(data.assumedRate)}`}. Bitte die
-            echten Konditionen eintragen, sobald die Bank sie nennt.
-          </p>
-        )}
-      </Card>
+      {!oneOff && (
+        <Card title="Restschuld" meta={data.assumed ? "gestrichelt: Annahme" : undefined}>
+          {schedule.data ? (
+            <DebtChart
+              principal={data.principal}
+              firstDueDate={data.firstDueDate}
+              rows={schedule.data}
+              today={today}
+            />
+          ) : schedule.isError ? (
+            <p className="text-small ff-muted">{errorMessage(schedule.error)}</p>
+          ) : (
+            <LoadingState />
+          )}
+          {data.assumed && data.fixedRateEnd && (
+            <p className="text-small app-fin-assumed-hint">
+              Ab {monthYearSlash(firstAssumedDate(data) ?? data.fixedRateEnd)} mit angenommenem
+              Anschlusszins
+              {data.assumedRate !== undefined && ` von ${formatRate(data.assumedRate)}`}. Bitte die
+              echten Konditionen eintragen, sobald die Bank sie nennt.
+            </p>
+          )}
+        </Card>
+      )}
       <div className="app-fin-detail">
         <div className="app-fin-detail__col">
           <DetailsCard key={`${data.name}-${data.note}`} financing={data} report={report} />
-          <TermsCard financing={data} report={report} today={today} />
+          {!oneOff && <TermsCard financing={data} report={report} today={today} />}
           <ExtraPaymentsCard financing={data} report={report} today={today} />
           <ChecksCard financing={data} />
         </div>
@@ -237,16 +245,17 @@ function Figure({ label, children, sub }: { label: string; children: ReactNode; 
 
 function Summary({ financing: f }: { financing: Financing }) {
   const next = f.nextPayment;
+  const oneOff = isOneOff(f);
   return (
     <div className="app-fin-figures">
       <Figure label="Restschuld heute" sub={`${formatShare(paidShare(f))} getilgt`}>
         <Amount value={cents(f.remainingToday)} kind="transfer" />
       </Figure>
       <Figure
-        label="Nächste Rate"
+        label={oneOff ? "Nächste Zahlung" : "Nächste Rate"}
         sub={
           next
-            ? `am ${formatDate(next.dueDate)}${rowLabel(next) ? ` · ${rowLabel(next)}` : ""}`
+            ? `am ${formatDate(next.dueDate)}${rowLabel(next, oneOff) ? ` · ${rowLabel(next, oneOff)}` : ""}`
             : undefined
         }
       >
@@ -265,7 +274,7 @@ function Summary({ financing: f }: { financing: Financing }) {
         >
           {formatDate(f.fixedRateEnd)}
         </Figure>
-      ) : f.balloon ? (
+      ) : f.balloon && !oneOff ? (
         <Figure label="Schlussrate" sub={`am ${formatDate(f.balloon.dueDate)}`}>
           <Amount value={cents(f.balloon.payment)} kind="transfer" />
         </Figure>
@@ -273,10 +282,12 @@ function Summary({ financing: f }: { financing: Financing }) {
       <Figure
         label={f.paidOff ? "Abbezahlt am" : "Abbezahlt"}
         sub={
-          <>
-            Zinsen gesamt <Amount value={cents(f.totalInterest)} kind="transfer" />
-            {f.assumed && " (mit Annahme)"}
-          </>
+          !oneOff && (
+            <>
+              Zinsen gesamt <Amount value={cents(f.totalInterest)} kind="transfer" />
+              {f.assumed && " (mit Annahme)"}
+            </>
+          )
         }
       >
         <span className={f.assumed ? "app-fin-assumed-text" : undefined}>
@@ -289,6 +300,7 @@ function Summary({ financing: f }: { financing: Financing }) {
 
 function DetailsCard({ financing, report }: { financing: Financing; report: Report }) {
   const capture = useCaptureEnabled();
+  const oneOff = isOneOff(financing);
   const [name, setName] = useState(financing.name);
   const [note, setNote] = useState(financing.note ?? "");
   const [error, setError] = useState<string>();
@@ -309,16 +321,16 @@ function DetailsCard({ financing, report }: { financing: Financing; report: Repo
     <Card title="Vertrag">
       <dl className="app-fin-facts text-small">
         <div>
-          <dt className="ff-muted">Darlehensbetrag</dt>
+          <dt className="ff-muted">{oneOff ? "Betrag" : "Darlehensbetrag"}</dt>
           <dd>
             <Amount value={cents(financing.principal)} kind="transfer" />
           </dd>
         </div>
         <div>
-          <dt className="ff-muted">Erste Rate</dt>
+          <dt className="ff-muted">{oneOff ? "Fällig am" : "Erste Rate"}</dt>
           <dd>{formatDate(financing.firstDueDate)}</dd>
         </div>
-        {financing.lastDueDate && (
+        {financing.lastDueDate && !oneOff && (
           <div>
             <dt className="ff-muted">Schlussrate am</dt>
             <dd>{formatDate(financing.lastDueDate)}</dd>
@@ -552,7 +564,9 @@ function ExtraPaymentsCard({
     >
       {financing.extraPayments.length === 0 ? (
         <p className="text-small ff-muted app-hint">
-          Keine. Eine Sondertilgung verkürzt die Laufzeit, die Rate bleibt gleich.
+          {isOneOff(financing)
+            ? "Keine. Eine Sondertilgung vorab verringert die Einmalzahlung."
+            : "Keine. Eine Sondertilgung verkürzt die Laufzeit, die Rate bleibt gleich."}
         </p>
       ) : (
         <table className="ff-table" aria-label="Sondertilgungen">
@@ -753,8 +767,8 @@ function paymentName(financing: Financing, row: FinancingPayment): string {
   return row.kind === "extra" ? `${financing.name} · Sondertilgung` : financing.name;
 }
 
-function RowLabel({ row }: { row: FinancingPayment }) {
-  const label = rowLabel(row);
+function RowLabel({ row, oneOff }: { row: FinancingPayment; oneOff: boolean }) {
+  const label = rowLabel(row, oneOff);
   return (
     <>
       {label && <span className="ff-tag app-fin-kind-tag">{label}</span>}
@@ -816,7 +830,9 @@ function ScheduleCard({
         open={selected !== undefined}
         onClose={close}
         title={
-          selected ? `${rowLabel(selected) ?? "Rate"} ${formatDate(selected.dueDate)}` : "Zahlung"
+          selected
+            ? `${rowLabel(selected, isOneOff(financing)) ?? "Rate"} ${formatDate(selected.dueDate)}`
+            : "Zahlung"
         }
       >
         {selected && (
@@ -931,7 +947,7 @@ function YearSection({
                 {group.rows.map((row) => (
                   <tr key={`${row.dueDate}-${row.kind}`} className={rowClass(row)}>
                     <td>
-                      {formatDate(row.dueDate)} <RowLabel row={row} />
+                      {formatDate(row.dueDate)} <RowLabel row={row} oneOff={isOneOff(financing)} />
                     </td>
                     <td className="num">
                       <Amount value={cents(row.payment)} kind="transfer" />
@@ -968,7 +984,7 @@ function YearSection({
                 <button type="button" className="ff-row app-row-tap" onClick={() => onSelect(row)}>
                   <span className="ff-row__main">
                     <span className="text-body-strong">
-                      {formatDate(row.dueDate)} <RowLabel row={row} />
+                      {formatDate(row.dueDate)} <RowLabel row={row} oneOff={isOneOff(financing)} />
                     </span>
                     <span className="text-small ff-muted">
                       Zins <Amount value={cents(row.interest)} kind="transfer" /> · Rest{" "}

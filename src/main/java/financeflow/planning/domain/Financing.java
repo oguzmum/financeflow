@@ -56,6 +56,14 @@ public record Financing(
         }
     }
 
+    /**
+     * A one-off payment (Einmalzahlung): no monthly rate, the whole amount is due once, on {@code firstDueDate} =
+     * {@code lastDueDate}.
+     */
+    public boolean isOneOff() {
+        return terms.getFirst().installment().isZero();
+    }
+
     /** Payment number {@code n} (0 = the first), always from the anchor; a missing day is the month's last day. */
     public LocalDate dueDate(long n) {
         return firstDueDate.plusMonths(n);

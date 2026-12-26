@@ -12,6 +12,7 @@ import java.util.List;
  * The content of a new financing (ADR-0010 §1, WP-42 create form). The constructor checks every rule that needs no
  * other rows; the ledger rules (account open, expense category active) are checked by the service.
  *
+ * @param installment 0 = one-off payment: no interest, {@code firstDueDate} = {@code lastDueDate} = the day it is due
  * @param lastDueDate optional: the last regular payment (Schlussrate am)
  * @param fixedRateEnd optional: end of the fixed-rate period (Ende Zinsbindung); needs {@code followUpRate}
  * @param followUpRate the assumed follow-up rate after {@code fixedRateEnd} (creates an {@code assumed} terms version)
@@ -38,6 +39,13 @@ public record NewFinancing(
         require(firstDueDate != null, "Die erste Rate fehlt.");
         // the terms record checks rate and installment
         new FinancingTerms(firstDueDate, interestRate, installment, false);
+        if (installment.isZero()) {
+            require(
+                    firstDueDate.equals(lastDueDate),
+                    "Ohne monatliche Rate gibt es nur eine Einmalzahlung: erste Rate und Schlussrate müssen am selben"
+                            + " Tag sein.");
+            require(interestRate.signum() == 0, "Eine Einmalzahlung hat keinen Sollzins.");
+        }
         if (lastDueDate != null) {
             require(
                     !lastDueDate.isBefore(firstDueDate),
@@ -80,6 +88,9 @@ public record NewFinancing(
                 terms,
                 List.of(),
                 List.of());
+        if (probe.isOneOff()) {
+            require(!firstDueDate.isBefore(bookFrom), "Das Datum der Einmalzahlung liegt in der Vergangenheit.");
+        }
         if (lastDueDate != null) {
             require(
                     probe.isDueDate(lastDueDate),

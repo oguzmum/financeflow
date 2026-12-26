@@ -278,6 +278,31 @@ class FinancingScheduleTest {
                 .hasMessageContaining("Ratentermin");
     }
 
+    @Test
+    void oneOffPaymentPaysEverythingOnItsDay() {
+        Financing bafoeg = oneOff("0", "2027-09-30", "2027-09-30").toFinancing(1, parse("2026-12-26"));
+        FinancingSchedule schedule = schedule(bafoeg);
+
+        assertThat(bafoeg.isOneOff()).isTrue();
+        assertThat(schedule.rows()).hasSize(1);
+        assertRow(schedule.rows().getFirst(), "2027-09-30", 790_000, 0, 790_000, 0);
+        assertThat(schedule.remainingOn(parse("2027-09-29"))).isEqualTo(Money.ofCents(790_000));
+
+        // an extra payment before it lowers it
+        FinancingSchedule reduced =
+                schedule(withExtras(bafoeg, new FinancingExtraPayment(parse("2027-03-01"), Money.ofCents(200_000))));
+        assertThat(reduced.rows()).extracting(r -> r.payment().cents()).containsExactly(200_000L, 590_000L);
+    }
+
+    @Test
+    void oneOffPaymentNeedsOneFutureDateAndNoInterest() {
+        assertThatThrownBy(() -> oneOff("0", "2027-09-30", null)).hasMessageContaining("Einmalzahlung");
+        assertThatThrownBy(() -> oneOff("0", "2027-09-30", "2027-10-30")).hasMessageContaining("Einmalzahlung");
+        assertThatThrownBy(() -> oneOff("1", "2027-09-30", "2027-09-30")).hasMessageContaining("Sollzins");
+        NewFinancing past = oneOff("0", "2026-12-25", "2026-12-25");
+        assertThatThrownBy(() -> past.toFinancing(1, parse("2026-12-26"))).hasMessageContaining("Vergangenheit");
+    }
+
     // --- helpers -----------------------------------------------------------------------------------------------------
 
     private static Financing financing(long principal, String rate, long installment, String first, LocalDate last) {
@@ -295,6 +320,22 @@ class FinancingScheduleTest {
                 List.of(terms(first, rate, installment, false)),
                 List.of(),
                 List.of());
+    }
+
+    private static NewFinancing oneOff(String rate, String first, String last) {
+        return new NewFinancing(
+                "BAföG",
+                1,
+                2,
+                Money.ofCents(790_000),
+                new BigDecimal(rate),
+                Money.ZERO,
+                parse(first),
+                last == null ? null : parse(last),
+                null,
+                null,
+                null,
+                null);
     }
 
     private static Financing withExtras(Financing f, FinancingExtraPayment... extras) {

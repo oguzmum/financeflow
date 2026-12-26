@@ -262,6 +262,38 @@ class FinancingsApiIT extends ApiTestSupport {
                 .andExpect(jsonPath("$.left").value(-29_900));
     }
 
+    @Test
+    void oneOffPaymentCountsInItsMonthAndIsBookedOnce() throws Exception {
+        long id = id(post("/api/financings", UUID.randomUUID(), """
+                {"name": "BAföG", "accountId": %d, "categoryId": %d, "principal": 790000, "interestRate": 0,
+                 "installment": 0, "firstDueDate": "2027-02-15", "lastDueDate": "2027-02-15"}""".formatted(giro, kredit))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.installment").value(0))
+                .andExpect(jsonPath("$.remainingToday").value(790_000))
+                .andExpect(jsonPath("$.nextPayment.payment").value(790_000)));
+
+        get("/api/projection?account=%d&months=6&variable=false".formatted(giro))
+                .andExpect(jsonPath("$.months[2].outflows").value(0))
+                .andExpect(jsonPath("$.months[3].outflows").value(-790_000))
+                .andExpect(jsonPath("$.endBalance").value(-790_000));
+        assertProblem(post("/api/financings/" + id + "/terms", """
+                {"validFrom": "2027-03-01", "interestRate": 0, "installment": 100, "assumed": false}"""), 422, "FINANCING_INVALID");
+
+        clock.setToday(parse("2027-04-01"));
+        generator.run();
+        generator.run();
+        assertThat(bookingDates()).containsExactly(parse("2027-02-15"));
+        get("/api/financings/" + id).andExpect(jsonPath("$.paidOff").value(true));
+    }
+
+    @Test
+    void termsWithoutARateAreRefused() throws Exception {
+        long id = id(post("/api/financings", UUID.randomUUID(), car("2026-12-01", null))
+                .andExpect(status().isCreated()));
+        assertProblem(post("/api/financings/" + id + "/terms", """
+                {"validFrom": "2028-01-01", "interestRate": 0, "installment": 0, "assumed": false}"""), 422, "FINANCING_INVALID");
+    }
+
     // --- helpers -----------------------------------------------------------------------------------------------------
 
     private String car(String first, String last) {
