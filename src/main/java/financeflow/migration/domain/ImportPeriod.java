@@ -70,14 +70,15 @@ public record ImportPeriod(LocalDate from, LocalDate to) {
     }
 
     /**
-     * The shape rules (ADR-0013 §2): whole months, except that the first import may start on any day and the running
-     * month may end on any day; nothing after the running month.
+     * The shape rules (ADR-0013 §2): whole months, except that an import that reaches back to the beginning may start on
+     * any day and the running month may end on any day; nothing after the running month.
      *
+     * @param anyStart nothing was imported before this period, so a late start in its first month loses nothing
      * @return problems in German, empty if the period is fine
      */
-    public List<String> shapeProblems(LocalDate today, boolean firstImport) {
+    public List<String> shapeProblems(LocalDate today, boolean anyStart) {
         List<String> problems = new ArrayList<>();
-        if (!firstImport && from.getDayOfMonth() != 1) {
+        if (!anyStart && from.getDayOfMonth() != 1) {
             problems.add("Der Zeitraum beginnt am " + Months.date(from)
                     + ". Importiert werden ganze Monate: Der Export muss am 1. eines Monats beginnen.");
         }

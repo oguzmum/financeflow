@@ -33,6 +33,7 @@ import financeflow.migration.domain.PlannedBooking;
 import financeflow.migration.domain.SourceRow;
 import financeflow.migration.domain.SubcategoryDef;
 import financeflow.shared.Money;
+import financeflow.shared.MoneyFormat;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -173,7 +174,7 @@ class MigrationRunner {
             }
             LedgerNames names = names();
             List<BookingInPeriod> toReplace = lineage.bookingsIn(job.period());
-            closedAccounts(plan, toReplace, names, problems);
+            rowsAfterClosing(plan, names, problems);
             if (!problems.isEmpty()) {
                 return preview(job, List.of(), null, problems);
             }
@@ -181,7 +182,7 @@ class MigrationRunner {
             // §4 replace: every booking in the period goes first
             for (BookingInPeriod booking : toReplace) {
                 try {
-                    savepoint.executeWithoutResult(status -> bookings.delete(booking.id()));
+                    savepoint.executeWithoutResult(status -> bookings.deleteReplaced(booking.id()));
                 } catch (LedgerRuleViolation e) {
                     problems.add(ImportProblem.general(Type.LEDGER_RULE, e.getMessage()));
                 }
@@ -194,6 +195,7 @@ class MigrationRunner {
                 book(runId, planned, names::accountId, names::categoryId, problems);
             }
             recordIgnored(runId, plan);
+            closedAccountsBalanced(problems);
             saveChoices(job.choices(), names);
             checkLineage(runId, plan, problems);
 
@@ -226,14 +228,15 @@ class MigrationRunner {
         return created;
     }
 
-    /** §4: a closed account's balance can't change, so neither new rows nor replaced bookings may touch one. */
-    private static void closedAccounts(
-            MigrationPlan plan, List<BookingInPeriod> toReplace, LedgerNames names, List<ImportProblem> problems) {
+    /** §4: nothing happens on an account after its closing date. Rows up to it are history and may be imported. */
+    private static void rowsAfterClosing(MigrationPlan plan, LedgerNames names, List<ImportProblem> problems) {
         Map<String, Integer> rowsByClosed = new TreeMap<>();
         for (PlannedBooking b : plan.bookings()) {
             for (String account : b.toAccount() == null ? List.of(b.account()) : List.of(b.account(), b.toAccount())) {
                 Long id = names.accountId(account);
-                if (id != null && names.account(id).isClosed()) {
+                if (id != null
+                        && names.account(id).isClosed()
+                        && b.date().isAfter(names.account(id).closedOn())) {
                     rowsByClosed.merge(account, 1, Integer::sum);
                 }
             }
@@ -241,22 +244,18 @@ class MigrationRunner {
         rowsByClosed.forEach((account, count) -> problems.add(ImportProblem.general(
                 Type.CLOSED_ACCOUNT,
                 "Das Konto '" + account + "' ist in FinanceFlow geschlossen (seit "
-                        + Months.date(names.account(names.accountId(account)).closedOn()) + "), der Export hat aber "
-                        + count + (count == 1 ? " Buchung" : " Buchungen") + " darauf.")));
+                        + Months.date(names.account(names.accountId(account)).closedOn())
+                        + "), der Export hat danach aber noch " + count + (count == 1 ? " Buchung" : " Buchungen")
+                        + " darauf.")));
+    }
 
-        Map<String, Integer> replacedByClosed = new TreeMap<>();
-        for (BookingInPeriod b : toReplace) {
-            for (Long id : b.toAccountId() == null ? List.of(b.accountId()) : List.of(b.accountId(), b.toAccountId())) {
-                if (names.account(id).isClosed()) {
-                    replacedByClosed.merge(names.account(id).name(), 1, Integer::sum);
-                }
-            }
-        }
-        replacedByClosed.forEach((account, count) -> problems.add(ImportProblem.general(
-                Type.CLOSED_ACCOUNT,
-                "Im Zeitraum " + (count == 1 ? "liegt eine Buchung" : "liegen " + count + " Buchungen")
-                        + " auf dem geschlossenen Konto '" + account + "'. Ein Zeitraum mit Buchungen auf einem"
-                        + " geschlossenen Konto lässt sich nicht ersetzen.")));
+    /** §4: a closed account stays at 0. Checked once at the end, in between its balance moves. */
+    private void closedAccountsBalanced(List<ImportProblem> problems) {
+        bookings.unbalancedClosedAccounts()
+                .forEach((account, balance) -> problems.add(ImportProblem.general(
+                        Type.CLOSED_ACCOUNT,
+                        "Das Konto '" + account + "' ist geschlossen und muss bei 0,00 € bleiben. Nach diesem Import"
+                                + " stünde es bei " + MoneyFormat.format(balance) + ".")));
     }
 
     private static Replaced replaced(ImportJob job, List<BookingInPeriod> toReplace, LedgerNames names) {
@@ -404,7 +403,7 @@ class MigrationRunner {
         int lineNo = planned.sources().getFirst().lineNo();
         try {
             savepoint.executeWithoutResult(status -> {
-                long id = bookings.create(toBooking(planned, accountIds, categoryIds), null);
+                long id = bookings.createImported(toBooking(planned, accountIds, categoryIds));
                 for (SourceRow source : planned.sources()) {
                     lineage.imported(
                             runId,

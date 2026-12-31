@@ -243,7 +243,9 @@ public class MigrationService {
                             "Der Dateiname '" + in.fileName() + "' enthält keinen Zeitraum. Erwartet wird der Name, den"
                                     + " Money Manager vergibt: CASHBOOK_<von>~<bis>.csv, z. B. CASHBOOK_2026-11-01~2026-11-30.csv."));
         } else {
-            period.get().shapeProblems(today, first).forEach(p -> problems.add(ImportProblem.general(Type.PERIOD, p)));
+            period.get()
+                    .shapeProblems(today, first || isBeginning(period.get()))
+                    .forEach(p -> problems.add(ImportProblem.general(Type.PERIOD, p)));
         }
         if (first && !empty) {
             problems.add(ImportProblem.general(Type.LEDGER_NOT_EMPTY, MigrationRunner.LEDGER_NOT_EMPTY));
@@ -256,6 +258,7 @@ public class MigrationService {
         PlanResult planned;
         MigrationFile file = null;
         LedgerNames names = null;
+        List<MappingChoice> choices = in.choices();
         if (first) {
             MigrationFileResult fileResult = fileReader.read(in.migrationFile());
             if (!fileResult.isValid()) {
@@ -269,16 +272,16 @@ public class MigrationService {
                     source, new SourceMapping(file), file, file.ignore(), true, period.orElse(null));
         } else {
             names = readOnly(runner::names);
-            planned = MigrationPlanner.plan(
-                    source,
-                    storedMapping(names, in.choices()),
-                    null,
-                    mappings.ignoreRules(),
-                    false,
-                    period.orElse(null));
+            planned = planLater(source, names, choices, period);
+            // ADR-0013 §6: a name that exists in FinanceFlow needs no question; stored with the commit like a choice
+            List<MappingChoice> matched = sameNames(planned, names);
+            if (!matched.isEmpty()) {
+                choices = merge(matched, choices);
+                planned = planLater(source, names, choices, period);
+            }
         }
         problems.addAll(planned.problems());
-        List<ChosenMapping> chosen = names == null ? List.of() : chosen(in.choices(), names);
+        List<ChosenMapping> chosen = names == null ? List.of() : chosen(choices, names);
         if (!problems.isEmpty()) {
             Preview preview = blocked(in, source.dataLines(), period, first, today, problems, planned)
                     .withChoices(unmappedAccounts(planned, first), unmappedCategories(planned, first), chosen);
@@ -286,9 +289,34 @@ public class MigrationService {
         }
 
         ImportJob newJob = new ImportJob(
-                planned.plan(), in.fileName(), period.get(), period.get().isIncomplete(today), in.choices());
+                planned.plan(), in.fileName(), period.get(), period.get().isIncomplete(today), choices);
         Preview preview = dryRun(newJob).withChoices(List.of(), List.of(), chosen);
         return new Analysis(preview, newJob);
+    }
+
+    /** No earlier import starts before this period: the export goes back to the beginning (ADR-0013 §2). */
+    private boolean isBeginning(ImportPeriod period) {
+        return lineage.runs().stream().noneMatch(r -> r.period().from().isBefore(period.from()));
+    }
+
+    private PlanResult planLater(
+            SourceReadResult source, LedgerNames names, List<MappingChoice> choices, Optional<ImportPeriod> period) {
+        return MigrationPlanner.plan(
+                source, storedMapping(names, choices), null, mappings.ignoreRules(), false, period.orElse(null));
+    }
+
+    /** Mappings for the unmapped names that an account or category in FinanceFlow has too. */
+    private static List<MappingChoice> sameNames(PlanResult planned, LedgerNames names) {
+        List<MappingChoice> matched = new ArrayList<>();
+        planned.unmapped()
+                .accounts()
+                .forEach(name ->
+                        names.matchAccount(name).ifPresent(id -> matched.add(new MappingChoice.ToAccount(name, id))));
+        planned.unmapped()
+                .categories()
+                .forEach(key ->
+                        names.matchCategory(key).ifPresent(id -> matched.add(new MappingChoice.ToCategory(key, id))));
+        return matched;
     }
 
     private Preview dryRun(ImportJob dryJob) {

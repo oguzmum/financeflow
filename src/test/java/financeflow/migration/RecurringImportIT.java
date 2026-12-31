@@ -195,6 +195,20 @@ class RecurringImportIT {
     }
 
     @Test
+    void fullExportMayStartOnAnyDayButALaterMonthMayNot() {
+        assertThat(types(service.analyze(MARCH_ROWS, "CASHBOOK_2025-03-02~2025-03-31.csv", null)))
+                .containsExactly(Type.PERIOD); // February was imported, 1 March would be missing
+
+        dsl.deleteFrom(IMPORT_SOURCE_ROW).execute();
+        dsl.deleteFrom(IMPORT_RUN).execute();
+        dsl.deleteFrom(BOOKING).execute();
+        String full = "CASHBOOK_2016-12-02~2025-03-31.csv";
+        commitOk(MARCH_ROWS, full);
+        commitOk(MARCH_ROWS, full); // the same full export again
+        commitOk(APRIL_ROWS, APRIL);
+    }
+
+    @Test
     void runningMonthIsIncompleteAndMustBeImportedAgain() {
         clock.set(java.time.Instant.parse("2025-04-15T10:00:00Z"));
         commitOk(MARCH_ROWS, MARCH);
@@ -248,6 +262,62 @@ class RecurringImportIT {
         // the next month knows it
         byte[] april = csv("12.04.2025, 12:00:00;Girokonto;Lebensmittel;Bio-Laden;;5;Exp.;;;5;EUR;5");
         assertThat(service.analyze(april, APRIL, null).state()).isEqualTo(State.READY);
+    }
+
+    @Test
+    void namesThatExistInFinanceFlowAreMappedWithoutAsking() {
+        dsl.deleteFrom(IMPORT_ACCOUNT_MAPPING).execute();
+        dsl.deleteFrom(IMPORT_CATEGORY_MAPPING).execute();
+        byte[] march = csv(
+                "13.03.2025, 12:00:00;girokonto;Freizeit;Kino;;9;Exp.;;;9;EUR;9",
+                "12.03.2025, 12:00:00;Bargeld;Sonstige;;;5;Income;;;5;EUR;5");
+
+        ImportBatch batch = service.analyze(march, MARCH, null);
+
+        assertThat(batch.preview().problems()).isEmpty();
+        assertThat(batch.preview().chosen())
+                .extracting(Preview.ChosenMapping::target)
+                .containsExactlyInAnyOrder("Girokonto", "Bargeld", "Ausgabe/Freizeit/Kino", "Einnahme/Sonstige");
+        assertThat(dsl.fetchCount(IMPORT_CATEGORY_MAPPING)).isZero(); // not before the commit
+        service.commit(batch.id());
+        assertThat(dsl.fetchCount(IMPORT_ACCOUNT_MAPPING)).isEqualTo(2);
+        assertThat(dsl.fetchCount(IMPORT_CATEGORY_MAPPING)).isEqualTo(2);
+    }
+
+    @Test
+    void sameNameOfTheOtherKindOrArchivedIsStillAsked() {
+        byte[] march = csv(
+                "13.03.2025, 12:00:00;Girokonto;Freizeit;Kino;;9;Income;;;9;EUR;9",
+                "12.03.2025, 12:00:00;Girokonto;Abos & Verträge;Zeitschrift;;5;Exp.;;;5;EUR;5");
+        dsl.deleteFrom(IMPORT_CATEGORY_MAPPING).execute();
+
+        ImportBatch batch = service.analyze(march, MARCH, null);
+
+        assertThat(batch.preview().unmappedCategories()).hasSize(2);
+    }
+
+    @Test
+    void backfillRestoresTheMappingsFromTheImportedLines() throws IOException {
+        var accountsBefore = dsl.select(IMPORT_ACCOUNT_MAPPING.SOURCE_NAME, IMPORT_ACCOUNT_MAPPING.ACCOUNT_ID)
+                .from(IMPORT_ACCOUNT_MAPPING)
+                .fetchMap(IMPORT_ACCOUNT_MAPPING.SOURCE_NAME, IMPORT_ACCOUNT_MAPPING.ACCOUNT_ID);
+        int categoriesBefore = dsl.fetchCount(IMPORT_CATEGORY_MAPPING);
+        dsl.deleteFrom(IMPORT_ACCOUNT_MAPPING).execute();
+        dsl.deleteFrom(IMPORT_CATEGORY_MAPPING).execute();
+        String backfill = Files.readString(Path.of("src/main/resources/db/migration/V21__import_mapping_backfill.sql"));
+
+        dsl.transaction(tx -> tx.dsl().connection(c -> {
+            try (var statement = c.createStatement()) {
+                statement.execute(backfill);
+            }
+        }));
+
+        assertThat(dsl.select(IMPORT_ACCOUNT_MAPPING.SOURCE_NAME, IMPORT_ACCOUNT_MAPPING.ACCOUNT_ID)
+                        .from(IMPORT_ACCOUNT_MAPPING)
+                        .fetchMap(IMPORT_ACCOUNT_MAPPING.SOURCE_NAME, IMPORT_ACCOUNT_MAPPING.ACCOUNT_ID))
+                .isEqualTo(accountsBefore);
+        assertThat(dsl.fetchCount(IMPORT_CATEGORY_MAPPING)).isEqualTo(categoriesBefore);
+        assertThat(service.analyze(MARCH_ROWS, MARCH, null).state()).isEqualTo(State.READY);
     }
 
     @Test
@@ -332,12 +402,32 @@ class RecurringImportIT {
     }
 
     @Test
-    void periodWithBookingsOnAClosedAccountCanNotBeReplaced() throws IOException {
+    void replaceThatLeavesAClosedAccountUnbalancedBlocks() throws IOException {
         byte[] february = Files.readAllBytes(Path.of("docs/import/fixtures/money-manager-sample.csv"));
 
         ImportBatch batch = service.analyze(february, MigrationServiceIT.FEBRUARY, null);
 
         assertThat(types(batch)).containsOnly(Type.CLOSED_ACCOUNT);
+        assertThat(batch.preview().problems().getFirst().message()).contains("Altes Girokonto", "0,00");
+    }
+
+    @Test
+    void historyWithClosedAccountsAndArchivedCategoriesCanBeImportedAgain() throws IOException {
+        List<Money> before =
+                accounts.list().stream().map(a -> balance(a.name())).toList();
+        int bookingsBefore = dsl.fetchCount(BOOKING);
+        // everything but accounts, categories and mappings is gone
+        dsl.deleteFrom(IMPORT_SOURCE_ROW).execute();
+        dsl.deleteFrom(IMPORT_RUN).execute();
+        dsl.deleteFrom(BOOKING).execute();
+        String february = Files.readString(Path.of("docs/import/fixtures/money-manager-sample.csv"))
+                + "\r\n01.02.2025, 08:00:00;Altes Girokonto;Sonstige;;;80,98;Income;;;80,98;EUR;80,98";
+
+        commitOk(february.getBytes(StandardCharsets.UTF_8), MigrationServiceIT.FEBRUARY);
+        commitOk(february.getBytes(StandardCharsets.UTF_8), MigrationServiceIT.FEBRUARY); // and replaced
+
+        assertThat(dsl.fetchCount(BOOKING)).isEqualTo(bookingsBefore);
+        assertThat(accounts.list()).extracting(a -> balance(a.name())).containsExactlyElementsOf(before);
     }
 
     @Test

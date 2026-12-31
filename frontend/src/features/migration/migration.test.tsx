@@ -379,9 +379,7 @@ describe("import wizard", () => {
     expect(within(replaced).getByRole("row", { name: /Kino/ })).toHaveTextContent("20.11.2026");
     expect(screen.getAllByText("unvollständig").length).toBeGreaterThan(0);
     expect(screen.getByText(/November 2026 läuft noch/)).toBeInTheDocument();
-    const chosen = screen
-      .getByRole("heading", { name: "Gewählte Zuordnungen" })
-      .closest("article")!;
+    const chosen = screen.getByRole("heading", { name: "Neue Zuordnungen" }).closest("article")!;
     expect(chosen).toHaveTextContent("Kreditkarte");
     expect(chosen).toHaveTextContent("neues Konto");
     expect(screen.getByRole("row", { name: /Visa/ })).toHaveTextContent("neu");

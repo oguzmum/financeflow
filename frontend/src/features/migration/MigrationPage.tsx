@@ -657,7 +657,7 @@ function categoryOptions(
 function ChosenCard({ preview }: { preview: ImportPreview }) {
   if (preview.chosen.length === 0) return null;
   return (
-    <Card title="Gewählte Zuordnungen" meta="werden mit dem Import gespeichert">
+    <Card title="Neue Zuordnungen" meta="werden mit dem Import gespeichert">
       <ul className="app-migration__chosen text-small">
         {preview.chosen.map((c) => (
           <li key={c.source}>

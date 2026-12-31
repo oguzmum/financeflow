@@ -9,6 +9,7 @@ import static financeflow.ledger.domain.LedgerRuleViolation.Rule.CATEGORY_KIND_M
 import static financeflow.ledger.domain.LedgerRuleViolation.Rule.CATEGORY_NOT_FOUND;
 import static financeflow.ledger.domain.LedgerRuleViolation.Rule.CLOSED_ACCOUNT_BALANCE_CHANGED;
 
+import financeflow.ledger.domain.AccountDetails;
 import financeflow.ledger.domain.AccountRef;
 import financeflow.ledger.domain.Booking;
 import financeflow.ledger.domain.BookingKind;
@@ -25,6 +26,7 @@ import financeflow.shared.Money;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -160,6 +162,43 @@ public class BookingService {
         checkReferences(booking, null);
     }
 
+    /**
+     * Creates a booking of an import (ADR-0013 §4). History may use an archived category, and a closed account passes
+     * through other balances while its bookings are written one by one. The caller must check {@link
+     * #unbalancedClosedAccounts} before it commits.
+     *
+     * @return the booking's id
+     * @throws LedgerRuleViolation if a rule is broken, e.g. the date is after the account's closing date
+     */
+    public long createImported(Booking booking) {
+        checkReferences(booking, null, true);
+        return repository.insert(booking, null).orElseThrow();
+    }
+
+    /**
+     * Deletes a booking that an import replaces (ADR-0013 §4). Like {@link #createImported}, the caller must check
+     * {@link #unbalancedClosedAccounts} before it commits.
+     */
+    public void deleteReplaced(long id) {
+        load(id);
+        repository.delete(id);
+    }
+
+    /** The closed accounts whose balance isn't 0, with that balance: must be empty after an import (ADR-0003). */
+    @Transactional(readOnly = true)
+    public Map<String, Money> unbalancedClosedAccounts() {
+        Map<String, Money> result = new LinkedHashMap<>();
+        for (AccountDetails account : masterData.accounts()) {
+            if (account.isClosed()) {
+                Money balance = repository.balance(account.id());
+                if (!balance.isZero()) {
+                    result.put(account.name(), balance);
+                }
+            }
+        }
+        return result;
+    }
+
     /** Replaces a booking's content (FR-TX-3). Kind changes are allowed, e.g. an expense that was really a transfer. */
     public void edit(long id, Booking booking) {
         StoredBooking old = load(id);
@@ -236,6 +275,10 @@ public class BookingService {
 
     /** @param old the booking before an edit, or {@code null} on create */
     private void checkReferences(Booking booking, Booking old) {
+        checkReferences(booking, old, false);
+    }
+
+    private void checkReferences(Booking booking, Booking old, boolean archivedAllowed) {
         for (long accountId : booking.accountIds()) {
             AccountRef account = account(accountId);
             if (account.isClosed() && booking.date().isAfter(account.closedOn())) {
@@ -258,7 +301,7 @@ public class BookingService {
             }
             // C7: archived categories aren't offered any more, but existing bookings may keep theirs
             boolean keepsItsCategory = old != null && booking.categoryId().equals(old.categoryId());
-            if (category.archived() && !keepsItsCategory) {
+            if (category.archived() && !keepsItsCategory && !archivedAllowed) {
                 throw new LedgerRuleViolation(
                         CATEGORY_ARCHIVED, "Die Kategorie „" + category.name() + "“ ist archiviert.");
             }
