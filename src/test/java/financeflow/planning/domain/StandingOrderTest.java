@@ -43,6 +43,31 @@ class StandingOrderTest {
     }
 
     @Test
+    void plannedChangeIsNeitherTheStartNorAfterTheEnd() {
+        assertThat(RENT.plannedChangeAfter(parse("2026-06-30")))
+                .contains(new AmountVersion(parse("2026-07-01"), Money.ofCents(90_000)));
+        assertThat(RENT.plannedChangeAfter(parse("2026-07-01"))).isEmpty();
+        // Before the start, the first version isn't a change
+        assertThat(RENT.plannedChangeAfter(parse("2025-12-01")).map(AmountVersion::validFrom))
+                .contains(parse("2026-07-01"));
+        StandingOrder endsBefore = new StandingOrder(
+                7,
+                "Miete",
+                StandingOrderKind.EXPENSE,
+                1,
+                null,
+                10L,
+                Interval.MONTHLY,
+                parse("2026-01-01"),
+                parse("2026-06-15"),
+                parse("2026-01-01"),
+                null,
+                null,
+                RENT.amounts());
+        assertThat(endsBefore.plannedChangeAfter(parse("2026-06-01"))).isEmpty();
+    }
+
+    @Test
     void producesAnOrdinaryBookingWithTheAmountOfItsDueDate() {
         Booking june = RENT.bookingFor(parse("2026-06-01"));
         Booking july = RENT.bookingFor(parse("2026-07-01"));

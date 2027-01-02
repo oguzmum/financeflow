@@ -1064,6 +1064,14 @@ function dueText(order: ListRow): string {
   return next ? `nein, nächste ${formatDate(next)}` : "nein";
 }
 
+/** "ab 30.01.2027: 200,00 €" when a change of the amount is planned; the totals still count the current amount. */
+function changeText(order: ListRow): string | undefined {
+  const change = order.nextAmountChange;
+  return (
+    change && `ab ${formatDate(change.validFrom)}: ${formatAmount(cents(change.amount), "neutral")}`
+  );
+}
+
 function DueCell({ order }: { order: ListRow }) {
   const text = dueText(order);
   return (
@@ -1157,6 +1165,9 @@ function OrderTable({
               </td>
               <td className="num">
                 <Amount value={cents(order.currentAmount)} kind={order.kind} />
+                {changeText(order) && (
+                  <div className="text-small ff-muted">{changeText(order)}</div>
+                )}
               </td>
               {!ended && (
                 <td>
@@ -1189,6 +1200,7 @@ function OrderRows({
             ? `${order.account.name} · ${order.category.main} › ${order.category.subcategory}`
             : [order.account.name, order.category?.main].filter(Boolean).join(" · ");
         const meta = [
+          changeText(order),
           scheduleText(order.interval, order.anchorDate),
           target,
           !ended && dueText(order),

@@ -23,7 +23,7 @@ const ALL = "gesamt";
 const RANGE = "zeitraum";
 
 /**
- * Year select (FR-IE-3: every year with data, plus "Gesamt" and "Zeitraum …" from WP-54) and the private/business
+ * Year select (FR-IE-3: every year with data and the current one, plus "Gesamt" and "Zeitraum …" from WP-54) and the private/business
  * switch (FR-ACC-5) of the report pages. A range shows two more selects, von and bis.
  */
 export function ReportControls({ year, years, scope, period, onChange }: Props) {
@@ -40,9 +40,9 @@ export function ReportControls({ year, years, scope, period, onChange }: Props) 
 
   // von/bis: every year with data and the ends of the shown range, newest first
   const rangeYears = period
-    ? [...new Set([...choices, ...periodYears({ from: period.from, to: period.to })])].sort(
-        (a, b) => b - a,
-      )
+    ? [
+        ...new Set([...choices, current, ...periodYears({ from: period.from, to: period.to })]),
+      ].sort((a, b) => b - a)
     : [];
 
   return (
@@ -52,7 +52,7 @@ export function ReportControls({ year, years, scope, period, onChange }: Props) 
           <Select {...control} value={value} onChange={(event) => pick(event.target.value)}>
             <option value={ALL}>Gesamt</option>
             <option value={RANGE}>Zeitraum …</option>
-            {yearOptions(years, year).map((option) => (
+            {yearOptions(years, year, current).map((option) => (
               <option key={option} value={option}>
                 {option}
               </option>

@@ -248,6 +248,17 @@ describe("statistics page", () => {
     expect(within(wohnen).getAllByText("–")).toHaveLength(3);
   });
 
+  it("says when the current year has no bookings yet", async () => {
+    const current = new Date().getFullYear();
+    const api = statisticsApi({ "GET /reports/years": () => Response.json([current - 1]) });
+    renderAt(`/statistik?jahr=${current}`);
+    expect(
+      await screen.findByText(`Noch keine Einnahmen oder Ausgaben in ${current} (privat).`),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Jahr")).toHaveValue(String(current));
+    expect(requestsTo(api, "GET", "/statistics/year")).toHaveLength(0);
+  });
+
   it("points to capture and import without any bookings", async () => {
     const api = statisticsApi({ "GET /reports/years": () => Response.json([]) });
     renderAt("/statistik");

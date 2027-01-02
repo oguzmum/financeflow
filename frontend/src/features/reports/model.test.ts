@@ -27,11 +27,14 @@ describe("year and scope", () => {
     expect(pickYear([2026, 2025, 2024], 2019, 2026)).toBe(2026);
     expect(pickYear([2025, 2024], undefined, 2026)).toBe(2025);
     expect(pickYear([], 2025, 2026)).toBe(2026);
+    // The current year can be picked before it has data
+    expect(pickYear([2025, 2024], 2026, 2026)).toBe(2026);
   });
 
-  it("offers every year with data and keeps a shown year without data", () => {
-    expect(yearOptions([2026, 2024], 2026)).toEqual([2026, 2024]);
-    expect(yearOptions([2024, 2023], 2026)).toEqual([2026, 2024, 2023]);
+  it("offers every year with data, the current year and the shown one", () => {
+    expect(yearOptions([2026, 2024], 2026, 2026)).toEqual([2026, 2024]);
+    expect(yearOptions([2024, 2023], 2024, 2026)).toEqual([2026, 2024, 2023]);
+    expect(yearOptions([2024], 2022, 2026)).toEqual([2026, 2024, 2022]);
   });
 
   it("parses the URL values", () => {

@@ -4514,6 +4514,9 @@ components:
         currentAmount:
           description: Valid today (before the start, the first amount)
           $ref: "#/components/schemas/Cents"
+        nextAmountChange:
+          description: The next planned change after today, as a hint; absent if it would start after the end date
+          $ref: "#/components/schemas/AmountVersion"
         bookingError:
           description: |
             German message of the last failed booking (a ledger rule, e.g. account closed, ADR-0009 §3). Absent once
