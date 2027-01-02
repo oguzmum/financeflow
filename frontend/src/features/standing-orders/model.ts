@@ -389,6 +389,48 @@ export function splitOrders<T extends { ended: boolean }>(
   };
 }
 
+export type OrderGroup = { kind: StandingOrderKind; title: string; rows: ListRow[] };
+
+const GROUPS: readonly { kind: StandingOrderKind; title: string }[] = [
+  { kind: "expense", title: "Ausgaben" },
+  { kind: "income", title: "Einnahmen" },
+  { kind: "transfer", title: "Überträge" },
+];
+
+/** The rows of the "Alle" list by kind, in their given order; kinds without rows are left out. */
+export function groupOrders(rows: readonly ListRow[]): OrderGroup[] {
+  return GROUPS.map((group) => ({
+    ...group,
+    rows: rows.filter((row) => row.kind === group.kind),
+  })).filter((group) => group.rows.length > 0);
+}
+
+export type OrderSort = "name" | "name-ab" | "betrag-ab" | "betrag";
+
+export const SORT_OPTIONS: readonly { value: OrderSort; label: string }[] = [
+  { value: "name", label: "Name A–Z" },
+  { value: "name-ab", label: "Name Z–A" },
+  { value: "betrag-ab", label: "Höchster Betrag pro Monat" },
+  { value: "betrag", label: "Niedrigster Betrag pro Monat" },
+];
+
+/** The sort order from the URL or the device; anything unknown is by name. */
+export function parseSort(value: string | null): OrderSort {
+  return SORT_OPTIONS.find((option) => option.value === value)?.value ?? "name";
+}
+
+/**
+ * Sorted copy. Amounts compare by their monthly share, so a yearly payment ranks by what it costs per month; ties go
+ * by name.
+ */
+export function sortOrders(rows: readonly ListRow[], sort: OrderSort): ListRow[] {
+  const byName = (a: ListRow, b: ListRow) =>
+    a.name.localeCompare(b.name, "de", { sensitivity: "base" });
+  const sign = sort.endsWith("-ab") ? -1 : 1;
+  if (sort === "name" || sort === "name-ab") return [...rows].sort((a, b) => sign * byName(a, b));
+  return [...rows].sort((a, b) => sign * (monthlyAmount(a) - monthlyAmount(b)) || byName(a, b));
+}
+
 export type VersionTag = "aktuell" | "geplant" | undefined;
 
 /**

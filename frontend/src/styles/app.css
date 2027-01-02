@@ -1944,6 +1944,10 @@
 .app-so-view {
   width: 160px;
 }
+.app-so-sort {
+  width: 260px;
+  max-width: 100%;
+}
 .app-so-month {
   display: flex;
   align-items: center;
@@ -2035,6 +2039,12 @@
   justify-content: space-between;
   align-items: baseline;
   gap: var(--space-3);
+}
+.app-so-group-total {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
 }
 .app-so-col-day {
   width: 64px;
@@ -2243,7 +2253,7 @@
     padding-left: 0;
   }
 }
-.app-so-section .ff-table td:not(:nth-child(2)) {
+.app-so-section:not(.app-so-section--orders) .ff-table td:not(:nth-child(2)) {
   white-space: nowrap;
 }
 
