@@ -268,6 +268,9 @@ class StandingOrdersController implements StandingOrdersApi {
         if (o.categoryId() != null) {
             summary.category(names.category(o.categoryId()));
         }
+        o.plannedChangeAfter(today)
+                .ifPresent(v -> summary.nextAmountChange(new generated.financeflow.api.model.AmountVersion(
+                        v.validFrom(), v.amount().cents())));
         return summary;
     }
 

@@ -87,7 +87,14 @@ export function StatisticsPage() {
   const [params, setParams] = useSearchParams();
   const kind = parseKind(params.get("art"));
   const hasData = (years.data?.length ?? 0) > 0;
-  const stats = useYearStatistics(kind, scope, hasData && !period ? year : undefined);
+  // The current year can be picked before its first booking; the API has no statistics for it then
+  const emptyYear =
+    hasData && !period && year !== undefined && !years.data?.includes(year) ? year : undefined;
+  const stats = useYearStatistics(
+    kind,
+    scope,
+    hasData && !period && emptyYear === undefined ? year : undefined,
+  );
   const [target, setTarget] = useState<Target>();
 
   const setKind = (next: ReportKind) => {
@@ -136,11 +143,11 @@ export function StatisticsPage() {
       </>
     );
   }
-  if (years.data && !hasData) {
+  if (years.data && (!hasData || emptyYear !== undefined)) {
     return (
       <>
         {header}
-        <NoData scope={scope} />
+        <NoData scope={scope} year={emptyYear} />
       </>
     );
   }
@@ -206,12 +213,12 @@ export function StatisticsPage() {
   );
 }
 
-function NoData({ scope }: { scope: Scope }) {
+function NoData({ scope, year }: { scope: Scope; year?: number }) {
   const { openCapture } = useCapture();
   const capture = useCaptureEnabled();
   return (
     <EmptyState
-      title={`Noch keine Einnahmen oder Ausgaben (${SCOPE_LABEL[scope].toLowerCase()}).`}
+      title={`Noch keine Einnahmen oder Ausgaben${year ? ` in ${year}` : ""} (${SCOPE_LABEL[scope].toLowerCase()}).`}
       action={
         capture ? (
           <div className="app-actions">

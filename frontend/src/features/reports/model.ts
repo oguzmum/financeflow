@@ -55,18 +55,19 @@ export function parseYear(value: string | null | undefined): number | undefined 
 }
 
 /**
- * The year to show: the requested one if it has data, else the current year if it has data, else the newest year with
+ * The year to show: the requested one if it has data or is the current year, else the current year if it has data, else the newest year with
  * data (`years` is newest first, FR-IE-3). Without any data it is the current year (the API returns zeros).
  */
 export function pickYear(years: readonly number[], requested: number | undefined, current: number) {
-  if (requested !== undefined && years.includes(requested)) return requested;
+  if (requested !== undefined && (requested === current || years.includes(requested)))
+    return requested;
   if (years.includes(current)) return current;
   return years[0] ?? current;
 }
 
-/** The year select's options: every year with data, plus the shown year if it has none. */
-export function yearOptions(years: readonly number[], shown: number): number[] {
-  return years.includes(shown) ? [...years] : [shown, ...years].sort((a, b) => b - a);
+/** The year select's options, newest first: every year with data, the current year and the shown one. */
+export function yearOptions(years: readonly number[], shown: number, current: number): number[] {
+  return [...new Set([...years, shown, current])].sort((a, b) => b - a);
 }
 
 // --- matrix -----------------------------------------------------------------------------------------------------------

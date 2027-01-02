@@ -204,6 +204,10 @@ class StandingOrdersApiIT extends ApiTestSupport {
                 .andExpect(jsonPath("$.amounts[*].validFrom").value(contains("2026-01-01", "2026-07-01")))
                 .andExpect(jsonPath("$.currentAmount").value(80000))
                 .andExpect(jsonPath("$.upcoming[*].amount").value(contains(80000, 90000, 90000)));
+        get("/api/standing-orders")
+                .andExpect(jsonPath("$[0].currentAmount").value(80000))
+                .andExpect(jsonPath("$[0].nextAmountChange.validFrom").value("2026-07-01"))
+                .andExpect(jsonPath("$[0].nextAmountChange.amount").value(90000));
         post("/api/standing-orders/" + rent + "/amounts", key, body).andExpect(status().isCreated());
         assertProblem(
                 post("/api/standing-orders/" + rent + "/amounts", key, body.replace("90000", "1")),

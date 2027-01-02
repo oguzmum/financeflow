@@ -683,6 +683,29 @@ describe("all orders", () => {
     ).toBeInTheDocument();
   });
 
+  it("names a planned change below the current amount", async () => {
+    fakeApi({
+      ...base,
+      "GET /standing-orders": () =>
+        Response.json([
+          summaryOf({
+            id: 11,
+            name: "Miete",
+            currentAmount: 82000,
+            nextAmountChange: { validFrom: "2027-01-01", amount: 86000 },
+          }),
+          summaryOf({ id: 12, name: "Strom" }),
+        ]),
+    });
+    renderAt("/dauerauftraege");
+    const table = within(await screen.findByRole("region", { name: "Ausgaben" })).getByRole(
+      "table",
+    );
+    const row = (name: string) => within(table).getByRole("link", { name }).closest("tr")!;
+    expect(row("Miete")).toHaveTextContent(/−820,00\s€ab 01\.01\.2027: 860,00\s€/);
+    expect(row("Strom")).not.toHaveTextContent(/ab \d/);
+  });
+
   it("splits the list by kind and sorts within; the choice is remembered", async () => {
     const user = userEvent.setup();
     fakeApi({

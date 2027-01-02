@@ -67,6 +67,18 @@ public record StandingOrder(
         return amounts.stream().filter(v -> v.validFrom().isAfter(date)).findFirst();
     }
 
+    /**
+     * The next planned change of the amount after {@code today}: not the first version (the order's start) and none
+     * that starts after the end date, as it would never apply.
+     */
+    public Optional<AmountVersion> plannedChangeAfter(LocalDate today) {
+        return amounts.stream()
+                .skip(1)
+                .filter(v -> v.validFrom().isAfter(today))
+                .filter(v -> endDate == null || !v.validFrom().isAfter(endDate))
+                .findFirst();
+    }
+
     /** Ended: its last due date can't be today or later. */
     public boolean isEndedOn(LocalDate today) {
         return endDate != null && endDate.isBefore(today);
