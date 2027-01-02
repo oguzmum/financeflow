@@ -45,10 +45,14 @@ import {
   type Bucket,
   INTERVAL_LABEL,
   type ListRow,
+  type OrderGroup,
+  type OrderSort,
+  SORT_OPTIONS,
   STATUS_LABEL,
   type YearMonth,
   dayMonth,
   formatShare,
+  groupOrders,
   isEmptyMonth,
   listRows,
   monthOf,
@@ -62,8 +66,10 @@ import {
   overviewAccounts,
   paidFromLabel,
   parseMonthParam,
+  parseSort,
   perYear,
   scheduleText,
+  sortOrders,
   splitOrders,
   summary,
 } from "./model";
@@ -73,6 +79,7 @@ import { PlanningOnlyNotice } from "../../app/CaptureNotice";
 import { useCaptureEnabled } from "../../app/systemInfo";
 
 const ACCOUNT_KEY = "ff.standingOrders.accountId";
+const SORT_KEY = "ff.standingOrders.sort";
 
 type View = "month" | "all";
 
@@ -83,7 +90,8 @@ type PageState = { status?: string } | null;
  * Standing orders (WP-40, FR-OV-1/2, ADR-0009): the monthly overview of one top-level account (Netto − Kosten −
  * Überträge = Frei verfügbar), the list of all orders of every account incl. ended ones with whether each is due this
  * month, and "Dauerauftrag anlegen" in a side panel (sheet below 1200px). Account, month and view live in the URL
- * (`?ansicht=monat&konto=1&monat=2026-11`); "Alle" is the default and ignores account and month.
+ * (`?ansicht=monat&konto=1&monat=2026-11`); "Alle" is the default and ignores account and month. It is split into
+ * expenses, income and transfers, sorted by name or amount (`?sortierung=betrag-ab`, remembered per device).
  */
 export function StandingOrdersPage() {
   const accounts = useAccounts();
@@ -108,6 +116,8 @@ export function StandingOrdersPage() {
   // "Alle" is the default; the month view is `?ansicht=monat`
   const view: View = params.get("ansicht") === "monat" ? "month" : "all";
 
+  const sort = parseSort(params.get("sortierung") ?? readLocal(SORT_KEY));
+
   const overview = useOverview(view === "month" ? account?.id : undefined, month);
   const accountOrders = useOrders(view === "month" ? account?.id : undefined);
   const allOrders = useAllOrders(view === "all");
@@ -118,7 +128,12 @@ export function StandingOrdersPage() {
     [categories.data],
   );
 
-  const update = (patch: { konto?: number; monat?: YearMonth; ansicht?: View }) => {
+  const update = (patch: {
+    konto?: number;
+    monat?: YearMonth;
+    ansicht?: View;
+    sortierung?: OrderSort;
+  }) => {
     const next = new URLSearchParams(params);
     if (patch.konto !== undefined) {
       next.set("konto", String(patch.konto));
@@ -128,6 +143,10 @@ export function StandingOrdersPage() {
     if (patch.ansicht) {
       if (patch.ansicht === "month") next.set("ansicht", "monat");
       else next.delete("ansicht");
+    }
+    if (patch.sortierung) {
+      next.set("sortierung", patch.sortierung);
+      writeLocal(SORT_KEY, patch.sortierung);
     }
     setParams(next, { replace: true });
   };
@@ -274,6 +293,8 @@ export function StandingOrdersPage() {
             rows={listRows(orders.data, financings.data ?? [])}
             accounts={accounts.data}
             index={index}
+            sort={sort}
+            onSort={(value) => update({ sortierung: value })}
           />
         )}
       </>
@@ -1092,7 +1113,7 @@ function OrderTable({
         <thead>
           <tr>
             <th>Bezeichnung</th>
-            <th>Art</th>
+            {ended && <th>Art</th>}
             <th>Konto</th>
             <th>Kategorie / Ziel</th>
             <th>Intervall</th>
@@ -1116,9 +1137,11 @@ function OrderTable({
                   )}
                 </div>
               </td>
-              <td>
-                <KindBadge kind={order.kind} />
-              </td>
+              {ended && (
+                <td>
+                  <KindBadge kind={order.kind} />
+                </td>
+              )}
               <td>{order.account.name}</td>
               <td>
                 <CategoryOrTarget
@@ -1194,28 +1217,81 @@ function OrderRows({
   );
 }
 
+/**
+ * Monthly average of a group. The transfers' sum covers all of them, while the summary only takes off those that put
+ * money aside, so that part is named when it differs.
+ */
+function GroupTotal({ group, accounts }: { group: OrderGroup; accounts: readonly Account[] }) {
+  const total = cents(group.rows.reduce((sum, row) => sum + monthlyAmount(row), 0));
+  const deducted = orderTotals(group.rows, accounts).transfers.monthly;
+  return (
+    <span className="app-so-group-total">
+      <span>
+        <Amount value={total} kind={group.kind} />
+        <span className="text-small ff-muted"> / Monat</span>
+      </span>
+      {group.kind === "transfer" && deducted !== total && (
+        <span className="text-small ff-muted">
+          davon {formatAmount(deducted, "neutral")} von „Übrig“ abgezogen
+        </span>
+      )}
+    </span>
+  );
+}
+
 function AllOrders({
   rows,
   accounts,
   index,
+  sort,
+  onSort,
 }: {
   rows: readonly ListRow[];
   accounts: readonly Account[];
   index: ReadonlyMap<number, CategoryInfo>;
+  sort: OrderSort;
+  onSort: (sort: OrderSort) => void;
 }) {
-  const { active, ended } = splitOrders(rows);
+  const { active, ended } = splitOrders(sortOrders(rows, sort));
   return (
     <>
       {active.length > 0 && <TotalsCard rows={rows} accounts={accounts} />}
+      <Field label="Sortieren nach" className="app-so-sort">
+        {(control) => (
+          <Select
+            {...control}
+            value={sort}
+            onChange={(event) => onSort(parseSort(event.target.value))}
+          >
+            {SORT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
       {active.length === 0 ? (
         <EmptyState title="Keine laufenden Daueraufträge.">
           Die beendeten stehen darunter.
         </EmptyState>
       ) : (
-        <>
-          <OrderTable orders={active} accounts={accounts} index={index} />
-          <OrderRows orders={active} accounts={accounts} />
-        </>
+        groupOrders(active).map((group) => (
+          <section
+            key={group.kind}
+            className="app-so-section app-so-section--orders"
+            aria-label={group.title}
+          >
+            <div className="app-so-section__head">
+              <h2 className="text-heading app-hint">
+                {group.title} ({group.rows.length})
+              </h2>
+              <GroupTotal group={group} accounts={accounts} />
+            </div>
+            <OrderTable orders={group.rows} accounts={accounts} index={index} />
+            <OrderRows orders={group.rows} accounts={accounts} />
+          </section>
+        ))
       )}
       {ended.length > 0 && (
         <details className="ff-card app-closed">

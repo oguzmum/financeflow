@@ -490,7 +490,7 @@ describe("all orders", () => {
       await screen.findByText("Alle Aufträge aller Konten, auch beendete"),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Monat" }));
-    expect(await screen.findByRole("region", { name: "Einnahmen" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Kosten" })).toBeInTheDocument();
   });
 
   it("lists running orders and ended ones in a collapsible section", async () => {
@@ -499,7 +499,7 @@ describe("all orders", () => {
     const ended = (await screen.findByText("Beendet (1)")).closest("details")!;
     expect(within(ended).getAllByText("Altvertrag")[0]).toBeInTheDocument();
     expect(within(ended).getAllByText("31.12.2025")[0]).toBeInTheDocument();
-    const table = screen.getAllByRole("table")[0]!;
+    const table = within(region("Ausgaben")).getByRole("table");
     expect(within(table).getByRole("link", { name: "Miete" })).toBeInTheDocument();
     expect(within(table).queryByText("Altvertrag")).not.toBeInTheDocument();
     expect(within(table).getAllByText("monatlich am 01.")[0]).toBeInTheDocument();
@@ -597,7 +597,10 @@ describe("all orders", () => {
         ]),
     });
     renderAt("/dauerauftraege?konto=1&ansicht=alle");
-    const table = (await screen.findAllByRole("table"))[0]!;
+    const table = within(await screen.findByRole("region", { name: "Ausgaben" })).getByRole(
+      "table",
+    );
+    const transferTable = within(region("Überträge")).getByRole("table");
 
     const url = new URL(requestsTo(api, "GET", "/standing-orders")[0]!.url);
     expect(url.searchParams.has("accountId")).toBe(false);
@@ -636,7 +639,10 @@ describe("all orders", () => {
 
     // Each row says what it counts as, with its monthly share when it isn't monthly
     const countsAs = (name: string) =>
-      within(table).getByRole("link", { name }).closest("tr")!.querySelector("td:last-child")!;
+      [table, transferTable]
+        .flatMap((t) => within(t).queryAllByRole("link", { name }))[0]!
+        .closest("tr")!
+        .querySelector("td:last-child")!;
     expect(countsAs("Autoclub")).toHaveTextContent(/^AusgabeØ 4,50\s€ \/ Monat$/);
     expect(countsAs("Sparen")).toHaveTextContent(/^Übertrag$/);
     expect(countsAs("Spaßgeld")).toHaveTextContent(/^zum Ausgeben$/);
@@ -670,6 +676,37 @@ describe("all orders", () => {
       ),
     ).toBeInTheDocument();
     expect(within(summary).getByText(/^12\.894,00\s€ pro Jahr$/)).toBeInTheDocument();
+
+    // All transfers add up to more than what the summary takes off
+    expect(
+      within(region("Überträge")).getByText(/^davon 200,00\s€ von „Übrig“ abgezogen$/),
+    ).toBeInTheDocument();
+  });
+
+  it("splits the list by kind and sorts within; the choice is remembered", async () => {
+    const user = userEvent.setup();
+    fakeApi({
+      ...base,
+      "GET /standing-orders": () =>
+        Response.json([...ORDERS, summaryOf({ id: 16, name: "Autoclub", currentAmount: 5400 })]),
+    });
+    const { unmount } = renderAt("/dauerauftraege");
+    const links = (name: string) =>
+      within(within(region(name)).getByRole("table"))
+        .getAllByRole("link")
+        .map((link) => link.textContent);
+    await screen.findByRole("region", { name: "Ausgaben" });
+    expect(links("Ausgaben")).toEqual(["Autoclub", "Miete"]);
+    expect(links("Einnahmen")).toEqual(["Gehalt"]);
+    expect(links("Überträge")).toEqual(["Spaßgeld"]);
+
+    await user.selectOptions(screen.getByLabelText("Sortieren nach"), "Höchster Betrag pro Monat");
+    expect(links("Ausgaben")).toEqual(["Miete", "Autoclub"]);
+
+    unmount();
+    renderAt("/dauerauftraege");
+    await screen.findByRole("region", { name: "Ausgaben" });
+    expect(links("Ausgaben")).toEqual(["Miete", "Autoclub"]);
   });
 });
 

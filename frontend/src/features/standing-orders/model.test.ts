@@ -5,6 +5,7 @@ import {
   emptyOrderForm,
   firstDueOnOrAfter,
   formatShare,
+  groupOrders,
   bucketOf,
   monthDue,
   monthlyAmount,
@@ -12,9 +13,11 @@ import {
   occurrenceAction,
   paidFromLabel,
   parseMonthParam,
+  parseSort,
   pastAnchorHint,
   scheduleText,
   serverOrderErrors,
+  sortOrders,
   stepMonth,
   summary,
   validateAmountChange,
@@ -207,6 +210,57 @@ describe("create form", () => {
       ),
     ).toEqual({ endDate: "Die letzte Ausführung liegt vor …" });
     expect(serverOrderErrors("INTERNAL", "Fehler", {}, "income")).toEqual({});
+  });
+});
+
+describe("groups and sorting of all orders", () => {
+  const row = (
+    name: string,
+    currentAmount: number,
+    partial: Partial<StandingOrderSummary> = {},
+  ): StandingOrderSummary => ({
+    id: 1,
+    name,
+    kind: "expense",
+    account: { id: 1, name: "Girokonto" },
+    interval: "monthly",
+    anchorDate: "2026-01-01",
+    ended: false,
+    currentAmount,
+    ...partial,
+  });
+  const names = (rows: readonly { name: string }[]) => rows.map(({ name }) => name);
+
+  it("groups by kind, keeps the order within and leaves out empty kinds", () => {
+    const groups = groupOrders([
+      row("Gehalt", 1, { kind: "income" }),
+      row("Strom", 1),
+      row("Miete", 1),
+    ]);
+    expect(groups.map(({ title, rows }) => [title, names(rows)])).toEqual([
+      ["Ausgaben", ["Strom", "Miete"]],
+      ["Einnahmen", ["Gehalt"]],
+    ]);
+  });
+
+  it("sorts by name the German way and by the monthly share, ties by name", () => {
+    const rows = [
+      row("Zeitung", 2000),
+      row("Öl", 12000, { interval: "yearly" }),
+      row("apotheke", 2000),
+      row("Strom", 9000),
+    ];
+    expect(names(sortOrders(rows, "name"))).toEqual(["apotheke", "Öl", "Strom", "Zeitung"]);
+    expect(names(sortOrders(rows, "name-ab"))).toEqual(["Zeitung", "Strom", "Öl", "apotheke"]);
+    // 120,00 a year is 10,00 a month
+    expect(names(sortOrders(rows, "betrag-ab"))).toEqual(["Strom", "apotheke", "Zeitung", "Öl"]);
+    expect(names(sortOrders(rows, "betrag"))).toEqual(["Öl", "apotheke", "Zeitung", "Strom"]);
+  });
+
+  it("falls back to the name for an unknown sort order", () => {
+    expect(parseSort("betrag-ab")).toBe("betrag-ab");
+    expect(parseSort("quatsch")).toBe("name");
+    expect(parseSort(null)).toBe("name");
   });
 });
 
