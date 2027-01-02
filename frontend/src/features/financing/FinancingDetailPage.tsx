@@ -18,6 +18,7 @@ import {
 import { formatDate, todayIso } from "../../lib/format";
 import { cents, parseAmountInput, parseBalanceInput } from "../../lib/money";
 import { DebtChart } from "./DebtChart";
+import { PayoffCard } from "./PayoffCard";
 import { PaymentButton } from "./PaymentButton";
 import {
   useAddBalanceCheck,
@@ -141,6 +142,7 @@ export function FinancingDetailPage() {
         </div>
       )}
       <Summary financing={data} />
+      <PayoffCard financing={data} />
       {!oneOff && (
         <Card title="Restschuld" meta={data.assumed ? "gestrichelt: Annahme" : undefined}>
           {schedule.data ? (
@@ -832,7 +834,7 @@ function ScheduleCard({
 
   const close = () => setSelected(undefined);
   return (
-    <Card title="Tilgungsplan" className="app-fin-schedule">
+    <Card title="Ratenübersicht" className="app-fin-schedule">
       {content}
       <Sheet
         open={selected !== undefined}
@@ -937,7 +939,7 @@ function YearSection({
       {open && (
         <>
           <div className="ff-table-wrap app-only-wide">
-            <table className="ff-table app-fin-plan" aria-label={`Tilgungsplan ${group.year}`}>
+            <table className="ff-table app-fin-plan" aria-label={`Ratenübersicht ${group.year}`}>
               <thead>
                 <tr>
                   <th>Monat</th>
@@ -986,7 +988,7 @@ function YearSection({
               </tbody>
             </table>
           </div>
-          <ul className="ff-rows app-only-narrow" aria-label={`Tilgungsplan ${group.year}`}>
+          <ul className="ff-rows app-only-narrow" aria-label={`Ratenübersicht ${group.year}`}>
             {group.rows.map((row) => (
               <li key={`${row.dueDate}-${row.kind}`} className={rowClass(row)}>
                 <button type="button" className="ff-row app-row-tap" onClick={() => onSelect(row)}>

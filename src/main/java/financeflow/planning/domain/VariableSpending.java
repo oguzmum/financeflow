@@ -55,6 +55,11 @@ public record VariableSpending(long accountId, Money monthly, int months, YearMo
         return new VariableSpending(accountId, Money.ofCents(average), months, from, windowTo);
     }
 
+    /** The same account with an amount that isn't an average, e.g. the living costs of the repayment plan. */
+    public VariableSpending withMonthly(Money amount) {
+        return new VariableSpending(accountId, amount, months, basisFrom, basisTo);
+    }
+
     /**
      * The monthly amount spread evenly over the days of each month (largest remainder, ADR-0001 §7), for the days in
      * {@code (today, end]}. The current month gets only the shares of its remaining days, so a dip before the salary

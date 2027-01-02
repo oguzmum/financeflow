@@ -4,6 +4,7 @@ import { errorMessage } from "../../api/errors";
 import { useAccounts } from "../../api/queries";
 import type {
   Account,
+  ActiveRepaymentPlan,
   FinancingSummary,
   RepaymentComparison,
   RepaymentPlan,
@@ -30,9 +31,14 @@ import { formatAmount, formatDate, todayIso } from "../../lib/format";
 import { cents } from "../../lib/money";
 import { useDebounced } from "../../lib/useDebounced";
 import { MonthTable } from "./MonthTable";
+import { ActivateSheet } from "./ActivateSheet";
+import { MonthTransfersCard } from "./MonthTransfers";
+import { OtherFinancings } from "./OtherFinancings";
+import { budgetText, fundingForm, parseFundings } from "./activePlan";
 import { SavingsTable } from "./SavingsTable";
 import { WealthChart } from "./WealthChart";
 import {
+  useActiveRepaymentPlan,
   useDeleteRepaymentPlan,
   useFinancings,
   useRepaymentComparison,
@@ -69,21 +75,29 @@ export function RepaymentPlanPage() {
   const plans = useRepaymentPlans();
   const settings = useRepaymentSettings();
   const accounts = useAccounts();
-  const failed = [financings, plans, settings, accounts].find((q) => q.isError);
+  const active = useActiveRepaymentPlan();
+  const failed = [financings, plans, settings, accounts, active].find((q) => q.isError);
 
   let body: ReactNode;
   if (failed) {
     body = <ErrorState title="Nicht geladen">{errorMessage(failed.error)}</ErrorState>;
-  } else if (!financings.data || !plans.data || !settings.data || !accounts.data) {
+  } else if (!financings.data || !plans.data || !settings.data || !accounts.data || !active.data) {
     body = <LoadingState />;
   } else {
     const running = financings.data.filter((f) => !f.paidOff && !isOneOff(f));
-    const chosen = running.find((f) => String(f.id) === params.get(PARAM)) ?? running[0];
+    const leading = active.data.active?.plan.financingId;
+    const chosen =
+      running.find((f) => String(f.id) === params.get(PARAM)) ??
+      running.find((f) => f.id === leading) ??
+      running.find((f) => f.balloon) ??
+      running[0];
     body = chosen ? (
       <Planner
         key={chosen.id}
         financing={chosen}
         financings={running}
+        others={financings.data.filter((f) => !f.paidOff && f.id !== chosen.id)}
+        active={active.data.active}
         onFinancing={(id) => setParams({ [PARAM]: id }, { replace: true })}
         plan={plans.data.find((p) => p.financingId === chosen.id)}
         view={settings.data}
@@ -101,8 +115,8 @@ export function RepaymentPlanPage() {
         ‹ Finanzierungen
       </Link>
       <PageHeader
-        title="Sondertilgung planen"
-        context="Welcher Weg bringt am Ende das höchste Vermögen?"
+        title="Mein Tilgungsplan"
+        context="Ein Plan für alle Finanzierungen. Das aktive Szenario gilt überall in der App."
       />
       {body}
     </>
@@ -112,13 +126,20 @@ export function RepaymentPlanPage() {
 function Planner({
   financing,
   financings,
+  others,
+  active,
   onFinancing,
   plan,
   view,
   accounts,
 }: {
   financing: FinancingSummary;
+  /** Those with scenarios to choose from. */
   financings: readonly FinancingSummary[];
+  /** Everything else that still has to be paid. */
+  others: readonly FinancingSummary[];
+  /** The plan in force; it may lead with another financing. */
+  active?: ActiveRepaymentPlan;
   onFinancing: (id: string) => void;
   plan?: RepaymentPlan;
   view: RepaymentSettingsView;
@@ -131,14 +152,45 @@ function Planner({
   );
   const [status, setStatus] = useState<string>();
   const [failure, setFailure] = useState<string>();
+  const [fundings, setFundings] = useState(() =>
+    fundingForm(
+      others.filter((f) => f.balloon || isOneOff(f)),
+      view.fundings,
+    ),
+  );
+  const [activating, setActivating] = useState<RepaymentScenarioKind>();
+  const parsedFundings = parseFundings(fundings);
   const parsedSettings = parseSettings(assumptions);
   const parsedChoice = parseChoice(choice);
   const [open] = useState(parsedSettings.value === undefined);
 
   const input =
-    parsedSettings.value && parsedChoice.value
-      ? { settings: parsedSettings.value, choice: parsedChoice.value }
+    parsedSettings.value && parsedChoice.value && parsedFundings.value
+      ? {
+          settings: parsedSettings.value,
+          choice: parsedChoice.value,
+          fundings: parsedFundings.value,
+        }
       : undefined;
+  // with a plan in force, trying something out must not change it
+  const stored = plan && view.settings && { view, plan };
+  const trying =
+    stored !== undefined &&
+    input !== undefined &&
+    JSON.stringify([canonical(input.settings), canonical(input.choice), canonical(fundings)]) !==
+      JSON.stringify([
+        canonical(parseSettings(settingsForm(view)).value ?? {}),
+        canonical(
+          parseChoice(choiceForm(plan, view.suggestion.sourceAccountId, nextMonth(today))).value ??
+            {},
+        ),
+        canonical(
+          fundingForm(
+            others.filter((f) => f.balloon || isOneOff(f)),
+            view.fundings,
+          ),
+        ),
+      ]);
   const debounced = useDebounced(input ? JSON.stringify(input) : undefined);
   const settled = input !== undefined && JSON.stringify(input) === debounced;
   const comparison = useRepaymentComparison(
@@ -146,7 +198,7 @@ function Planner({
     input && debounced ? (JSON.parse(debounced) as typeof input) : undefined,
   );
   useRememberSettings(
-    parsedSettings.value ? JSON.stringify(parsedSettings.value) : undefined,
+    parsedSettings.value && !active ? JSON.stringify(parsedSettings.value) : undefined,
     view,
   );
 
@@ -160,7 +212,16 @@ function Planner({
       setFailure(message);
     },
   };
-  const save = useSaveRepaymentPlan(financing.id, report);
+  const save = useSaveRepaymentPlan(financing.id, {
+    onDone: (message) => {
+      setActivating(undefined);
+      report.onDone(message);
+    },
+    onError: (message) => {
+      setActivating(undefined);
+      report.onError(message);
+    },
+  });
   const remove = useDeleteRepaymentPlan(financing.id, report);
   const changed = () => {
     setStatus(undefined);
@@ -205,9 +266,26 @@ function Planner({
           </Field>
         </ChoiceFields>
       </Card>
+      <OtherFinancings
+        financings={others}
+        form={fundings}
+        errors={parsedFundings.errors}
+        accounts={accounts}
+        main={assumptions.mainAccountId}
+        savings={assumptions.savingsAccountId}
+        onChange={(next) => {
+          setFundings(next);
+          changed();
+        }}
+      />
       <Card>
         <details className="app-rp-assumptions" open={open}>
-          <summary className="ff-card__title">Annahmen</summary>
+          <summary className="ff-card__title">
+            Annahmen für alle Finanzierungen
+            {parsedSettings.value && (
+              <span className="text-small ff-muted"> · {budgetText(parsedSettings.value)}</span>
+            )}
+          </summary>
           <SettingsFields
             form={assumptions}
             errors={parsedSettings.errors}
@@ -230,6 +308,12 @@ function Planner({
           {failure}
         </div>
       )}
+      {trying && (
+        <p className="app-status" role="note">
+          Du probierst gerade etwas aus. Überall sonst gilt weiter dein aktiver Plan, bis du hier
+          ein Szenario aktivierst.
+        </p>
+      )}
       {!input ? (
         <p className="text-small ff-muted app-hint">
           Bitte die markierten Felder ausfüllen, dann erscheint der Vergleich.
@@ -243,15 +327,25 @@ function Planner({
           result={comparison.data}
           name={name}
           settings={input.settings}
+          source={input.choice.sourceAccountId}
           accounts={accounts}
           financing={financing}
           saved={plan?.scenario}
           disabled={!settled || comparison.isPlaceholderData || save.isPending}
-          onSave={(scenario) => save.mutate({ scenario, ...input })}
+          trying={trying}
+          onActivate={setActivating}
         />
       ) : (
         <LoadingState />
       )}
+      <ActivateSheet
+        scenario={comparison.data?.scenarios.find((s) => s.kind === activating)}
+        active={active}
+        financing={financing}
+        pending={save.isPending || !settled}
+        onConfirm={() => activating && input && save.mutate({ scenario: activating, ...input })}
+        onClose={() => setActivating(undefined)}
+      />
     </div>
   );
 }
@@ -406,8 +500,10 @@ function SettingsFields({
         {f.amount(
           "monthlyAmount",
           "Zurücklegen pro Monat",
-          "ersetzt den Dauerauftrag aufs Sparkonto",
+          "leer = alles, was im Monat übrig bleibt",
         )}
+        {!props.form.monthlyAmount.trim() &&
+          f.amount("buffer", "Soll am Monatsende übrig bleiben", "Puffer auf dem Zahlkonto")}
         {f.account("reserveAccountId", "Notgroschen-Konto", others)}
         {f.amount("reserveTarget", "Ziel Notgroschen", "wird zuerst gefüllt, nie angetastet")}
         {f.account(
@@ -489,20 +585,25 @@ function Scenarios({
   result,
   name,
   settings,
+  source,
   accounts,
   financing,
   saved,
   disabled,
-  onSave,
+  trying,
+  onActivate,
 }: {
   result: RepaymentComparison;
   name: (id: number) => string;
   settings: RepaymentSettings;
+  source?: number;
   accounts: readonly Account[];
   financing: FinancingSummary;
   saved?: RepaymentScenarioKind;
   disabled: boolean;
-  onSave: (scenario: RepaymentScenarioKind) => void;
+  /** The figures differ from the plan in force. */
+  trying: boolean;
+  onActivate: (scenario: RepaymentScenarioKind) => void;
 }) {
   const main = settings.mainAccountId;
   const end = financingEnd(result.scenarios, financing.balloon?.dueDate);
@@ -521,6 +622,16 @@ function Scenarios({
         </p>
       )}
       {summary && <p className="text-body-strong app-rp-verdict">{summary}</p>}
+      <MonthTransfersCard
+        result={result}
+        financing={financing}
+        settings={settings}
+        source={source}
+        accounts={accounts}
+        name={name}
+        end={end}
+        initial={saved ?? result.best}
+      />
       <SavingsTable
         result={result}
         financing={financing}
@@ -598,14 +709,20 @@ function Scenarios({
             <Warnings items={warnings(s, name, main)} />
             <ExtraPayments scenario={s} payer={financing.account.name} />
             <div className="app-rp-card__action">
-              {s.kind === saved && <p className="text-small text-body-strong">Dein Plan</p>}
-              <Button
-                variant={s.kind === result.best ? "primary" : "secondary"}
-                disabled={disabled}
-                onClick={() => onSave(s.kind)}
-              >
-                {s.kind === saved ? "Änderungen speichern" : "Als Plan speichern"}
-              </Button>
+              {s.kind === saved && (
+                <p className="text-small text-body-strong">
+                  Aktiv{trying ? ", mit anderen Werten als hier" : ", gilt überall"}
+                </p>
+              )}
+              {(s.kind !== saved || trying) && (
+                <Button
+                  variant={s.kind === result.best ? "primary" : "secondary"}
+                  disabled={disabled}
+                  onClick={() => onActivate(s.kind)}
+                >
+                  {s.kind === saved ? "Änderungen übernehmen" : "Aktivieren"}
+                </Button>
+              )}
             </div>
           </article>
         ))}
@@ -619,8 +736,8 @@ function Scenarios({
         Anlageberatung.
       </p>
       <p className="text-small ff-muted app-hint">
-        Ein gespeicherter Plan trägt nur die Sondertilgungen ein, ohne Gebühr. Daueraufträge stellst
-        du selbst um.
+        Das aktive Szenario trägt die Sondertilgungen ein, ohne Gebühr. Daueraufträge stellst du
+        selbst um.
       </p>
     </>
   );

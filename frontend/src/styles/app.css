@@ -2675,6 +2675,9 @@
   height: 100%;
   background: var(--accent);
 }
+.app-fin-row {
+  text-decoration: none;
+}
 .app-fin-row .ff-row__main {
   display: flex;
   flex-direction: column;
@@ -2682,6 +2685,7 @@
   min-width: 0;
 }
 .app-fin-row .ff-row__meta {
+  grid-column: 2;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -2728,25 +2732,23 @@
   flex-direction: column;
   gap: var(--space-4);
 }
-.app-rp-plans {
+.app-rp-plan {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
 }
-.app-rp-plans .ff-row {
-  color: inherit;
-  text-decoration: none;
-}
-.app-rp-plans .ff-row__main {
+.app-rp-plan__main {
   display: flex;
+  flex: 1 1 260px;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.app-rp-line {
+  display: block;
   white-space: normal;
-}
-.app-rp-plans .ff-row__meta {
-  grid-column: 2;
-  align-self: center;
-  color: var(--accent);
 }
 .app-rp-inputs + .app-rp-inputs {
   margin-top: var(--space-4);
@@ -3608,4 +3610,27 @@ li.app-so-struck .ff-amount {
 }
 .app-compare-card > .ff-tag {
   justify-self: start;
+}
+.app-mt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.app-mt-list {
+  margin: var(--space-2) 0 var(--space-3);
+  padding-left: var(--space-5);
+}
+
+/* --- repayment plan: the other financings (WP-59) --- */
+.app-rp-others .app-rp-inputs {
+  margin-top: var(--space-2);
+}
+.app-rp-others {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }

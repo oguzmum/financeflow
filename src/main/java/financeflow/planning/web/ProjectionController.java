@@ -15,6 +15,7 @@ import generated.financeflow.api.model.ProjectionAccount;
 import generated.financeflow.api.model.ProjectionGroup;
 import generated.financeflow.api.model.ProjectionLow;
 import generated.financeflow.api.model.ProjectionMonth;
+import generated.financeflow.api.model.ProjectionPlan;
 import generated.financeflow.api.model.ProjectionVariable;
 import generated.financeflow.api.model.ProjectionVariableAccount;
 import generated.financeflow.api.model.Scope;
@@ -117,6 +118,15 @@ class ProjectionController implements ProjectionApi {
                 !report.accounts().isEmpty()
                         && report.accounts().stream().allMatch(a -> a.kind() == AccountKind.BROKERAGE));
         body.setStartMarketValueAsOf(report.startMarketValueAsOf());
+        if (report.plan() != null) {
+            body.setPlan(new ProjectionPlan(
+                    report.plan().financingId(),
+                    RepaymentPlansController.kind(report.plan().scenario()),
+                    report.planMainAccountId()));
+        }
+        if (report.planFailed()) {
+            body.setPlanFailed(true);
+        }
         if (report.group() == null) {
             AccountDetails only = report.accounts().getFirst();
             body.setAccount(new AccountRef(only.id(), only.name()));

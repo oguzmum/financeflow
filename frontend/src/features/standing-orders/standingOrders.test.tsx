@@ -212,6 +212,9 @@ const base = {
   "GET /standing-orders/overview": () => Response.json(OVERVIEW),
   "GET /standing-orders/11": () => Response.json(ORDER),
   "GET /financings": () => Response.json([]),
+  "GET /repayment-plans": () => Response.json([]),
+  "GET /repayment-plan": () => Response.json({}),
+  "GET /repayment-settings": () => Response.json({ suggestion: {} }),
 };
 
 const region = (name: string) => screen.getByRole("region", { name });

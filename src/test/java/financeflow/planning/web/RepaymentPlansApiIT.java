@@ -3,8 +3,12 @@ package financeflow.planning.web;
 import static financeflow.ledger.schema.Tables.FINANCING_EXTRA_PAYMENT;
 import static java.time.LocalDate.parse;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.lessThan;
+import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -15,6 +19,7 @@ import financeflow.planning.TestClock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import org.hamcrest.Matcher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -119,6 +124,26 @@ class RepaymentPlansApiIT extends ApiTestSupport {
     }
 
     @Test
+    void anAutomaticAmountCoversTheAnnualCostsAndStartsThisMonth() throws Exception {
+        long yearlyCosts = account("Jährliche Kosten", "savings", "private");
+        patch("/api/accounts/" + yearlyCosts, """
+                {"annualCostsReserve": true}""").andExpect(status().isOk());
+        String automatic = settings()
+                .replace("\"monthlyAmount\": 40000", "\"buffer\": 5000")
+                .replace("\"firstAccountId\": " + reserve + ", \"firstMonth\": \"2027-01\",", "");
+        put("/api/repayment-settings", automatic)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.settings.monthlyAmount").doesNotExist())
+                .andExpect(jsonPath("$.settings.buffer").value(5_000));
+        post("/api/repayment-plans/" + car + "/comparison", """
+                {"settings": %s, "choice": %s}""".formatted(automatic, choice("2027-02-10", 0)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scenarios[0].months[0].month").value("2026-11-01"))
+                .andExpect(jsonPath("$.scenarios[0].months[0].pots[?(@.accountId == " + yearlyCosts + ")]")
+                        .isNotEmpty());
+    }
+
+    @Test
     void aSavedPlanOwnsItsExtraPayments() throws Exception {
         post("/api/financings/" + car + "/extra-payments", """
                 {"dueDate": "2027-05-05", "amount": 1000}""").andExpect(status().isOk());
@@ -151,6 +176,79 @@ class RepaymentPlansApiIT extends ApiTestSupport {
     }
 
     @Test
+    void onePlanOverAllFinancingsIsWhatTheProjectionShows() throws Exception {
+        income("2026-10-05", 6_000, reserve, incomeCategory("Zinsen")); // an average that the plan's interest replaces
+        long oneOff = financing("Einmal", "2027-06-01", "2027-06-01", 0);
+        long own = account("Einmal-Konto", "savings", "private");
+        get("/api/repayment-plan")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").doesNotExist());
+        get("/api/projection?group=total&months=12")
+                .andExpect(jsonPath("$.plan").doesNotExist());
+
+        String funding = "{\"fundings\": [{\"financingId\": %d, \"kind\": \"%s\", \"accountId\": %d}],";
+        // trying something out changes nothing
+        post(
+                        "/api/repayment-plans/" + car + "/comparison",
+                        comparison("2027-02-10", 0).replaceFirst("\\{", funding.formatted(oneOff, "save", own)))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.scenarios[0].oneOffs[0].fundingAccountId").value((int) own));
+        get("/api/repayment-settings").andExpect(jsonPath("$.fundings", hasSize(0)));
+        assertProblem(
+                post(
+                        "/api/repayment-plans/" + car + "/comparison",
+                        comparison("2027-02-10", 0).replaceFirst("\\{", funding.formatted(oneOff, "save", depot))),
+                422,
+                "FINANCING_INVALID");
+
+        put(
+                        "/api/repayment-plans/" + car,
+                        plan("once", "2027-02-10", 0).replaceFirst("\\{", funding.formatted(oneOff, "save", own)))
+                .andExpect(status().isOk());
+        get("/api/repayment-settings").andExpect(jsonPath("$.fundings[0].kind").value("save"));
+        get("/api/repayment-plan")
+                .andExpect(jsonPath("$.active.plan.financingId").value((int) car))
+                .andExpect(jsonPath("$.active.scenario.kind").value("once"))
+                .andExpect(jsonPath("$.active.scenario.months[0].month").value("2026-12-01"))
+                .andExpect(jsonPath("$.active.scenario.oneOffs[0].saved").isNumber());
+
+        // 400 € standing order into the reserve until its target of 1.000 €, then into the account of the one-off
+        get("/api/projection?account=" + reserve + "&months=12")
+                .andExpect(jsonPath("$.plan.scenario").value("once"))
+                .andExpect(jsonPath("$.months[1].endBalance").value(between(46_000, 46_100)))
+                .andExpect(jsonPath("$.months[3].endBalance").value(100_000));
+        get("/api/projection?account=" + own + "&months=12")
+                .andExpect(jsonPath("$.months[3].endBalance").value(between(26_000, 26_500)))
+                .andExpect(jsonPath("$.months[6].endBalance").value(between(146_000, 147_000)))
+                .andExpect(jsonPath("$.months[7].endBalance").value(between(0, 1_000)));
+        // the one-off extra payment comes from the depot, not from the main account
+        get("/api/projection?account=" + depot + "&months=12")
+                .andExpect(jsonPath("$.months[3].endBalance").value(lessThan(0)));
+
+        // without the plan everything is as before
+        delete("/api/repayment-plans/" + car).andExpect(status().isNoContent());
+        get("/api/repayment-plan").andExpect(jsonPath("$.active").doesNotExist());
+        get("/api/projection?account=" + reserve + "&months=12")
+                .andExpect(jsonPath("$.plan").doesNotExist())
+                .andExpect(jsonPath("$.months[3].endBalance").value(greaterThanOrEqualTo(126_000)));
+    }
+
+    @Test
+    void aPlanThatCannotBeComputedIsNamedAndLeftOut() throws Exception {
+        put("/api/repayment-plans/" + car, plan("save", "2027-02-10", 0)).andExpect(status().isOk());
+        dsl.execute("update account set closed_on = date '2026-11-20' where id = ?", reserve);
+        get("/api/repayment-plan")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").doesNotExist())
+                .andExpect(jsonPath("$.problem").isNotEmpty());
+        get("/api/projection?account=" + giro + "&months=12")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.plan").doesNotExist())
+                .andExpect(jsonPath("$.planFailed").value(true));
+    }
+
+    @Test
     void whatHappenedStaysWhenThePlanChangesOrGoes() throws Exception {
         put("/api/repayment-plans/" + car, plan("yearly", "2027-02-10", 50_000)).andExpect(status().isOk());
         clock.setToday(parse("2027-03-15"));
@@ -176,6 +274,11 @@ class RepaymentPlansApiIT extends ApiTestSupport {
     }
 
     // --- helpers -----------------------------------------------------------------------------------------------------
+
+    /** Savings earn interest, so their balances are a little higher than the transfers. */
+    private static Matcher<Integer> between(int low, int high) {
+        return allOf(greaterThanOrEqualTo(low), lessThanOrEqualTo(high));
+    }
 
     private String comparison(String date, long yearly) {
         return """

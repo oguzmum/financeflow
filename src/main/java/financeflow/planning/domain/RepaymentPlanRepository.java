@@ -18,4 +18,10 @@ public interface RepaymentPlanRepository {
     void save(RepaymentPlan plan);
 
     void delete(long financingId);
+
+    /** Where the money for payments in one sum comes from, by financing; those without one are missing. */
+    List<RepaymentFunding> fundings();
+
+    /** Replaces all of them. */
+    void saveFundings(List<RepaymentFunding> fundings);
 }

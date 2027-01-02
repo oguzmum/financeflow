@@ -10,7 +10,9 @@ import java.time.YearMonth;
  * living costs, returns, taxes and the terms of a new loan. Stored once, not per plan.
  *
  * @param mainAccountId pays the transfers and the living costs
- * @param monthlyAmount put aside per month; replaces the monthly transfers into the reserve and savings accounts
+ * @param monthlyAmount put aside per month; replaces the monthly transfers into the reserve and savings accounts;
+ *     {@code null} = automatic: what the month leaves on the main account, annual costs included (WP-58)
+ * @param buffer what an automatic amount leaves on the main account every month
  * @param firstAccountId gets the monthly amount in {@code firstMonth} instead; both or neither
  * @param reserveTarget the reserve is filled up to this first and never used
  * @param savingsShare part of the monthly amount that goes to savings when nothing has to be saved for
@@ -22,6 +24,7 @@ import java.time.YearMonth;
 public record RepaymentSettings(
         long mainAccountId,
         Money monthlyAmount,
+        Money buffer,
         Long firstAccountId,
         YearMonth firstMonth,
         long reserveAccountId,
@@ -39,13 +42,14 @@ public record RepaymentSettings(
         int loanMonths) {
 
     public RepaymentSettings {
-        require(notNegative(monthlyAmount), "Der monatliche Betrag darf nicht negativ sein.");
+        require(monthlyAmount == null || notNegative(monthlyAmount), "Der monatliche Betrag darf nicht negativ sein.");
+        require(notNegative(buffer), "Der Puffer darf nicht negativ sein.");
         require(
                 (firstAccountId == null) == (firstMonth == null),
                 "Für den ersten Monat fehlt das Konto oder der Monat.");
         require(notNegative(reserveTarget), "Das Ziel des Notgroschens darf nicht negativ sein.");
         require(
-                notNegative(savingsShare) && savingsShare.compareTo(monthlyAmount) <= 0,
+                notNegative(savingsShare) && (monthlyAmount == null || savingsShare.compareTo(monthlyAmount) <= 0),
                 "Der Anteil fürs Tagesgeld muss zwischen 0 und dem monatlichen Betrag liegen.");
         require(notNegative(livingCosts), "Die Pauschale darf nicht negativ sein.");
         require(returnPermille >= -200 && returnPermille <= 200, "Die Rendite muss zwischen −20 und 20 % liegen.");
@@ -71,6 +75,10 @@ public record RepaymentSettings(
                                 && spendingAccountId != depotAccountId
                                 && !spendingAccountId.equals(firstAccountId)),
                 "Das Konto zum Ausgeben darf kein Konto sein, auf dem du zahlst oder sparst.");
+    }
+
+    public boolean isAutomatic() {
+        return monthlyAmount == null;
     }
 
     private static boolean notNegative(Money value) {

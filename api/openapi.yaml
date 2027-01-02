@@ -2068,6 +2068,22 @@ paths:
                 items:
                   $ref: "#/components/schemas/RepaymentPlan"
 
+  /repayment-plan:
+    get:
+      tags: [repayment-plans]
+      operationId: getActiveRepaymentPlan
+      summary: The plan in force over all financings, computed on request
+      description: |
+        ADR-0015 §4: the chosen scenario of the financing with a balloon payment (else the longest one) with all others
+        in it. The one calculation that financings, standing orders and projection show. Empty without a plan.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActiveRepaymentPlanView"
+
   /repayment-plans/{financingId}:
     parameters:
       - $ref: "#/components/parameters/FinancingId"
@@ -2076,7 +2092,7 @@ paths:
       operationId: saveRepaymentPlan
       summary: Save or replace the financing's plan
       description: |
-        ADR-0015 §3: saves the assumptions too, and replaces the future extra payments of an earlier plan by those of
+        ADR-0015 §3: puts the scenario in force. Saves the assumptions and fundings too, and replaces the future extra payments of an earlier plan by those of
         this one. Past ones and those entered by hand stay. Standing orders are never changed.
       requestBody:
         required: true
@@ -4837,7 +4853,7 @@ components:
       description: The general assumptions of every repayment scenario (ADR-0015); accounts must be open and private
       type: object
       required:
-        [mainAccountId, monthlyAmount, reserveAccountId, reserveTarget, savingsAccountId, depotAccountId, savingsShare,
+        [mainAccountId, reserveAccountId, reserveTarget, savingsAccountId, depotAccountId, savingsShare,
          livingCosts, returnPermille, gainsTaxPermille, savingsPermille, feePermille, loanPermille, loanMonths]
       properties:
         mainAccountId:
@@ -4845,7 +4861,15 @@ components:
           type: integer
           format: int64
         monthlyAmount:
-          description: Put aside per month; replaces the monthly transfers from the main into the reserve and savings accounts
+          description: |
+            Put aside per month; replaces the monthly transfers from the main into the reserve and savings accounts.
+            Absent = automatic: what each month leaves on the main account; then it also replaces the transfer into the
+            annual-costs account.
+          type: integer
+          format: int64
+          minimum: 0
+        buffer:
+          description: What an automatic amount leaves on the main account every month; absent = 0
           type: integer
           format: int64
           minimum: 0
@@ -4932,7 +4956,62 @@ components:
           $ref: "#/components/schemas/RepaymentSettings"
         suggestion:
           $ref: "#/components/schemas/RepaymentSuggestion"
-      required: [suggestion]
+        fundings:
+          description: The saved ones
+          type: array
+          items:
+            $ref: "#/components/schemas/RepaymentFunding"
+      required: [suggestion, fundings]
+    RepaymentFundingKind:
+      description: "`save` put a monthly amount aside until it is due, `existing` money that is already there"
+      type: string
+      enum: [save, existing]
+    RepaymentFunding:
+      description: |
+        Where the money for a payment in one sum comes from (one-off financing, or the balloon payment of a financing
+        that isn't the compared one). Without one it is saved up on the plan's savings account.
+      type: object
+      required: [financingId, kind, accountId]
+      properties:
+        financingId: { type: integer, format: int64 }
+        kind:
+          $ref: "#/components/schemas/RepaymentFundingKind"
+        accountId:
+          description: Where it is saved up, or which account or depot pays
+          type: integer
+          format: int64
+    ActiveRepaymentPlanView:
+      type: object
+      properties:
+        active:
+          description: Absent without a plan, or if it can't be computed
+          $ref: "#/components/schemas/ActiveRepaymentPlan"
+        problem:
+          description: Why a saved plan can't be computed any more
+          type: string
+    ActiveRepaymentPlan:
+      type: object
+      required: [plan, settings, fundings, scenario, transfersToday, accountIds]
+      properties:
+        plan:
+          $ref: "#/components/schemas/RepaymentPlan"
+        settings:
+          $ref: "#/components/schemas/RepaymentSettings"
+        fundings:
+          type: array
+          items:
+            $ref: "#/components/schemas/RepaymentFunding"
+        scenario:
+          description: Up to the last payment of the plan's financing; not compared, so the differences are 0
+          $ref: "#/components/schemas/RepaymentScenario"
+        transfersToday:
+          type: array
+          items:
+            $ref: "#/components/schemas/RepaymentTransfer"
+        accountIds:
+          description: The accounts behind `balances` of every course point, in that order
+          type: array
+          items: { type: integer, format: int64 }
     RepaymentSuggestion:
       description: Defaults from the monthly transfer standing orders; absent where they say nothing
       type: object
@@ -5001,6 +5080,11 @@ components:
           $ref: "#/components/schemas/RepaymentSettings"
         choice:
           $ref: "#/components/schemas/RepaymentChoice"
+        fundings:
+          description: Of the other financings; absent = the saved ones
+          type: array
+          items:
+            $ref: "#/components/schemas/RepaymentFunding"
     RepaymentPlanInput:
       type: object
       required: [scenario, settings, choice]
@@ -5011,6 +5095,11 @@ components:
           $ref: "#/components/schemas/RepaymentSettings"
         choice:
           $ref: "#/components/schemas/RepaymentChoice"
+        fundings:
+          description: Of the other financings; absent = the saved ones
+          type: array
+          items:
+            $ref: "#/components/schemas/RepaymentFunding"
     RepaymentPlan:
       type: object
       required: [financingId, scenario, choice]
@@ -5055,7 +5144,7 @@ components:
       type: object
       required:
         [kind, wealth, differenceToBest, closeToBest, finalPayment, newLoan, newLoanInstallment, newLoanInterest, interest, fees,
-         saleTax, savingsMonthly, payoffDate, extraPayments, phases, oneOffs, overdrafts, course]
+         saleTax, savingsMonthly, payoffDate, extraPayments, phases, oneOffs, overdrafts, course, months]
       properties:
         kind:
           $ref: "#/components/schemas/RepaymentScenarioKind"
@@ -5101,12 +5190,12 @@ components:
           items:
             $ref: "#/components/schemas/RepaymentExtraPayment"
         phases:
-          description: The monthly transfers out of the main account from next month on
+          description: The monthly transfers out of the main account, for the same months as `months`
           type: array
           items:
             $ref: "#/components/schemas/RepaymentPhase"
         oneOffs:
-          description: Other financings due in one payment; money is set aside for them
+          description: Payments in one sum of other financings
           type: array
           items:
             $ref: "#/components/schemas/RepaymentOneOff"
@@ -5120,6 +5209,48 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RepaymentCoursePoint"
+        months:
+          description: |
+            The transfers of each month with the balances at its end. Starts with the current month only if the amount is
+            automatic and none of its transfers is due yet, otherwise with the next one.
+          type: array
+          items:
+            $ref: "#/components/schemas/RepaymentMonth"
+    RepaymentMonth:
+      type: object
+      required: [month, pots, left, annualCosts]
+      properties:
+        month:
+          description: As its first day
+          type: string
+          format: date
+        pots:
+          type: array
+          items:
+            $ref: "#/components/schemas/RepaymentPot"
+        left:
+          description: What the month leaves on the main account after the transfers, extra payments aside
+          $ref: "#/components/schemas/Cents"
+        annualCosts:
+          description: What goes back from the annual-costs account to the main account for this month's bills
+          $ref: "#/components/schemas/Cents"
+    RepaymentPot:
+      type: object
+      required: [purpose, accountId, amount, balance]
+      properties:
+        purpose:
+          $ref: "#/components/schemas/RepaymentTransferPurpose"
+        accountId: { type: integer, format: int64 }
+        financingId:
+          description: Only for `one_off` and `financing`
+          type: integer
+          format: int64
+        amount:
+          description: To transfer this month; 0 for a pot that gets nothing
+          $ref: "#/components/schemas/Cents"
+        balance:
+          description: At the end of the month; only this pot's share if several share an account
+          $ref: "#/components/schemas/Cents"
     RepaymentExtraPayment:
       type: object
       required: [date, amount, fee, fromSavings, fromSource, fromMain]
@@ -5162,7 +5293,7 @@ components:
             $ref: "#/components/schemas/RepaymentAllocation"
     RepaymentTransferPurpose:
       description: |
-        `reserve`, `one_off` (another financing due in one payment), `financing` (the compared one: yearly extra
+        `reserve`, `one_off` (a payment in one sum of another financing), `financing` (the compared one: yearly extra
         payments and balloon payment), `first` (the account that comes first once), `other` (standing transfers and
         what is left for the depot)
       type: string
@@ -5182,7 +5313,7 @@ components:
           $ref: "#/components/schemas/Cents"
     RepaymentOneOff:
       type: object
-      required: [financingId, name, dueDate, amount, saved]
+      required: [financingId, name, dueDate, amount, saved, funding, fundingAccountId]
       properties:
         financingId: { type: integer, format: int64 }
         name: { type: string }
@@ -5190,8 +5321,16 @@ components:
         amount:
           $ref: "#/components/schemas/Cents"
         saved:
-          description: Set aside by then or by the horizon; the rest comes from the financing's account
+          description: |
+            Set aside by then or by the horizon, or taken from existing money; the rest comes from the financing's
+            account
           $ref: "#/components/schemas/Cents"
+        funding:
+          $ref: "#/components/schemas/RepaymentFundingKind"
+        fundingAccountId:
+          description: Where it is saved up, or which account or depot pays
+          type: integer
+          format: int64
     RepaymentOverdraft:
       type: object
       required: [accountId, date, balance]
@@ -5488,6 +5627,22 @@ components:
             the oldest of the valuation dates it is based on. Absent if no included depot has a valuation.
           type: string
           format: date
+        plan:
+          $ref: "#/components/schemas/ProjectionPlan"
+        planFailed:
+          description: True if there is a repayment plan that can't be computed any more; then it isn't included
+          type: boolean
+    ProjectionPlan:
+      description: |
+        The repayment plan in force (ADR-0015 §4). Its transfers take the place of the standing orders they replace, and
+        its living costs that of the main account's variable spending. Absent without one.
+      type: object
+      required: [financingId, scenario, mainAccountId]
+      properties:
+        financingId: { type: integer, format: int64 }
+        scenario:
+          $ref: "#/components/schemas/RepaymentScenarioKind"
+        mainAccountId: { type: integer, format: int64 }
     ProjectionLow:
       type: object
       required: [balance, date]

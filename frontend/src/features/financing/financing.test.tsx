@@ -360,7 +360,7 @@ describe("one-off payment", () => {
     expect(link.closest("tr")).toHaveTextContent("30.09.2027fällig");
 
     await user.click(link);
-    const plan = await screen.findByRole("table", { name: "Tilgungsplan 2027" });
+    const plan = await screen.findByRole("table", { name: "Ratenübersicht 2027" });
     expect(within(plan).getByText("Einmalzahlung")).toBeInTheDocument();
     expect(screen.getByText("Nächste Zahlung").closest(".app-fin-figure")).toHaveTextContent(
       "7.900,00",
@@ -390,12 +390,12 @@ describe("detail", () => {
     const terms = screen.getByRole("table", { name: "Konditionen" });
     expect(within(terms).getAllByRole("row")[2]).toHaveTextContent("01.01.2031Annahme4,000 %");
 
-    const plan2026 = await screen.findByRole("table", { name: "Tilgungsplan 2026" });
+    const plan2026 = await screen.findByRole("table", { name: "Ratenübersicht 2026" });
     const rows = within(plan2026).getAllByRole("row");
     expect(rows[1]).toHaveTextContent("gebucht");
     expect(rows[2]).toHaveClass("app-so-struck");
     expect(rows[2]).toHaveTextContent("ausgesetzt");
-    const plan2027 = screen.getByRole("table", { name: "Tilgungsplan 2027" });
+    const plan2027 = screen.getByRole("table", { name: "Ratenübersicht 2027" });
     const extra = within(plan2027).getByText("Sondertilgung").closest("tr")!;
     expect(extra).toHaveClass("app-fin-row--extra");
     const assumed = within(plan2027).getByText("Letzte Rate").closest("tr")!;
@@ -410,9 +410,9 @@ describe("detail", () => {
     const head = await screen.findByRole("button", { name: /^▾ 2026/ });
     expect(head).toHaveAttribute("aria-expanded", "true");
     await user.click(head);
-    expect(screen.queryByRole("table", { name: "Tilgungsplan 2026" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Ratenübersicht 2026" })).not.toBeInTheDocument();
     await user.click(head);
-    expect(screen.getByRole("table", { name: "Tilgungsplan 2026" })).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Ratenübersicht 2026" })).toBeInTheDocument();
   });
 
   it("skips a booked payment only after a second click, and undoes a skip", async () => {
@@ -425,7 +425,7 @@ describe("detail", () => {
         Response.json(payment({ dueDate: "2026-11-01", status: "booked", bookingId: 701 })),
     });
     renderAt("/finanzierungen/2");
-    await screen.findByRole("table", { name: "Tilgungsplan 2026" });
+    await screen.findByRole("table", { name: "Ratenübersicht 2026" });
     const scheduleCalls = requestsTo(api, "GET", "/financings/2/schedule").length;
 
     await user.click(screen.getByRole("button", { name: "Baufinanzierung, 01.10.2026 aussetzen" }));
