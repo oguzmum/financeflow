@@ -65,10 +65,10 @@ import {
   perYear,
   scheduleText,
   splitOrders,
-  stepMonth,
   summary,
 } from "./model";
-import { OrderName, RecommendationTag, CategoryOrTarget } from "./parts";
+import { OrderName, RecommendationTag, CategoryOrTarget, MonthStepper } from "./parts";
+import { PlannedTransfers } from "../financing/MonthTransfers";
 import { PlanningOnlyNotice } from "../../app/CaptureNotice";
 import { useCaptureEnabled } from "../../app/systemInfo";
 
@@ -319,38 +319,6 @@ export function StandingOrdersPage() {
   );
 }
 
-function MonthStepper({
-  month,
-  onChange,
-}: {
-  month: YearMonth;
-  onChange: (month: YearMonth) => void;
-}) {
-  return (
-    <div className="app-so-month">
-      <Button
-        variant="ghost"
-        className="app-so-month__step"
-        aria-label="Vorheriger Monat"
-        onClick={() => onChange(stepMonth(month, -1))}
-      >
-        ‹
-      </Button>
-      <span className="text-body-strong app-so-month__title" aria-live="polite">
-        {monthTitle(month)}
-      </span>
-      <Button
-        variant="ghost"
-        className="app-so-month__step"
-        aria-label="Nächster Monat"
-        onClick={() => onChange(stepMonth(month, 1))}
-      >
-        ›
-      </Button>
-    </div>
-  );
-}
-
 /** Orders whose last booking failed a ledger rule (ADR-0009 §3), with the server's message and a link. */
 function BookingErrors({ orders }: { orders: readonly StandingOrderSummary[] }) {
   const failed = orders.filter((order) => order.bookingError);
@@ -438,6 +406,7 @@ function MonthView({
 
   return (
     <>
+      <PlannedTransfers month={month} accountId={overview.accountId} accounts={accounts} />
       <SummaryCard overview={overview} />
       <div className="app-split">
         <div className="app-split__main app-so-sections">

@@ -259,7 +259,17 @@ class RepaymentScenariosTest {
         List<Account> accounts = new ArrayList<>(s.accounts());
         accounts.add(new Account(SPENDING, AccountKind.CHECKING, eur(20), eur(20)));
         Situation pocketMoney = new Situation(
-                s.today(), accounts, movements, transfers, List.of(), s.otherDebts(), s.financing(), s.stored());
+                s.today(),
+                accounts,
+                movements,
+                transfers,
+                List.of(),
+                s.otherDebts(),
+                s.financing(),
+                s.stored(),
+                null,
+                null,
+                1);
 
         RepaymentScenarios saved = RepaymentScenarios.compute(pocketMoney, settings(0, 0, 0, 0), NOTHING);
         RepaymentScenarios spent = RepaymentScenarios.compute(pocketMoney, settings(0, 0, 0, 0, SPENDING), NOTHING);
@@ -319,10 +329,15 @@ class RepaymentScenariosTest {
     }
 
     private static RepaymentScenarios withOneOff(long euros, RepaymentSettings settings, Choice choice) {
+        return withOneOff(euros, settings, choice, null);
+    }
+
+    private static RepaymentScenarios withOneOff(
+            long euros, RepaymentSettings settings, Choice choice, RepaymentFunding funding) {
         List<Projection.Movement> movements = new ArrayList<>(income());
         movements.add(new Projection.Movement("one-off", parse("2027-12-10"), GIRO, eur(-euros)));
         Situation s = situation(CAR, movements);
-        List<OneOff> oneOffs = List.of(new OneOff(9, "Darlehen", parse("2027-12-10"), eur(euros), GIRO));
+        List<OneOff> oneOffs = List.of(new OneOff(9, "Darlehen", parse("2027-12-10"), eur(euros), GIRO, funding));
         return RepaymentScenarios.compute(
                 new Situation(
                         s.today(),
@@ -332,9 +347,210 @@ class RepaymentScenariosTest {
                         oneOffs,
                         s.otherDebts(),
                         s.financing(),
-                        s.stored()),
+                        s.stored(),
+                        null,
+                        null,
+                        1),
                 settings,
                 choice);
+    }
+
+    @Test
+    void existingMoneyPaysForAOneOffInsteadOfSaving() {
+        RepaymentFunding broker = new RepaymentFunding(9, RepaymentFunding.Kind.EXISTING, BROKER);
+        Result save = result(withOneOff(1_990, settings(0, 200, 0, 0), NOTHING, broker), Scenario.SAVE);
+
+        assertThat(save.saved())
+                .singleElement()
+                .satisfies(s -> assertThat(s.saved()).isEqualTo(eur(1_990)));
+        assertThat(save.phases())
+                .noneMatch(p -> p.amounts().keySet().stream().anyMatch(t -> t.purpose() == Purpose.ONE_OFF));
+        assertThat(save.saleTax().isPositive()).isTrue();
+        assertThat(save.overdrafts()).isEmpty();
+
+        // the depot is worth 4.000 € with 10 % tax on a sale: 3.600 € of 5.000 € arrive
+        Result tooMuch = result(withOneOff(5_000, settings(0, 200, 0, 0), NOTHING, broker), Scenario.SAVE);
+        assertThat(tooMuch.saved())
+                .singleElement()
+                .satisfies(s -> assertThat(s.saved()).isEqualTo(eur(3_600)));
+    }
+
+    @Test
+    void anAccountOfItsOwnCountsWithWhatIsThere() {
+        // 1.000 € are on the giro-like account already, so 990 € are left for April to November
+        RepaymentFunding own = new RepaymentFunding(9, RepaymentFunding.Kind.SAVE, YEARLY_COSTS);
+        Situation s = situation(CAR, income());
+        List<Account> accounts = s.accounts().stream()
+                .map(a -> a.id() == YEARLY_COSTS ? new Account(a.id(), a.kind(), eur(1_000), eur(1_000)) : a)
+                .toList();
+        List<Projection.Movement> movements = new ArrayList<>(income());
+        movements.add(new Projection.Movement("one-off", parse("2027-12-10"), GIRO, eur(-1_990)));
+        Result save = result(
+                RepaymentScenarios.compute(
+                        new Situation(
+                                s.today(),
+                                accounts,
+                                movements,
+                                List.of(),
+                                List.of(new OneOff(9, "Darlehen", parse("2027-12-10"), eur(1_990), GIRO, own)),
+                                s.otherDebts(),
+                                s.financing(),
+                                s.stored(),
+                                null,
+                                null,
+                                1),
+                        automatic(0),
+                        NOTHING),
+                Scenario.SAVE);
+
+        Target target = new Target(Purpose.ONE_OFF, YEARLY_COSTS, 9L);
+        List<RepaymentScenarios.Pot> pots = save.months().stream()
+                .flatMap(m -> m.pots().stream())
+                .filter(p -> p.target().equals(target))
+                .toList();
+        assertThat(pots.getFirst().balance()).isGreaterThanOrEqualTo(eur(1_000));
+        assertThat(pots.getLast().balance()).isBetween(eur(1_990), eur(2_001)); // whole euros, rounded up
+        assertThat(Money.sum(pots.stream().map(RepaymentScenarios.Pot::amount).toList()))
+                .isBetween(eur(990), eur(1_001));
+        assertThat(save.overdrafts()).isEmpty();
+    }
+
+    @Test
+    void whatThePlanMovesExplainsEveryBalance() {
+        // Depots without return: today's balances + what the app knows + living costs + payments + the plan's movements
+        Financing longer = financing("0", 1_200_000, 10_000, "2027-01-15", "2028-12-15");
+        Choice choice = choice(300_000, "2027-06-01", 100_000, null);
+        for (Scenario scenario : List.of(Scenario.FINANCE, Scenario.SAVE, Scenario.ONCE, Scenario.YEARLY)) {
+            Situation s = situation(longer, income());
+            Result followed = RepaymentScenarios.follow(
+                    s, settings(0, 200, 20, 10), choice, scenario, YearMonth.parse("2029-06"));
+            Result compared = result(RepaymentScenarios.compute(s, settings(0, 200, 20, 10), choice), scenario);
+            assertThat(followed.months().subList(0, 24))
+                    .isEqualTo(compared.months().subList(0, 24));
+            assertThat(followed.course()).hasSize(1 + 30);
+
+            Financing withExtras = longer.withExtraPayments(choice.extraPayments(scenario, TODAY, parse("2028-12-15")));
+            List<Projection.Movement> all = new ArrayList<>(s.movements());
+            all.addAll(followed.movements());
+            withExtras
+                    .schedule(Map.of())
+                    .rows()
+                    .forEach(row -> all.add(new Projection.Movement(
+                            "payment", row.dueDate(), GIRO, row.payment().negate())));
+            for (int n = 0; n < 30; n++) {
+                all.add(new Projection.Movement("living", parse("2027-01-20").plusMonths(n), GIRO, eur(-300)));
+            }
+            for (int n = 0; n < s.accounts().size(); n++) {
+                Account account = s.accounts().get(n);
+                int index = n;
+                assertThat(followed.course())
+                        .allSatisfy(point -> assertThat(account.balance()
+                                        .plus(Money.sum(all.stream()
+                                                .filter(m -> m.accountId() == account.id()
+                                                        && !m.date().isAfter(point.date()))
+                                                .map(Projection.Movement::amount)
+                                                .toList())))
+                                .as("%s: account %s on %s", scenario, account.id(), point.date())
+                                .isEqualTo(point.balances().get(index)));
+            }
+        }
+    }
+
+    @Test
+    void anAutomaticAmountIsWhatTheMonthLeaves() {
+        // 1.000 − 300 living costs − 100 installment − 55 buffer = 545, rounded down; a bonus of 200 in February
+        List<Projection.Movement> movements = new ArrayList<>(income());
+        movements.add(new Projection.Movement("bonus", parse("2027-02-10"), GIRO, eur(200)));
+        Result save =
+                result(RepaymentScenarios.compute(situation(CAR, movements), automatic(55), NOTHING), Scenario.SAVE);
+
+        assertThat(save.phases().subList(0, 3))
+                .containsExactly(
+                        phase("2027-01", "2027-01", Map.of(TO_RESERVE, eur(540))),
+                        phase("2027-02", "2027-02", Map.of(TO_RESERVE, eur(660), FOR_CAR, eur(80))),
+                        phase("2027-03", "2027-11", Map.of(FOR_CAR, eur(482), TO_DEPOT, eur(58))));
+        assertThat(save.months().getFirst().left()).isEqualTo(eur(60));
+        RepaymentScenarios.Month february = save.months().get(1);
+        assertThat(february.pots())
+                .containsExactly(
+                        new RepaymentScenarios.Pot(TO_RESERVE, eur(660), eur(1_200)),
+                        new RepaymentScenarios.Pot(FOR_CAR, eur(80), eur(80)));
+        // 80 + 10 × 482 = the 4.900 € due in December; after the car is paid its installment is there to be put aside,
+        // less what a new loan costs
+        assertThat(save.months()).allSatisfy(m -> assertThat(m.left().cents()).isBetween(5_500L, 6_499L));
+    }
+
+    @Test
+    void annualCostsArePaidFromTheirAccountAndNeverComeUpShort() {
+        // 1.200 € every March: 400 € are there, so 800 € are needed by the transfers of January and February
+        List<Projection.Movement> movements = new ArrayList<>(income());
+        List<RepaymentScenarios.Bill> bills = new ArrayList<>();
+        for (int year = 2027; year < 2031; year++) {
+            LocalDate date = LocalDate.of(year, 3, 10);
+            movements.add(new Projection.Movement("bill:" + year, date, GIRO, eur(-1_200)));
+            bills.add(new RepaymentScenarios.Bill(date, eur(1_200)));
+        }
+        Situation s = situation(CAR, movements);
+        List<Account> accounts = s.accounts().stream()
+                .map(a -> a.id() == YEARLY_COSTS ? new Account(a.id(), a.kind(), eur(400), eur(400)) : a)
+                .toList();
+        Result save = result(
+                RepaymentScenarios.compute(
+                        new Situation(
+                                s.today(),
+                                accounts,
+                                movements,
+                                List.of(),
+                                List.of(),
+                                s.otherDebts(),
+                                s.financing(),
+                                s.stored(),
+                                new RepaymentScenarios.AnnualCosts(YEARLY_COSTS, bills),
+                                null,
+                                1),
+                        automatic(0),
+                        NOTHING),
+                Scenario.SAVE);
+
+        Target annual = Target.other(YEARLY_COSTS);
+        assertThat(save.months().subList(0, 5))
+                .extracting(m -> m.pots().stream()
+                        .filter(p -> p.target().equals(annual))
+                        .findFirst()
+                        .orElseThrow())
+                .containsExactly(
+                        new RepaymentScenarios.Pot(annual, eur(400), eur(800)),
+                        new RepaymentScenarios.Pot(annual, eur(400), eur(1_200)),
+                        new RepaymentScenarios.Pot(annual, eur(100), eur(100)),
+                        new RepaymentScenarios.Pot(annual, eur(100), eur(200)),
+                        new RepaymentScenarios.Pot(annual, eur(100), eur(300)));
+        assertThat(save.months().get(2).annualCosts()).isEqualTo(eur(1_200));
+        assertThat(save.overdrafts()).isEmpty();
+        assertThat(save.phases().get(1).amounts()).containsEntry(TO_RESERVE, eur(500)); // March's bill costs nothing
+    }
+
+    @Test
+    void theCurrentMonthCountsWhileItsTransfersAreOpen() {
+        Situation s = situation(CAR, income());
+        Situation open = new Situation(
+                s.today(),
+                s.accounts(),
+                s.movements(),
+                s.transfers(),
+                s.oneOffs(),
+                s.otherDebts(),
+                s.financing(),
+                s.stored(),
+                null,
+                eur(307),
+                1);
+        Result save = result(RepaymentScenarios.compute(open, automatic(0), NOTHING), Scenario.SAVE);
+        assertThat(save.months().getFirst().month()).isEqualTo(YearMonth.parse("2026-12"));
+        assertThat(save.phases().getFirst()).isEqualTo(phase("2026-12", "2026-12", Map.of(TO_RESERVE, eur(300))));
+        assertThat(save.months().getFirst().left()).isEqualTo(eur(7));
+
+        Result fixed = result(RepaymentScenarios.compute(open, settings(0, 0, 0, 0), NOTHING), Scenario.SAVE);
+        assertThat(fixed.months().getFirst().month()).isEqualTo(YearMonth.parse("2027-01"));
     }
 
     @Test
@@ -371,7 +587,10 @@ class RepaymentScenariosTest {
                 List.of(),
                 date -> Money.ZERO,
                 financing,
-                Map.of());
+                Map.of(),
+                null,
+                null,
+                1);
     }
 
     private static List<Projection.Movement> income() {
@@ -388,11 +607,22 @@ class RepaymentScenariosTest {
     }
 
     private static RepaymentSettings settings(int returnPermille, int tax, int savings, int fee, Long spending) {
+        return settings(eur(500), 0, returnPermille, tax, savings, fee, spending);
+    }
+
+    private static RepaymentSettings automatic(long buffer) {
+        return settings(null, buffer, 0, 0, 0, 0, null);
+    }
+
+    private static RepaymentSettings settings(
+            Money monthly, long buffer, int returnPermille, int tax, int savings, int fee, Long spending) {
+        boolean automatic = monthly == null;
         return new RepaymentSettings(
                 GIRO,
-                eur(500),
-                YEARLY_COSTS,
-                YearMonth.parse("2027-01"),
+                monthly,
+                eur(buffer),
+                automatic ? null : YEARLY_COSTS,
+                automatic ? null : YearMonth.parse("2027-01"),
                 RESERVE,
                 eur(1_200),
                 SAVINGS,

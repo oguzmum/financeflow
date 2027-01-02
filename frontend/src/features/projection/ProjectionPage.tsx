@@ -4,6 +4,7 @@ import { errorMessage } from "../../api/errors";
 import { useAccounts } from "../../api/queries";
 import type { Scope } from "../../api/types";
 import { ROUTES } from "../../app/navigation";
+import { SCENARIO_LABEL } from "../financing/repaymentPlan";
 import {
   Amount,
   ButtonLink,
@@ -159,6 +160,18 @@ export function ProjectionPage() {
     <>
       {header}
       <Warnings warnings={data.warnings} />
+      {data.plan && (
+        <p className="text-small ff-muted app-hint" role="note">
+          Rechnet mit deinem aktiven <Link to={ROUTES.repaymentPlan}>Tilgungsplan</Link> („
+          {SCENARIO_LABEL[data.plan.scenario]}“) statt mit den Daueraufträgen, die er ersetzt.
+        </p>
+      )}
+      {data.planFailed && (
+        <div className="app-alert" role="alert">
+          Dein <Link to={ROUTES.repaymentPlan}>Tilgungsplan</Link> lässt sich nicht mehr berechnen.
+          Die Prognose zeigt deshalb nur die Daueraufträge.
+        </div>
+      )}
       <Summary
         projection={data}
         onVariable={(on) => update({ variable: on })}
@@ -302,6 +315,7 @@ function Summary({
       </>
     );
   const v = projection.variable;
+  const flatRate = v.accounts.some((a) => a.account.id === projection.plan?.mainAccountId);
   return (
     <section className="ff-card app-stat-figures app-prj-summary" aria-label="Zusammenfassung">
       <Figure label={`HEUTE · ${formatDate(projection.startDate)}`}>
@@ -341,15 +355,20 @@ function Summary({
           <Amount value={cents(v.monthly)} plus /> / Monat
         </div>
         <div className="text-small ff-muted">
-          {v.months === 0 || !v.basisFrom || !v.basisTo
-            ? "Noch keine Buchungen ohne Dauerauftrag in den letzten 6 vollen Monaten."
-            : v.monthly === 0
-              ? `Keine Buchungen ohne Dauerauftrag in ${basisLabel(v.basisFrom, v.basisTo)}`
-              : projection.group && v.accounts.length > 1
-                ? v.accounts
-                    .map((a) => `${a.account.name} ${formatAmount(cents(a.monthly))}`)
-                    .join(" · ")
-                : `Ø ${basisLabel(v.basisFrom, v.basisTo)}${v.months < 6 ? ` (${v.months} ${v.months === 1 ? "Monat" : "Monate"})` : ""}, Buchungen ohne Dauerauftrag`}
+          {flatRate && v.accounts.length === 1
+            ? "Pauschale aus dem Tilgungsplan"
+            : v.months === 0 || !v.basisFrom || !v.basisTo
+              ? "Noch keine Buchungen ohne Dauerauftrag in den letzten 6 vollen Monaten."
+              : v.monthly === 0
+                ? `Keine Buchungen ohne Dauerauftrag in ${basisLabel(v.basisFrom, v.basisTo)}`
+                : projection.group && v.accounts.length > 1
+                  ? v.accounts
+                      .map(
+                        (a) =>
+                          `${a.account.name} ${formatAmount(cents(a.monthly))}${a.account.id === projection.plan?.mainAccountId ? " (Pauschale)" : ""}`,
+                      )
+                      .join(" · ")
+                  : `Ø ${basisLabel(v.basisFrom, v.basisTo)}${v.months < 6 ? ` (${v.months} ${v.months === 1 ? "Monat" : "Monate"})` : ""}, Buchungen ohne Dauerauftrag`}
         </div>
       </div>
     </section>

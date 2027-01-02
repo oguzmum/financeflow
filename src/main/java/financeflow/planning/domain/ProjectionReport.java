@@ -24,6 +24,9 @@ import java.util.Set;
  * @param startMarketValueAsOf WP-49: included depots start from their market value; the oldest valuation date it is
  *     based on, {@code null} if no included depot has a valuation
  * @param assumedMonths months with a financing payment on the included accounts under assumed terms (WP-42)
+ * @param plan the repayment plan in force that the projection follows (WP-59), {@code null} without one
+ * @param planMainAccountId its main account, whose variable spending is the plan's living costs; {@code null} without one
+ * @param planFailed there is a plan, but it can't be computed any more, so it isn't included
  */
 public record ProjectionReport(
         ProjectionGroup group,
@@ -40,4 +43,7 @@ public record ProjectionReport(
         int standingOrders,
         int futureBookings,
         LocalDate startMarketValueAsOf,
-        Set<YearMonth> assumedMonths) {}
+        Set<YearMonth> assumedMonths,
+        RepaymentPlan plan,
+        Long planMainAccountId,
+        boolean planFailed) {}

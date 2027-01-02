@@ -90,6 +90,8 @@ Plan and decisions: [PLAN-2026-12](PLAN-2026-12-mac-mini-and-monthly-import.md).
 | [WP-55](WP-55-annual-costs-recommendation.md) | Bug: transfer recommendation on the wrong account | `claude` | 7 | WP-39, WP-40 | done |
 | [WP-56](WP-56-repayment-comparison.md) | Is an early repayment worth it? | `claude` | 7 | WP-42, WP-46 | replaced by WP-57 |
 | [WP-57](WP-57-repayment-plans.md) | Repayment plans: scenarios compared by total wealth | `claude` | 7 | WP-42, WP-49 | in progress |
+| [WP-58](WP-58-transfers-per-month.md) | What to transfer in each month | `claude` | 7 | WP-55, WP-57 | in progress |
+| [WP-59](WP-59-one-repayment-plan.md) | One repayment plan for everything | `claude` | 7 | WP-57, WP-58 | in progress |
 
 ## Backlog after the MVP (to be broken into packages later)
 

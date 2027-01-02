@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { errorMessage } from "../../api/errors";
+import { useAccounts } from "../../api/queries";
 import type { FinancingSummary } from "../../api/types";
 import { ROUTES } from "../../app/navigation";
 import {
@@ -16,9 +17,10 @@ import {
 import { cents } from "../../lib/money";
 import { useMediaQuery } from "../../lib/useMediaQuery";
 import { CreateFinancingForm } from "./FinancingForm";
-import { useFinancings, useRepaymentPlans } from "./api";
+import { budgetText, planLine } from "./activePlan";
+import { useActiveRepaymentPlan, useFinancings } from "./api";
 import { endText, formatShare, isOneOff, kindText, paidShare, splitFinancings } from "./model";
-import { SCENARIO_LABEL, planText } from "./repaymentPlan";
+import { SCENARIO_LABEL, planText, warnings } from "./repaymentPlan";
 import { PlanningOnlyNotice } from "../../app/CaptureNotice";
 
 /** Messages handed over by the detail page after a delete (router state). */
@@ -69,7 +71,7 @@ export function FinancingsPage() {
         }
       >
         Kredite, 0-%-Finanzierungen, Autos mit Schlussrate, Baufinanzierungen oder eine einmalige
-        Rückzahlung wie BAföG: die App berechnet den Tilgungsplan, bucht jede Rate und zeigt die
+        Rückzahlung wie BAföG: die App berechnet alle Raten, bucht jede Rate und zeigt die
         Restschuld.
       </EmptyState>
     );
@@ -78,6 +80,7 @@ export function FinancingsPage() {
     body = (
       <>
         <BookingErrors financings={financings.data} />
+        <PlanCard financings={running} />
         {running.length > 0 ? (
           <FinancingList financings={running} label="Laufende Finanzierungen" />
         ) : (
@@ -91,7 +94,6 @@ export function FinancingsPage() {
             <FinancingList financings={paidOff} label="Abbezahlte Finanzierungen" />
           </details>
         )}
-        <RepaymentPlans financings={running} />
       </>
     );
   }
@@ -100,7 +102,7 @@ export function FinancingsPage() {
     <>
       <PageHeader
         title="Finanzierungen"
-        context="Restschuld aus dem Tilgungsplan · jede Rate wird als Ausgabe gebucht"
+        context="Restschuld aus der Ratenübersicht · jede Rate wird als Ausgabe gebucht"
         actions={
           <Button variant="primary" onClick={openCreate}>
             Finanzierung anlegen
@@ -138,46 +140,76 @@ export function FinancingsPage() {
   );
 }
 
-/** Below the table: the saved repayment plans and the way to a new one (WP-57). */
-function RepaymentPlans({ financings }: { financings: readonly FinancingSummary[] }) {
-  const plans = useRepaymentPlans();
-  const plannable = financings.filter((f) => !isOneOff(f));
-  if (plannable.length === 0) return null;
-  const saved = (plans.data ?? []).flatMap((plan) => {
-    const financing = plannable.find((f) => f.id === plan.financingId);
-    return financing ? [{ plan, financing }] : [];
-  });
+/**
+ * Above the table: the one repayment plan over all financings (WP-57, WP-59). It is created once and only edited
+ * after that; what it means for a financing stands in that financing's row.
+ */
+function PlanCard({ financings }: { financings: readonly FinancingSummary[] }) {
+  const { data } = useActiveRepaymentPlan();
+  const accounts = useAccounts();
+  if (!data || !financings.some((f) => !isOneOff(f))) return null;
+  const { active, problem } = data;
+  const exists = active !== undefined || problem !== undefined;
+  const name = (id: number) => accounts.data?.find((a) => a.id === id)?.name ?? "Konto";
+  const leading = financings.find((f) => f.id === active?.plan.financingId);
+  const issues = active ? warnings(active.scenario, name, active.settings.mainAccountId) : [];
   return (
-    <section className="app-rp-plans" aria-label="Tilgungspläne">
-      {saved.length > 0 && (
-        <>
-          <h2 className="ff-card__title">Tilgungspläne</h2>
-          <ul className="ff-rows">
-            {saved.map(({ plan, financing }) => (
-              <li key={financing.id}>
-                <Link
-                  className="ff-row app-row-tap"
-                  to={`${ROUTES.repaymentPlan}?finanzierung=${financing.id}`}
-                >
-                  <span className="ff-row__main">
-                    <span className="text-body-strong">{financing.name}</span>
-                    <span className="text-small ff-muted">
-                      {SCENARIO_LABEL[plan.scenario]}
-                      {planText(plan) && ` · ${planText(plan)}`}
-                    </span>
-                  </span>
-                  <span className="ff-row__meta text-small">Ändern</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <div>
-        <ButtonLink to={ROUTES.repaymentPlan}>Sondertilgung planen</ButtonLink>
+    <section className="ff-card app-rp-plan" aria-label="Mein Tilgungsplan">
+      <div className="app-rp-plan__main">
+        <h2 className="ff-card__title">Mein Tilgungsplan</h2>
+        <p className="text-small ff-muted app-hint">
+          {exists
+            ? "Gilt für alle deine Finanzierungen."
+            : "Ein Plan für alle deine Finanzierungen: wie viel du jeden Monat zurücklegst und ob sich Sondertilgungen lohnen."}
+        </p>
+        {problem && (
+          <div className="app-alert" role="alert">
+            Lässt sich nicht mehr berechnen: {problem}
+          </div>
+        )}
+        {active && (
+          <>
+            {leading && (
+              <p className="app-hint">
+                {leading.name}:{" "}
+                {[SCENARIO_LABEL[active.plan.scenario], planText(active.plan)]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
+            <p className="app-hint">Budget: {budgetText(active.settings)}</p>
+            {issues.length === 0 ? (
+              <p className="text-body-strong app-hint">Geht alles auf.</p>
+            ) : (
+              <ul className="app-rp-warnings text-small" aria-label="Hinweise">
+                {issues.map((text) => (
+                  <li key={text}>{text}</li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
       </div>
+      <ButtonLink
+        to={
+          active
+            ? `${ROUTES.repaymentPlan}?finanzierung=${active.plan.financingId}`
+            : ROUTES.repaymentPlan
+        }
+      >
+        {exists ? "Tilgungsplan öffnen" : "Tilgungsplan erstellen"}
+      </ButtonLink>
     </section>
   );
+}
+
+/** What the plan means for one financing; nothing without a plan or once it is paid off. */
+function PlanLine({ financing }: { financing: FinancingSummary }) {
+  const active = useActiveRepaymentPlan().data?.active;
+  const accounts = useAccounts();
+  if (!active || !accounts.data || financing.paidOff) return null;
+  const name = (id: number) => accounts.data.find((a) => a.id === id)?.name ?? "Konto";
+  return <span className="text-small app-rp-line">{planLine(active, financing, name)}</span>;
 }
 
 /** Financings whose last booking failed a ledger rule, with the server's message (like standing orders). */
@@ -252,6 +284,7 @@ function FinancingList({
                       {f.name}
                     </Link>
                     <div className="text-small ff-muted">{kindText(f)}</div>
+                    <PlanLine financing={f} />
                   </td>
                   <td>{f.account.name}</td>
                   <td className="num">
@@ -288,6 +321,7 @@ function FinancingList({
                   <span className="text-small ff-muted">
                     {f.account.name} · {end.main}
                   </span>
+                  <PlanLine financing={f} />
                   <Progress financing={f} />
                 </span>
                 <span className="ff-row__meta">

@@ -1,9 +1,9 @@
 # ADR-0015: Repayment plans, scenarios compared by total wealth
 
 - **Status:** Accepted
-- **Date:** 2026-12-26
+- **Date:** 2026-12-26, extended 2027-01-02 (§2b, §4)
 - **Supersedes:** [ADR-0014](0014-early-repayment-comparison.md)
-- **Related:** FR-PRJ-3, ADR-0001, ADR-0009, ADR-0010, ADR-0011, WP-57
+- **Related:** FR-PRJ-3, ADR-0001, ADR-0009, ADR-0010, ADR-0011, WP-57, WP-58, WP-59
 
 ## Context
 
@@ -54,12 +54,30 @@
 - A savings table shows per period what to set aside for the depot, each one-off payment, the reserve and the financing, although some share an account. Below it: the goal of each amount and until when.
 - Below it the budget of the main account per period, for its **tightest month**: income − costs − installments − living costs − savings, from the standing orders and financings with today's amounts. Rarer costs count as a monthly share, and what the regular transfer to the annual-costs account pays comes off them. The sums also stand next to the savings table's total.
 
+### 2b. Transfers per month, automatic amount (WP-58)
+
+- **The monthly amount can be empty = automatic.** Then it is what the month leaves on the main account (income − costs − installments − standing transfers − living costs) minus a buffer, rounded down to 10 €. If a cost ends, the amount rises by itself. A fixed amount works as before.
+- **Annual costs:** orders that are due less often than monthly are paid back from the account marked for them (WP-55), as far as it has money. An automatic amount fills that account first: a twelfth of the next year's costs, or more if one of them would come up short. A transfer only counts for costs from the following month on.
+- **The current month** is part of an automatic plan as long as none of its replaced transfers is due yet. Otherwise it starts next month.
+- **Each month** lists what goes where with the balance at its end, and the single transfers it needs (annual costs, one-off payments, extra payments, balloon payment). If several goals share an account, each balance is only that goal's share.
+- Shown on the repayment plan page for every scenario, and for the saved plan in the month view of the standing orders.
+
 ### 3. Plan and extra payments
 
 - Saving a plan with `once` or `yearly` writes its future extra payments, marked `from_plan`. They count in schedule and projection like any other.
 - Changing or deleting the plan replaces or removes only **future** marked ones. Past ones and those entered by hand stay.
 - A marked extra payment can't be changed on its own. A date that already has one entered by hand is refused.
 - Standing orders are never changed; the scenario lists the transfers per period next to today's amounts.
+
+### 4. One plan over all financings (WP-59)
+
+- **Each financing has its own setting, together they are one plan:** a scenario for financings with installments; for a payment in one sum (one-off financing, or the balloon payment of a financing that isn't the compared one) where its money comes from: **saved up monthly** (on the savings account or one of its own) or **existing money** (`repayment_funding`). Everything else keeps paying its installments.
+- **One scenario is in force.** Comparing computes one financing's scenarios while the others stay as set, so there are no combinations. Trying something out saves nothing; before a scenario is put in force, the page shows what changes. Assumptions are saved on their own only while no plan is in force.
+- **`RepaymentPlanService.active` is the one calculation.** It follows the chosen scenario of the financing with a balloon payment, else the longest one. Financings, the month view of the standing orders and the projection only show parts of it.
+- **Projection:** the plan's own movements (`Result.movements()`) take the place of the standing orders it replaces. Its living costs replace the main account's average (Ø), its interest that of savings accounts. So these balances are the same as in the plan. Depots still have no price development there (ADR-0011).
+- An account of its own counts with what is already on it. On a shared account nobody knows what the money is for, so a share starts at 0.
+- A plan that can't be computed any more (e.g. closed account) is named and left out; the projection then shows the standing orders.
+- Not covered: if another financing's plan is to finance its balloon payment, the new loan isn't part of the calculation.
 
 ## Consequences
 

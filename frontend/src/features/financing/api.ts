@@ -3,6 +3,7 @@ import { api } from "../../api/client";
 import { call, errorMessage } from "../../api/errors";
 import { KEYS, invalidateAfterBookingChange } from "../../api/queries";
 import type {
+  ActiveRepaymentPlanView,
   Financing,
   FinancingCreate,
   FinancingPayment,
@@ -71,6 +72,17 @@ export function useRepaymentPlans() {
   });
 }
 
+/**
+ * The plan in force over all financings: the one calculation that every page shows (ADR-0015 §4). Under the
+ * standing-orders key like the projection, because both follow from the same data.
+ */
+export function useActiveRepaymentPlan() {
+  return useQuery({
+    queryKey: [...KEYS.standingOrders, "repayment-plan"],
+    queryFn: () => call<ActiveRepaymentPlanView>(() => api.GET("/repayment-plan")),
+  });
+}
+
 const SETTINGS_KEY = ["repayment-settings"] as const;
 
 /** The assumptions of every scenario, or what the standing orders suggest. */
@@ -108,12 +120,19 @@ export function useRepaymentComparison(id: number, input: RepaymentComparisonInp
 }
 
 export function useSaveRepaymentPlan(id: number, report: Report) {
+  const client = useQueryClient();
   return useFinancingMutation(
     (body: RepaymentPlanInput) =>
       call<RepaymentPlan>(() =>
         api.PUT("/repayment-plans/{financingId}", { params: { path: { financingId: id } }, body }),
       ),
-    { onDone: () => report.onDone?.("Plan gespeichert."), onError: report.onError },
+    {
+      onDone: () => {
+        void client.invalidateQueries({ queryKey: SETTINGS_KEY });
+        report.onDone?.("Aktiviert. Der Plan gilt jetzt überall.");
+      },
+      onError: report.onError,
+    },
   );
 }
 

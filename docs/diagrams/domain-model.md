@@ -72,7 +72,7 @@ classDiagram
 
     note for Booking "kind = income | expense | transfer | correction.\ntoAccount only for transfers,\ndirection only for corrections (ADR-0002)."
     note for Category "kind = income | expense; sub has parent's kind.\ncostType (fixed | variable) only on expense\nmain categories. One level only (ADR-0004)."
-    note for Account "kind = checking | savings | cash | brokerage.\nscope = private | business; sub-account has\nits parent's scope. One level only (ADR-0003).""
+    note for Account "kind = checking | savings | cash | brokerage.\nscope = private | business; sub-account has\nits parent's scope. One level only (ADR-0003)."
 ```
 
 ## Decisions (WP-04)

@@ -1,10 +1,12 @@
 package financeflow.planning.persistence;
 
+import static financeflow.ledger.schema.Tables.REPAYMENT_FUNDING;
 import static financeflow.ledger.schema.Tables.REPAYMENT_PLAN;
 import static financeflow.ledger.schema.Tables.REPAYMENT_SETTINGS;
 
 import financeflow.ledger.schema.tables.records.RepaymentPlanRecord;
 import financeflow.ledger.schema.tables.records.RepaymentSettingsRecord;
+import financeflow.planning.domain.RepaymentFunding;
 import financeflow.planning.domain.RepaymentPlan;
 import financeflow.planning.domain.RepaymentPlanRepository;
 import financeflow.planning.domain.RepaymentSettings;
@@ -34,7 +36,8 @@ class JooqRepaymentPlanRepository implements RepaymentPlanRepository {
                 .fetchOptional()
                 .map(r -> new RepaymentSettings(
                         r.getMainAccountId(),
-                        Money.ofCents(r.getMonthlyAmount()),
+                        r.getMonthlyAmount() == null ? null : Money.ofCents(r.getMonthlyAmount()),
+                        Money.ofCents(r.getBuffer()),
                         r.getFirstAccountId(),
                         r.getFirstMonth() == null ? null : YearMonth.from(r.getFirstMonth()),
                         r.getReserveAccountId(),
@@ -57,7 +60,8 @@ class JooqRepaymentPlanRepository implements RepaymentPlanRepository {
         RepaymentSettingsRecord r = dsl.newRecord(REPAYMENT_SETTINGS);
         r.setId(SETTINGS_ID);
         r.setMainAccountId(s.mainAccountId());
-        r.setMonthlyAmount(s.monthlyAmount().cents());
+        r.setMonthlyAmount(s.isAutomatic() ? null : s.monthlyAmount().cents());
+        r.setBuffer(s.buffer().cents());
         r.setFirstAccountId(s.firstAccountId());
         r.setFirstMonth(s.firstMonth() == null ? null : s.firstMonth().atDay(1));
         r.setReserveAccountId(s.reserveAccountId());
@@ -120,6 +124,28 @@ class JooqRepaymentPlanRepository implements RepaymentPlanRepository {
         dsl.deleteFrom(REPAYMENT_PLAN)
                 .where(REPAYMENT_PLAN.FINANCING_ID.eq(financingId))
                 .execute();
+    }
+
+    @Override
+    public List<RepaymentFunding> fundings() {
+        return dsl.selectFrom(REPAYMENT_FUNDING)
+                .orderBy(REPAYMENT_FUNDING.FINANCING_ID)
+                .fetch(r -> new RepaymentFunding(
+                        r.getFinancingId(),
+                        RepaymentFunding.Kind.valueOf(r.getKind().toUpperCase(Locale.ROOT)),
+                        r.getAccountId()));
+    }
+
+    @Override
+    public void saveFundings(List<RepaymentFunding> fundings) {
+        dsl.deleteFrom(REPAYMENT_FUNDING).execute();
+        for (RepaymentFunding funding : fundings) {
+            dsl.insertInto(REPAYMENT_FUNDING)
+                    .set(REPAYMENT_FUNDING.FINANCING_ID, funding.financingId())
+                    .set(REPAYMENT_FUNDING.KIND, funding.kind().name().toLowerCase(Locale.ROOT))
+                    .set(REPAYMENT_FUNDING.ACCOUNT_ID, funding.accountId())
+                    .execute();
+        }
     }
 
     private static RepaymentPlan toDomain(RepaymentPlanRecord r) {

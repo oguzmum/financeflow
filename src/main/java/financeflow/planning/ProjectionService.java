@@ -4,6 +4,7 @@ import financeflow.ledger.AccountService;
 import financeflow.ledger.LedgerQueries;
 import financeflow.ledger.domain.AccountDetails;
 import financeflow.ledger.domain.AccountScope;
+import financeflow.planning.domain.FinancingRuleViolation;
 import financeflow.planning.domain.FinancingSchedule;
 import financeflow.planning.domain.Occurrence;
 import financeflow.planning.domain.OccurrenceStatus;
@@ -32,6 +33,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,12 +45,16 @@ import org.springframework.transaction.annotation.Transactional;
  * overview, ADR-0009 §6), plus the open financing payments in the month they are due (WP-42, ADR-0010 §4), plus the
  * variable spending (Ø). Read only, computed on every request. The remaining debt of a financing is never subtracted:
  * only its payments count.
+ *
+ * <p>With a repayment plan in force (WP-59, ADR-0015 §4) its transfers take the place of the standing orders they
+ * replace, and its living costs that of the main account's variable spending, so both show the same.
  */
 @Service
 public class ProjectionService {
 
     private final StandingOrderService standingOrders;
     private final FinancingService financings;
+    private final RepaymentPlanService repaymentPlans;
     private final ProjectionRepository bookings;
     private final LedgerQueries ledger;
     private final AccountService accounts;
@@ -58,6 +64,7 @@ public class ProjectionService {
     ProjectionService(
             StandingOrderService standingOrders,
             FinancingService financings,
+            RepaymentPlanService repaymentPlans,
             ProjectionRepository bookings,
             LedgerQueries ledger,
             AccountService accounts,
@@ -65,6 +72,7 @@ public class ProjectionService {
             PlanningClock clock) {
         this.standingOrders = standingOrders;
         this.financings = financings;
+        this.repaymentPlans = repaymentPlans;
         this.bookings = bookings;
         this.ledger = ledger;
         this.accounts = accounts;
@@ -128,6 +136,19 @@ public class ProjectionService {
             }
         }
 
+        RepaymentPlanService.Active plan = null;
+        boolean planFailed = false;
+        if (included.stream().anyMatch(a -> a.scope() == AccountScope.PRIVATE)) {
+            try {
+                plan = repaymentPlans.active(end).orElse(null);
+            } catch (FinancingRuleViolation e) {
+                planFailed = true; // the page says so and shows the standing orders as they are
+            }
+        }
+        if (plan != null) {
+            movements.addAll(plan.movements());
+        }
+
         Set<Long> countedOrders = new HashSet<>();
         for (Occurrence occurrence : standingOrders.occurrences(Projection.start(today), end)) {
             // Skipped ones and those with an occurrence row (booked) don't count; only open due dates do
@@ -136,6 +157,9 @@ public class ProjectionService {
             }
             StandingOrder order = orders.get(occurrence.standingOrderId());
             List<Projection.Movement> effects = effects(order, occurrence);
+            if (plan != null && effects.stream().anyMatch(replacedBy(plan))) {
+                continue;
+            }
             movements.addAll(effects);
             if (effects.stream().anyMatch(m -> ids.contains(m.accountId()))) {
                 countedOrders.add(order.id());
@@ -160,7 +184,7 @@ public class ProjectionService {
             }
         }
 
-        List<VariableSpending> variable = variable(included, today);
+        List<VariableSpending> variable = variable(included, today, plan);
         if (variableIncluded) {
             variable.forEach(v -> movements.addAll(v.spread(today, end)));
         }
@@ -196,7 +220,10 @@ public class ProjectionService {
                 countedOrders.size(),
                 futureBookings,
                 marketValueAsOf,
-                assumedMonths);
+                assumedMonths,
+                plan == null ? null : plan.plan(),
+                plan == null ? null : plan.settings().mainAccountId(),
+                planFailed);
     }
 
     /**
@@ -240,14 +267,33 @@ public class ProjectionService {
         };
     }
 
-    private List<VariableSpending> variable(List<AccountDetails> included, LocalDate today) {
+    private static Predicate<Projection.Movement> replacedBy(RepaymentPlanService.Active plan) {
+        return movement -> plan.replacedOrders().contains(movement.source());
+    }
+
+    private List<VariableSpending> variable(
+            List<AccountDetails> included, LocalDate today, RepaymentPlanService.Active plan) {
         Map<Long, Money> net =
                 bookings.variableNet(VariableSpending.windowStart(today), VariableSpending.windowEnd(today));
         Map<Long, LocalDate> firstBookings = bookings.firstBookingDates();
         return included.stream()
                 .map(a -> VariableSpending.of(
                         a.id(), net.getOrDefault(a.id(), Money.ZERO), firstBookings.get(a.id()), today))
+                .map(v -> plan == null ? v : withPlan(v, included, plan))
                 .toList();
+    }
+
+    /** The plan knows better: the living costs of its main account and the interest of savings accounts. */
+    private static VariableSpending withPlan(
+            VariableSpending average, List<AccountDetails> included, RepaymentPlanService.Active plan) {
+        if (average.accountId() == plan.settings().mainAccountId()) {
+            return average.withMonthly(plan.settings().livingCosts().negate());
+        }
+        boolean savings = included.stream()
+                .anyMatch(a -> a.id() == average.accountId()
+                        && a.kind() == financeflow.ledger.domain.AccountKind.SAVINGS
+                        && a.scope() == AccountScope.PRIVATE);
+        return savings ? average.withMonthly(Money.ZERO) : average;
     }
 
     /**

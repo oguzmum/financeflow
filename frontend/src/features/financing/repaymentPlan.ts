@@ -34,6 +34,7 @@ export const SCENARIO_TEXT: Record<RepaymentScenarioKind, string> = {
 export type SettingsForm = {
   mainAccountId: string;
   monthlyAmount: string;
+  buffer: string;
   firstAccountId: string;
   firstMonth: string;
   reserveAccountId: string;
@@ -71,6 +72,7 @@ export function settingsForm({ settings: s, suggestion }: RepaymentSettingsView)
       mainAccountId: idText(suggestion.mainAccountId),
       monthlyAmount:
         suggestion.monthlyAmount === undefined ? "" : centsInput(suggestion.monthlyAmount),
+      buffer: "0",
       firstAccountId: "",
       firstMonth: "",
       reserveAccountId: reserve,
@@ -90,7 +92,8 @@ export function settingsForm({ settings: s, suggestion }: RepaymentSettingsView)
   }
   return {
     mainAccountId: idText(s.mainAccountId),
-    monthlyAmount: centsInput(s.monthlyAmount),
+    monthlyAmount: s.monthlyAmount === undefined ? "" : centsInput(s.monthlyAmount),
+    buffer: centsInput(s.buffer ?? 0),
     firstAccountId: idText(s.firstAccountId),
     firstMonth: s.firstMonth ?? "",
     reserveAccountId: idText(s.reserveAccountId),
@@ -150,9 +153,10 @@ export function parseSettings(form: SettingsForm): {
       errors[field] = `${String(min).replace("-", "−")} bis ${max} %, eine Nachkommastelle.`;
     return value ?? 0;
   };
+  const automatic = !form.monthlyAmount.trim();
   const value: RepaymentSettings = {
     mainAccountId: account("mainAccountId"),
-    monthlyAmount: amount("monthlyAmount"),
+    ...(automatic ? { buffer: amount("buffer") } : { monthlyAmount: amount("monthlyAmount") }),
     reserveAccountId: account("reserveAccountId"),
     reserveTarget: amount("reserveTarget"),
     savingsAccountId: account("savingsAccountId"),
@@ -167,7 +171,12 @@ export function parseSettings(form: SettingsForm): {
     loanMonths: /^\d{1,3}$/.test(form.loanMonths.trim()) ? Number(form.loanMonths) : 0,
   };
   if (value.loanMonths < 1 || value.loanMonths > 360) errors.loanMonths = "1 bis 360 Monate.";
-  if (!errors.savingsShare && !errors.monthlyAmount && value.savingsShare > value.monthlyAmount)
+  if (
+    !errors.savingsShare &&
+    !errors.monthlyAmount &&
+    value.monthlyAmount !== undefined &&
+    value.savingsShare > value.monthlyAmount
+  )
     errors.savingsShare = "Höchstens der monatliche Betrag.";
   if (form.spendingAccountId) value.spendingAccountId = Number(form.spendingAccountId);
   if (form.firstAccountId) {
@@ -329,9 +338,11 @@ export function savingsGoals(
   const goals = s.oneOffs.map((o) => ({
     label: o.name,
     text:
-      o.saved >= o.amount
-        ? `${euro(o.amount)}, fällig im ${month(o.dueDate)}. Bis dahin ist alles zusammen.`
-        : `${euro(o.amount)}, fällig im ${month(o.dueDate)}. Zurückgelegt sind bis dahin nur ${euro(o.saved)}.`,
+      o.funding === "existing"
+        ? `${euro(o.amount)}, fällig im ${month(o.dueDate)}. Davon kommen ${euro(o.saved)} von ${name(o.fundingAccountId)}.`
+        : o.saved >= o.amount
+          ? `${euro(o.amount)}, fällig im ${month(o.dueDate)}. Bis dahin ist alles zusammen.`
+          : `${euro(o.amount)}, fällig im ${month(o.dueDate)}. Zurückgelegt sind bis dahin nur ${euro(o.saved)}.`,
   }));
   const reserve = last("reserve");
   if (!reserve && settings.reserveTarget > 0 && s.phases.length > 0)
